@@ -26,22 +26,31 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.daymark.app.domain.HabitStreakEngine
+import com.daymark.app.ui.theme.HabitIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -273,16 +282,14 @@ fun CategoriesGeometricIcon(tint: Color, size: Dp = 56.dp) {
 }
 
 /**
- * GitHub-style streak heatmap with S M T W T F S left weekday labels (matching Screenshot_20261201_213648).
+ * Clean 23-column x 7-row habit heatmap matching Screenshot_20261201_231047 (no left weekday axis).
  */
 @Composable
 fun HabitHeatmapGrid(
     habit: HabitEntity,
     logs: List<HabitLogEntity>,
     today: LocalDate,
-    selectedDate: LocalDate = today,
-    weeks: Int = 18,
-    showWeekdayAxis: Boolean = true,
+    weeks: Int = 23,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDayMarkColors.current
@@ -290,79 +297,44 @@ fun HabitHeatmapGrid(
     val logMap = remember(logs) { logs.associateBy { it.epochDay } }
     val totalDays = weeks * 7
     val startDate = remember(today, weeks) {
-        // Align rows Sunday (0) .. Saturday (6) just like Screenshot_20261201_213648
-        val sundayOffset = today.dayOfWeek.value % 7 // Sun=0, Mon=1..Sat=6
+        val sundayOffset = today.dayOfWeek.value % 7
         val endOfWeek = today.plusDays((6 - sundayOffset).toLong())
         endOfWeek.minusDays((totalDays - 1).toLong())
     }
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(98.dp)
     ) {
-        if (showWeekdayAxis) {
-            Column(
-                modifier = Modifier
-                    .height(94.dp)
-                    .padding(end = 6.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
-                    Text(
-                        text = d,
-                        fontSize = 9.sp,
-                        lineHeight = 10.sp,
-                        color = colors.textMuted
-                    )
-                }
-            }
-        }
+        val gap = 2.6.dp.toPx()
+        val cellW = (size.width - gap * (weeks - 1)) / weeks
+        val cellH = (size.height - gap * 6) / 7f
+        val cellSize = minOf(cellW, cellH)
+        val totalGridW = cellSize * weeks + gap * (weeks - 1)
+        val offsetX = (size.width - totalGridW) / 2f
+        val cr = CornerRadius(2.4.dp.toPx(), 2.4.dp.toPx())
+        val emptyColor = if (colors.isDark) habitColor.copy(alpha = 0.14f) else habitColor.copy(alpha = 0.17f)
 
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .height(94.dp)
-        ) {
-            val gap = 3.dp.toPx()
-            val cellW = (size.width - gap * (weeks - 1)) / weeks
-            val cellH = (size.height - gap * 6) / 7f
-            val cellSize = minOf(cellW, cellH)
-            val totalGridW = cellSize * weeks + gap * (weeks - 1)
-            val offsetX = (size.width - totalGridW) / 2f
-            val cr = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
-            val emptyColor = if (colors.isDark) habitColor.copy(alpha = 0.15f) else habitColor.copy(alpha = 0.18f)
-            val futureColor = if (colors.isDark) Color(0xFF181818) else Color(0xFFEBEBEB)
-
-            for (col in 0 until weeks) {
-                for (row in 0 until 7) {
-                    val dayIndex = col * 7 + row
-                    val date = startDate.plusDays(dayIndex.toLong())
-                    val x = offsetX + col * (cellSize + gap)
-                    val y = row * (cellSize + gap)
-                    val log = logMap[date.toEpochDay()]
-                    val cellColor = when {
-                        date.isAfter(today) -> futureColor
-                        log?.isCompleted == true -> habitColor
-                        (log?.completedCount ?: 0) > 0 -> habitColor.copy(alpha = 0.55f)
-                        else -> emptyColor
-                    }
-                    drawRoundRect(
-                        color = cellColor,
-                        topLeft = Offset(x, y),
-                        size = Size(cellSize, cellSize),
-                        cornerRadius = cr
-                    )
-                    if (date == selectedDate) {
-                        drawRoundRect(
-                            color = Color.White.copy(alpha = 0.85f),
-                            topLeft = Offset(x, y),
-                            size = Size(cellSize, cellSize),
-                            cornerRadius = cr,
-                            style = Stroke(width = 1.2.dp.toPx())
-                        )
-                    }
+        for (col in 0 until weeks) {
+            for (row in 0 until 7) {
+                val dayIndex = col * 7 + row
+                val date = startDate.plusDays(dayIndex.toLong())
+                if (date.isAfter(today)) continue
+                val x = offsetX + col * (cellSize + gap)
+                val y = row * (cellSize + gap)
+                val log = logMap[date.toEpochDay()]
+                val cellColor = when {
+                    log?.isCompleted == true -> habitColor
+                    (log?.completedCount ?: 0) > 0 -> habitColor.copy(alpha = 0.52f)
+                    else -> emptyColor
                 }
+                drawRoundRect(
+                    color = cellColor,
+                    topLeft = Offset(x, y),
+                    size = Size(cellSize, cellSize),
+                    cornerRadius = cr
+                )
             }
         }
     }
@@ -555,90 +527,178 @@ fun UpdateReadyDialog(
     }
 }
 
+/**
+ * Exact Count Habit Bottom Sheet matching uploaded Count check-in screenshot:
+ * Circular habit icon + title + "Count · 1st Dec", large (-) [count / target unit] (+) row,
+ * and thick rounded progress bar at bottom. Tapping the count number lets you enter a custom value.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CountQuickLogDialog(
+fun CountCheckInBottomSheet(
     habit: HabitEntity,
+    date: LocalDate,
     currentCount: Int,
-    onDismiss: () -> Unit,
-    onSaveCount: (Int) -> Unit
+    onCountChange: (Int) -> Unit,
+    onDismiss: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
     val habitColor = Color(habit.colorHex)
     val target = habit.targetCount.coerceAtLeast(1)
-    var count by remember(currentCount) { mutableStateOf(currentCount) }
+    var showExactInput by remember { mutableStateOf(false) }
+    var exactDraft by remember(currentCount) { mutableStateOf(currentCount.toString()) }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        title = {
-            Text(habit.title, color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
-        },
-        text = {
-            Column(
+        containerColor = if (colors.isDark) Color.Black else colors.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(habitColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = HabitIcons.resolve(habit.iconKey),
+                        contentDescription = null,
+                        tint = contrastContentColor(habitColor),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = habit.title,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "Count · ${HabitStreakEngine.formatOrdinalDayMonth(date)}",
+                        fontSize = 13.sp,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "$count / $target ${habit.countUnit}".trim(),
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = habitColor
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(-5, -1, 1, 5).forEach { delta ->
-                        val label = if (delta > 0) "+$delta" else "$delta"
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.surfaceElevated)
-                                .clickable { count = (count + delta).coerceAtLeast(0) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Text(label, color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(habitColor.copy(alpha = 0.16f))
+                        .clickable { if (currentCount > 0) onCountChange(currentCount - 1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "Decrease",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            exactDraft = currentCount.toString()
+                            showExactInput = true
                         }
-                    }
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "$currentCount",
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    val unitStr = habit.countUnit.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+                    Text(
+                        text = "/ $target$unitStr",
+                        fontSize = 14.sp,
+                        color = colors.textSecondary
+                    )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { count = 0 },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Reset", color = colors.textSecondary)
-                    }
-                    Button(
-                        onClick = {
-                            onSaveCount(target)
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = habitColor,
-                            contentColor = contrastContentColor(habitColor)
-                        )
-                    ) {
-                        Text("Complete ($target)", fontWeight = FontWeight.Bold)
-                    }
+
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(habitColor)
+                        .clickable { onCountChange(currentCount + 1) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Increase",
+                        tint = contrastContentColor(habitColor),
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSaveCount(count)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
-            ) {
-                Text("Save", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.textSecondary)
-            }
+
+            Spacer(Modifier.height(26.dp))
+
+            LinearProgressIndicator(
+                progress = { (currentCount.toFloat() / target.toFloat()).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = habitColor,
+                trackColor = habitColor.copy(alpha = 0.20f)
+            )
+
+            Spacer(Modifier.height(28.dp))
         }
-    )
+    }
+
+    if (showExactInput) {
+        AlertDialog(
+            onDismissRequest = { showExactInput = false },
+            containerColor = colors.surface,
+            title = { Text("Enter Count", color = colors.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = exactDraft,
+                    onValueChange = { exactDraft = it.filter(Char::isDigit).take(5) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCountChange(exactDraft.toIntOrNull()?.coerceAtLeast(0) ?: currentCount)
+                        showExactInput = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = habitColor, contentColor = contrastContentColor(habitColor))
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExactInput = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
+    }
 }
 
 @Composable

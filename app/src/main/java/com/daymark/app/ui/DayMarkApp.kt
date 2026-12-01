@@ -43,14 +43,16 @@ import com.daymark.app.ui.components.BottomTimelineIcon
 import com.daymark.app.ui.components.ConfettiBurstOverlay
 import com.daymark.app.ui.components.UpdateReadyDialog
 import com.daymark.app.ui.screens.AddEditHabitScreen
-import com.daymark.app.ui.screens.AnalyticsScreen
 import com.daymark.app.ui.screens.AppLockSettingsScreen
 import com.daymark.app.ui.screens.ArchiveScreen
 import com.daymark.app.ui.screens.CategoriesScreen
 import com.daymark.app.ui.screens.GeneralSettingsScreen
+import com.daymark.app.ui.screens.HabitAnalyticsScreen
 import com.daymark.app.ui.screens.HabitDetailScreen
+import com.daymark.app.ui.screens.HabitScoreScreen
 import com.daymark.app.ui.screens.HabitsDashboardScreen
 import com.daymark.app.ui.screens.LayoutBottomSheet
+import com.daymark.app.ui.screens.NoteEditorScreen
 import com.daymark.app.ui.screens.RearrangeHabitsScreen
 import com.daymark.app.ui.screens.SettingsScreen
 import com.daymark.app.ui.screens.ShareProgressScreen
@@ -68,7 +70,9 @@ private sealed interface ScreenRoute {
     data object Home : ScreenRoute
     data class AddEditHabit(val habitId: Long? = null) : ScreenRoute
     data class HabitDetail(val habitId: Long) : ScreenRoute
-    data object Analytics : ScreenRoute
+    data class HabitAnalytics(val habitId: Long) : ScreenRoute
+    data class NoteEditor(val habitId: Long, val epochDay: Long) : ScreenRoute
+    data object HabitScore : ScreenRoute
     data object ShareProgress : ScreenRoute
     data object Settings : ScreenRoute
     data object GeneralSettings : ScreenRoute
@@ -114,7 +118,6 @@ fun DayMarkApp(
         }
     }
 
-    // SAF Backup Save & Import Launchers (suppress auto-lock while system picker is open!)
     val backupJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let { viewModel.exportJsonBackup(it) } }
@@ -186,10 +189,12 @@ fun DayMarkApp(
                                         onToggleHabit = { habit, date -> viewModel.toggleHabit(habit, date) },
                                         onSetHabitCount = { habit, date, c -> viewModel.setHabitCount(habit, date, c) },
                                         onToggleChecklistItem = { h, date, idx -> viewModel.toggleChecklistItem(h, date, idx) },
-                                        onSaveNote = { id, date, note -> viewModel.saveHabitNote(id, date, note) },
+                                        onOpenNoteEditor = { id, date ->
+                                            navigateTo(ScreenRoute.NoteEditor(id, date.toEpochDay()))
+                                        },
                                         onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) },
+                                        onOpenHabitScore = { navigateTo(ScreenRoute.HabitScore) },
                                         onSelectCategory = { viewModel.selectCategoryFilter(it) },
-                                        onOpenAnalytics = { navigateTo(ScreenRoute.Analytics) },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) },
                                         onOpenAddHabit = { navigateTo(ScreenRoute.AddEditHabit(null)) },
@@ -202,7 +207,6 @@ fun DayMarkApp(
                                     TimelineAnalyticsScreen(
                                         uiState = uiState,
                                         onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) },
-                                        onOpenAnalytics = { navigateTo(ScreenRoute.Analytics) },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) }
                                     )
@@ -230,6 +234,7 @@ fun DayMarkApp(
                                     HabitDetailScreen(
                                         item = detail,
                                         today = uiState.today,
+                                        weekStartDayIso = uiState.settings.weekStartDay,
                                         onBack = ::navigateBack,
                                         onEdit = { navigateTo(ScreenRoute.AddEditHabit(detail.habit.id)) },
                                         onArchive = {
@@ -240,17 +245,64 @@ fun DayMarkApp(
                                             viewModel.deleteHabitPermanently(detail.habit.id)
                                             navigateBack()
                                         },
-                                        onToggleDate = { date -> viewModel.toggleHabit(detail.habit, date) }
+                                        onOpenAnalytics = { navigateTo(ScreenRoute.HabitAnalytics(detail.habit.id)) },
+                                        onOpenNoteEditor = { date ->
+                                            navigateTo(ScreenRoute.NoteEditor(detail.habit.id, date.toEpochDay()))
+                                        },
+                                        onToggleDate = { date -> viewModel.toggleHabit(detail.habit, date) },
+                                        onSetCount = { date, c -> viewModel.setHabitCount(detail.habit, date, c) },
+                                        onToggleChecklistItem = { date, idx -> viewModel.toggleChecklistItem(detail.habit, date, idx) }
                                     )
                                 } else {
                                     LaunchedEffect(Unit) { navigateBack() }
                                 }
                             }
 
-                            ScreenRoute.Analytics -> {
-                                AnalyticsScreen(
+                            is ScreenRoute.HabitAnalytics -> {
+                                val detail = uiState.habits.firstOrNull { it.habit.id == route.habitId }
+                                if (detail != null) {
+                                    HabitAnalyticsScreen(
+                                        item = detail,
+                                        today = uiState.today,
+                                        onBack = ::navigateBack
+                                    )
+                                } else {
+                                    LaunchedEffect(Unit) { navigateBack() }
+                                }
+                            }
+
+                            is ScreenRoute.NoteEditor -> {
+                                val detail = uiState.habits.firstOrNull { it.habit.id == route.habitId }
+                                if (detail != null) {
+                                    val date = LocalDate.ofEpochDay(route.epochDay)
+                                    val existingNote = detail.logs.firstOrNull { it.epochDay == route.epochDay }?.note.orEmpty()
+                                    NoteEditorScreen(
+                                        habit = detail.habit,
+                                        date = date,
+                                        initialRawNote = existingNote,
+                                        onSaveAndBack = { encoded ->
+                                            if (encoded != existingNote) {
+                                                viewModel.saveHabitNote(detail.habit.id, date, encoded)
+                                            }
+                                            navigateBack()
+                                        },
+                                        onDeleteAndBack = {
+                                            if (existingNote.isNotBlank()) {
+                                                viewModel.saveHabitNote(detail.habit.id, date, "")
+                                            }
+                                            navigateBack()
+                                        }
+                                    )
+                                } else {
+                                    LaunchedEffect(Unit) { navigateBack() }
+                                }
+                            }
+
+                            ScreenRoute.HabitScore -> {
+                                HabitScoreScreen(
                                     uiState = uiState,
                                     onBack = ::navigateBack,
+                                    onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                     onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) }
                                 )
                             }
@@ -378,7 +430,6 @@ fun DayMarkApp(
                 )
             }
 
-            // Update Modal (supports live download progress AND cached instant Install Now)
             if (showUpdateModal) {
                 when (val u = updateState) {
                     is UpdateCheckState.ReadyToInstall -> UpdateReadyDialog(

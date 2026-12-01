@@ -1,25 +1,29 @@
 package com.daymark.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -122,7 +127,7 @@ fun AddEditHabitScreen(
     var showStreaksOnTimeline by remember(existingHabit) { mutableStateOf(existingHabit?.showStreaksOnTimeline ?: true) }
     var titleError by remember { mutableStateOf(false) }
 
-    var showColorSheet by remember { mutableStateOf(false) }
+    var showInlineColorPicker by remember { mutableStateOf(false) }
     var showIconSheet by remember { mutableStateOf(false) }
     var showCategorySheet by remember { mutableStateOf(false) }
 
@@ -130,7 +135,6 @@ fun AddEditHabitScreen(
 
     BackHandler {
         when {
-            showColorSheet -> showColorSheet = false
             showIconSheet -> showIconSheet = false
             showCategorySheet -> showCategorySheet = false
             else -> onBack()
@@ -258,7 +262,7 @@ fun AddEditHabitScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Color & Icon row matching reference
+            // Color & Icon row matching reference (tapping Color expands inline 2-row swatch palette!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -270,7 +274,7 @@ fun AddEditHabitScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { showColorSheet = true }
+                        .clickable { showInlineColorPicker = !showInlineColorPicker }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -316,6 +320,40 @@ fun AddEditHabitScreen(
                     }
                     Spacer(Modifier.width(12.dp))
                     Text("Icon", style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+                }
+            }
+
+            // Inline 2-row horizontally scrollable 74-color palette matching uploaded Add Habit screenshots
+            AnimatedVisibility(visible = showInlineColorPicker) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        listOf(DayMarkPalette.TopRowSwatches, DayMarkPalette.BottomRowSwatches).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { hex ->
+                                    val c = Color(hex)
+                                    val picked = hex == colorHex
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(c)
+                                            .border(if (picked) 2.5.dp else 0.dp, Color.White, CircleShape)
+                                            .clickable { colorHex = hex }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -700,83 +738,155 @@ fun AddEditHabitScreen(
         }
     }
 
-    if (showColorSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showColorSheet = false },
-            containerColor = colors.surface
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("Choose Color", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-                Spacer(Modifier.height(16.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    DayMarkPalette.AccentSwatches.forEach { hex ->
-                        val c = Color(hex)
-                        val picked = hex == colorHex
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(c)
-                                .border(if (picked) 2.5.dp else 0.dp, Color.White, CircleShape)
-                                .clickable {
-                                    colorHex = hex
-                                    showColorSheet = false
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (picked) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = contrastContentColor(c))
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(28.dp))
+    // Full-height searchable 6-column categorized Icon Picker matching uploaded Icons screenshot
+    if (showIconSheet) {
+        var iconQuery by remember { mutableStateOf("") }
+        var selectedIconCategory by remember { mutableStateOf<String?>(null) }
+
+        val filteredIcons = remember(iconQuery, selectedIconCategory) {
+            HabitIcons.all.filter { opt ->
+                val matchesCat = selectedIconCategory == null || opt.category == selectedIconCategory
+                val q = iconQuery.trim().lowercase()
+                val matchesQuery = q.isEmpty() || opt.label.lowercase().contains(q) || opt.category.lowercase().contains(q)
+                matchesCat && matchesQuery
             }
         }
-    }
+        val groupedIcons = remember(filteredIcons) {
+            filteredIcons.groupBy { it.category }
+        }
 
-    if (showIconSheet) {
         ModalBottomSheet(
             onDismissRequest = { showIconSheet = false },
-            containerColor = colors.surface
+            containerColor = if (colors.isDark) Color.Black else colors.surface
         ) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("Choose Icon", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-                Spacer(Modifier.height(16.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(5),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.85f)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    text = "Icons",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = iconQuery,
+                    onValueChange = { iconQuery = it },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = colors.textSecondary) },
+                    placeholder = { Text("Search icons...", color = colors.textSecondary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surface,
+                        unfocusedContainerColor = colors.surface,
+                        focusedBorderColor = selectedColor,
+                        unfocusedBorderColor = colors.border,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp)
                 ) {
-                    items(HabitIcons.all) { opt ->
-                        val picked = opt.key == iconKey
+                    item {
+                        val sel = selectedIconCategory == null
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (picked) selectedColor else colors.surfaceElevated)
-                                .clickable {
-                                    iconKey = opt.key
-                                    showIconSheet = false
-                                },
-                            contentAlignment = Alignment.Center
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (sel) selectedColor else colors.surface)
+                                .clickable { selectedIconCategory = null }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Icon(
-                                imageVector = opt.icon,
-                                contentDescription = opt.label,
-                                tint = if (picked) contrastContentColor(selectedColor) else colors.textPrimary
+                            Text(
+                                "All",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (sel) contrastContentColor(selectedColor) else colors.textSecondary
+                            )
+                        }
+                    }
+                    items(HabitIcons.categories) { cat ->
+                        val sel = selectedIconCategory == cat
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (sel) selectedColor else colors.surface)
+                                .clickable { selectedIconCategory = cat }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                cat,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (sel) contrastContentColor(selectedColor) else colors.textSecondary
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(24.dp))
+
+                Spacer(Modifier.height(10.dp))
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    groupedIcons.forEach { (catName, iconsInCat) ->
+                        item(key = "cat_$catName") {
+                            Text(
+                                text = catName,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        val rows = iconsInCat.chunked(6)
+                        items(rows.size, key = { "${catName}_r$it" }) { rIdx ->
+                            val chunk = rows[rIdx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                chunk.forEach { opt ->
+                                    val picked = opt.key == iconKey
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(50.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (picked) selectedColor else colors.surface)
+                                            .clickable {
+                                                iconKey = opt.key
+                                                showIconSheet = false
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = opt.icon,
+                                            contentDescription = opt.label,
+                                            tint = if (picked) contrastContentColor(selectedColor) else Color.White,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                                repeat(6 - chunk.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

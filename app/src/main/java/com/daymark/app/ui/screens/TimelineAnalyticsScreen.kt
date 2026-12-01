@@ -1,10 +1,7 @@
 package com.daymark.app.ui.screens
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -23,23 +20,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,19 +44,14 @@ import com.daymark.app.ui.components.StreakMedalBadge
 import com.daymark.app.ui.theme.HabitIcons
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import com.daymark.app.ui.theme.contrastContentColor
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
- * Pixel-faithful vertical Milestone Timeline matching Screenshot_20261201_213611:
- * Pure black canvas, continuous left rail, solid habit-colored circular icon nodes,
- * centered month/year headers, and single-line tinted horizontal event cards with right-aligned dates.
+ * Exact vertical Milestone Timeline matching Screenshot_20261201_213611 (zero extra tabs/clutter, no Crown).
  */
 @Composable
 fun TimelineAnalyticsScreen(
     uiState: DayMarkUiState,
     onOpenHabitDetail: (Long) -> Unit,
-    onOpenAnalytics: () -> Unit,
     onOpenShareProgress: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -79,7 +64,6 @@ fun TimelineAnalyticsScreen(
     ) {
         DayMarkTopBar(
             dateText = HabitStreakEngine.formatOrdinalDayMonth(uiState.today),
-            onOpenAnalytics = onOpenAnalytics,
             onOpenShareProgress = onOpenShareProgress,
             onOpenSettings = onOpenSettings
         )
@@ -118,7 +102,6 @@ private fun TimelineFeedContent(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Continuous vertical rail centered precisely behind the 42.dp circles (14dp start + 21dp radius - 2dp half width = 33dp)
         Box(
             modifier = Modifier
                 .padding(start = 33.dp)
@@ -172,13 +155,12 @@ private fun TimelineEventRow(
         else -> habitColor
     }
 
-    // Reference uses "Unlocked 1 day streak" / "1 day ongoing streak" cleanly on a single line
     val message = remember(event) {
         when (event.kind) {
             TimelineEventKind.STREAK_UNLOCKED -> "Unlocked ${event.streakDays} day streak"
             TimelineEventKind.ONGOING_STREAK -> "${event.streakDays} day ongoing streak"
             TimelineEventKind.STREAK_ENDED -> "${event.streakDays} day streak ended"
-            TimelineEventKind.TASK_STARTED -> "Task Started"
+            else -> event.message
         }
     }
 
@@ -190,7 +172,6 @@ private fun TimelineEventRow(
             .padding(start = 14.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Circular habit node sitting directly on the vertical rail
         Box(
             modifier = Modifier
                 .size(42.dp)
@@ -208,7 +189,6 @@ private fun TimelineEventRow(
 
         Spacer(Modifier.width(12.dp))
 
-        // Single-line tinted horizontal pill card matching Screenshot_20261201_213611
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -226,7 +206,7 @@ private fun TimelineEventRow(
                     tint = habitColor,
                     modifier = Modifier.size(24.dp)
                 )
-                TimelineEventKind.TASK_STARTED -> Icon(
+                else -> Icon(
                     imageVector = Icons.Rounded.Flag,
                     contentDescription = null,
                     tint = habitColor,
@@ -253,251 +233,6 @@ private fun TimelineEventRow(
                 fontSize = 13.sp,
                 color = colors.textMuted
             )
-        }
-    }
-}
-
-/**
- * Full-screen Analytics & Insights screen accessible from the top bar chart icon.
- */
-@Composable
-fun AnalyticsScreen(
-    uiState: DayMarkUiState,
-    onBack: () -> Unit,
-    onOpenHabitDetail: (Long) -> Unit
-) {
-    val colors = LocalDayMarkColors.current
-    BackHandler { onBack() }
-
-    val habits = uiState.habits
-    val totalCheckIns = remember(uiState.allLogs) { uiState.allLogs.count { it.isCompleted } }
-    val activeStreaks = remember(habits) { habits.count { it.stats.currentStreak > 0 } }
-    val bestStreak = remember(habits) { habits.maxOfOrNull { it.stats.bestStreak } ?: 0 }
-    val avgRate = remember(habits) {
-        if (habits.isEmpty()) 0 else habits.map { it.stats.completionRatePercent }.average().toInt()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
-            }
-            Text("Analytics", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-        }
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    AnalyticsKpiTile("Completion Rate", "$avgRate%", colors.accent, Modifier.weight(1f))
-                    AnalyticsKpiTile("Total Check-ins", "$totalCheckIns", colors.textPrimary, Modifier.weight(1f))
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    AnalyticsKpiTile("Active Streaks", "$activeStreaks", colors.textPrimary, Modifier.weight(1f))
-                    AnalyticsKpiTile("Best Streak", "${bestStreak}d", colors.accent, Modifier.weight(1f))
-                }
-            }
-
-            item {
-                val last7 = remember(uiState.today, uiState.allLogs) {
-                    val completedByDay = uiState.allLogs.filter { it.isCompleted }.groupingBy { it.epochDay }.eachCount()
-                    (6 downTo 0).map { offset ->
-                        val d = uiState.today.minusDays(offset.toLong())
-                        d to (completedByDay[d.toEpochDay()] ?: 0)
-                    }
-                }
-                val maxBar = (last7.maxOfOrNull { it.second } ?: 1).coerceAtLeast(habits.size.coerceAtLeast(1))
-
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Last 7 Days Activity", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                        Spacer(Modifier.height(14.dp))
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp)
-                        ) {
-                            val barW = size.width / 11f
-                            val gap = (size.width - barW * 7) / 6f
-                            last7.forEachIndexed { idx, (_, count) ->
-                                val x = idx * (barW + gap)
-                                drawRoundRect(
-                                    color = colors.surfaceElevated,
-                                    topLeft = Offset(x, 0f),
-                                    size = Size(barW, size.height),
-                                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                                )
-                                val ratio = (count.toFloat() / maxBar.toFloat()).coerceIn(0f, 1f)
-                                val h = (size.height * ratio).coerceAtLeast(if (count > 0) 8.dp.toPx() else 0f)
-                                if (h > 0f) {
-                                    drawRoundRect(
-                                        color = colors.accent,
-                                        topLeft = Offset(x, size.height - h),
-                                        size = Size(barW, h),
-                                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            val fmt = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
-                            last7.forEach { (date, count) ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(date.format(fmt), style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                                    Text("$count", style = MaterialTheme.typography.labelSmall, color = colors.accent)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                val countsByEpoch = remember(uiState.allLogs) {
-                    uiState.allLogs.filter { it.isCompleted }.groupingBy { it.epochDay }.eachCount()
-                }
-                val maxDaily = (habits.size).coerceAtLeast(1)
-                val weeks = 14
-                val totalDays = weeks * 7
-                val startDate = remember(uiState.today) {
-                    val endOffset = 7 - uiState.today.dayOfWeek.value
-                    uiState.today.plusDays(endOffset.toLong()).minusDays((totalDays - 1).toLong())
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Consistency Heatmap", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                        Spacer(Modifier.height(12.dp))
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(104.dp)
-                        ) {
-                            val gap = 4.dp.toPx()
-                            val cellSize = minOf((size.width - gap * (weeks - 1)) / weeks, (size.height - gap * 6) / 7f)
-                            val offsetX = (size.width - (cellSize * weeks + gap * (weeks - 1))) / 2f
-                            val cr = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                            for (c in 0 until weeks) {
-                                for (r in 0 until 7) {
-                                    val d = startDate.plusDays((c * 7 + r).toLong())
-                                    val cnt = countsByEpoch[d.toEpochDay()] ?: 0
-                                    val intensity = (cnt.toFloat() / maxDaily.toFloat()).coerceIn(0f, 1f)
-                                    val cellColor = when {
-                                        d.isAfter(uiState.today) -> colors.background
-                                        cnt == 0 -> colors.surfaceElevated
-                                        else -> colors.accent.copy(alpha = 0.28f + intensity * 0.72f)
-                                    }
-                                    drawRoundRect(
-                                        color = cellColor,
-                                        topLeft = Offset(offsetX + c * (cellSize + gap), r * (cellSize + gap)),
-                                        size = Size(cellSize, cellSize),
-                                        cornerRadius = cr
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (habits.isNotEmpty()) {
-                item {
-                    Text(
-                        "Habit Performance",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-                items(habits.sortedByDescending { it.stats.completionRatePercent }, key = { "perf_${it.habit.id}" }) { item ->
-                    val hc = Color(item.habit.colorHex)
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenHabitDetail(item.habit.id) }
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        HabitIcons.resolve(item.habit.iconKey),
-                                        contentDescription = null,
-                                        tint = hc,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(item.habit.title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                                }
-                                Text(
-                                    "${item.stats.completionRatePercent}% · ${item.stats.currentStreak}d",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = hc
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { item.stats.completionRatePercent / 100f },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                                color = hc,
-                                trackColor = colors.surfaceElevated
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnalyticsKpiTile(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier
-) {
-    val colors = LocalDayMarkColors.current
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-            Spacer(Modifier.height(6.dp))
-            Text(value, style = MaterialTheme.typography.headlineMedium, color = valueColor)
         }
     }
 }

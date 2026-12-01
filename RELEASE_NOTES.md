@@ -1,7 +1,7 @@
 ## New Features
-- Exact visual match to reference screens with pure AMOLED black borderless cards, custom switches, Timeline medal/flame/flag milestones, and custom bottom nav icons
-- Added interactive 7-day top calendar strip with per-day circular progress rings and Daily Progress bar on Home
-- Removed predefined starter data so fresh installs start completely clean
-- Added native `.isar` backup import (supports importing `.isar` and `.json` backups) plus reliable Share & Save export for JSON, CSV, and PDF
-- Improved in-app auto-updater with full redirect handling, APK integrity validation, live download progress, and automatic check on every app open
-- Added quick Count stepper dialog for count-based habits
+- 1:1 visual redesign of Home across Grid View (23x7 heatmap + scrollable circular progress day ribbon), List View (pinned Habits matrix with scrollable day columns), and Agenda View (compact single-row cards)
+- Added Filter (All / Due) and Habit Score screen with 3-segment Overall Score speedometer gauge and per-habit mini gauges
+- Rebuilt Habit Detail with collapsible tinted hero header, per-habit vertical timeline, Achievements sheet (9 streak badges), interactive Monthly Calendar sheet, and full unlocked per-habit Analytics (6 KPI tiles, Score trend chart, Completion chart)
+- Added sleek Count check-in bottom sheet and full-screen habit-tinted Note editor
+- Upgraded Add Habit with inline 2-row 74-color picker and full-height searchable categorized Icon Picker
+- Disabled Android Auto-Backup so fresh installs always start 100% clean with zero predefined data

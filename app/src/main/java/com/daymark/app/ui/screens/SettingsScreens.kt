@@ -396,9 +396,8 @@ fun ThemeBottomSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
-    val swatches = DayMarkPalette.AccentSwatches
-    val topRow = swatches.take(10)
-    val bottomRow = swatches.drop(10)
+    val topRow = DayMarkPalette.TopRowSwatches
+    val bottomRow = DayMarkPalette.BottomRowSwatches
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
