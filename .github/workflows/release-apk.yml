@@ -1,0 +1,99 @@
+name: Build & Release DayMark APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Release version tag (e.g. v1.0.1)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Determine version metadata
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.version_tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          CLEAN_VER="${TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"
+          MAJOR=${MAJOR:-1}
+          MINOR=${MINOR:-0}
+          PATCH=${PATCH:-0}
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          if (( VERSION_CODE < 1 )); then VERSION_CODE=1; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Building DayMark $TAG (versionName=$CLEAN_VER, versionCode=$VERSION_CODE)"
+
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > daymark-release.jks
+          fi
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_FILE: daymark-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease \
+            -PdaymarkVersionName="${{ steps.ver.outputs.version_name }}" \
+            -PdaymarkVersionCode="${{ steps.ver.outputs.version_code }}"
+
+      - name: Prepare release APK artifact
+        shell: bash
+        run: |
+          mkdir -p release_out
+          cp app/build/outputs/apk/release/app-release.apk "release_out/DayMark-${{ steps.ver.outputs.tag }}.apk"
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DayMark-${{ steps.ver.outputs.tag }}
+          path: release_out/DayMark-${{ steps.ver.outputs.tag }}.apk
+
+      - name: Create GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: DayMark ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release_out/DayMark-${{ steps.ver.outputs.tag }}.apk

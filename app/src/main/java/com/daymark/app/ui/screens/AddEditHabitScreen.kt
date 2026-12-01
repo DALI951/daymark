@@ -1,0 +1,900 @@
+package com.daymark.app.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.daymark.app.data.model.CategoryEntity
+import com.daymark.app.data.model.FrequencyType
+import com.daymark.app.data.model.HabitEntity
+import com.daymark.app.data.model.HabitType
+import com.daymark.app.data.model.PeriodUnit
+import com.daymark.app.data.model.TrackingType
+import com.daymark.app.ui.theme.DayMarkPalette
+import com.daymark.app.ui.theme.HabitIcons
+import com.daymark.app.ui.theme.LocalDayMarkColors
+import com.daymark.app.ui.theme.contrastContentColor
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun AddEditHabitScreen(
+    existingHabit: HabitEntity?,
+    categories: List<CategoryEntity>,
+    defaultAccentHex: Long,
+    onBack: () -> Unit,
+    onSave: (HabitEntity) -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+
+    var title by remember(existingHabit) { mutableStateOf(existingHabit?.title.orEmpty()) }
+    var description by remember(existingHabit) { mutableStateOf(existingHabit?.description.orEmpty()) }
+    var colorHex by remember(existingHabit) { mutableLongStateOf(existingHabit?.colorHex ?: defaultAccentHex) }
+    var iconKey by remember(existingHabit) { mutableStateOf(existingHabit?.iconKey ?: "sun") }
+    var habitType by remember(existingHabit) { mutableStateOf(existingHabit?.habitTypeEnum() ?: HabitType.BUILD) }
+    var frequencyType by remember(existingHabit) { mutableStateOf(existingHabit?.frequencyTypeEnum() ?: FrequencyType.EVERYDAY) }
+    var selectedWeekDays by remember(existingHabit) {
+        mutableStateOf(
+            if (existingHabit?.frequencyTypeEnum() == FrequencyType.SPECIFIC_DAYS_OF_WEEK)
+                existingHabit.selectedDays().ifEmpty { setOf(1, 2, 3, 4, 5) }
+            else setOf(1, 2, 3, 4, 5)
+        )
+    }
+    var selectedMonthDays by remember(existingHabit) {
+        mutableStateOf(
+            if (existingHabit?.frequencyTypeEnum() == FrequencyType.SPECIFIC_DAYS_OF_MONTH)
+                existingHabit.selectedDays().ifEmpty { setOf(1, 15) }
+            else setOf(1, 15)
+        )
+    }
+    var targetDaysPerPeriod by remember(existingHabit) { mutableIntStateOf(existingHabit?.targetDaysPerPeriod ?: 3) }
+    var periodUnit by remember(existingHabit) { mutableStateOf(existingHabit?.periodUnitEnum() ?: PeriodUnit.WEEK) }
+    var trackingType by remember(existingHabit) { mutableStateOf(existingHabit?.trackingTypeEnum() ?: TrackingType.TICK) }
+    var targetCount by remember(existingHabit) { mutableStateOf((existingHabit?.targetCount ?: 5).toString()) }
+    var countUnit by remember(existingHabit) { mutableStateOf(existingHabit?.countUnit.orEmpty()) }
+    val checklistItems = remember(existingHabit) {
+        mutableStateListOf<String>().apply {
+            val existing = existingHabit?.checklistItems().orEmpty()
+            if (existing.isNotEmpty()) addAll(existing) else addAll(listOf("Step 1", "Step 2"))
+        }
+    }
+    var newChecklistDraft by remember { mutableStateOf("") }
+    var reminderEnabled by remember(existingHabit) { mutableStateOf(existingHabit?.reminderEnabled ?: false) }
+    var reminderHour by remember(existingHabit) { mutableIntStateOf(existingHabit?.reminderHour ?: 9) }
+    var reminderMinute by remember(existingHabit) { mutableIntStateOf(existingHabit?.reminderMinute ?: 0) }
+    var selectedCategoryId by remember(existingHabit) { mutableStateOf(existingHabit?.categoryId) }
+    var showStreaksOnTimeline by remember(existingHabit) { mutableStateOf(existingHabit?.showStreaksOnTimeline ?: true) }
+    var titleError by remember { mutableStateOf(false) }
+
+    var showColorSheet by remember { mutableStateOf(false) }
+    var showIconSheet by remember { mutableStateOf(false) }
+    var showCategorySheet by remember { mutableStateOf(false) }
+
+    val selectedColor = Color(colorHex)
+
+    BackHandler {
+        when {
+            showColorSheet -> showColorSheet = false
+            showIconSheet -> showIconSheet = false
+            showCategorySheet -> showCategorySheet = false
+            else -> onBack()
+        }
+    }
+
+    fun submitSave() {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) {
+            titleError = true
+            return
+        }
+        val freqCsv = when (frequencyType) {
+            FrequencyType.SPECIFIC_DAYS_OF_WEEK -> selectedWeekDays.sorted().joinToString(",")
+            FrequencyType.SPECIFIC_DAYS_OF_MONTH -> selectedMonthDays.sorted().joinToString(",")
+            else -> ""
+        }
+        val entity = (existingHabit ?: HabitEntity(title = cleanTitle)).copy(
+            title = cleanTitle,
+            description = description.trim(),
+            colorHex = colorHex,
+            iconKey = iconKey,
+            type = habitType.name,
+            frequencyType = frequencyType.name,
+            frequencyDaysCsv = freqCsv,
+            targetDaysPerPeriod = targetDaysPerPeriod.coerceAtLeast(1),
+            periodUnit = periodUnit.name,
+            trackingType = trackingType.name,
+            targetCount = targetCount.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+            countUnit = countUnit.trim(),
+            checklistItemsJson = HabitEntity.encodeChecklist(checklistItems),
+            reminderEnabled = reminderEnabled,
+            reminderHour = reminderHour,
+            reminderMinute = reminderMinute,
+            categoryId = selectedCategoryId,
+            showStreaksOnTimeline = showStreaksOnTimeline
+        )
+        onSave(entity)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        // Top App Bar matching reference: Back arrow | Add Habit | Save ✓
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+            }
+            Text(
+                text = if (existingHabit == null) "Add Habit" else "Edit Habit",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { submitSave() }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Save",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Rounded.Check, contentDescription = "Save", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Title field
+            OutlinedTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                    if (titleError && it.isNotBlank()) titleError = false
+                },
+                placeholder = { Text("Enter Habit Title", color = colors.textSecondary) },
+                isError = titleError,
+                supportingText = if (titleError) ({ Text("Please enter a habit title") }) else null,
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface,
+                    focusedBorderColor = selectedColor,
+                    unfocusedBorderColor = colors.border,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Description field
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                placeholder = { Text("Enter Description (optional)", color = colors.textSecondary) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface,
+                    focusedBorderColor = selectedColor,
+                    unfocusedBorderColor = colors.border,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Color & Icon row matching reference
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showColorSheet = true }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(selectedColor)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("Color", style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showIconSheet = true }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = HabitIcons.resolve(iconKey),
+                            contentDescription = "Icon",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("Icon", style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+                }
+            }
+
+            // Type card (Build A Habit | Quit A Habit)
+            FormSectionCard(title = "Type") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    HabitType.entries.forEach { option ->
+                        val active = habitType == option
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) selectedColor.copy(alpha = 0.28f) else colors.surfaceElevated)
+                                .clickable { habitType = option }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = option.label,
+                                color = if (active) colors.textPrimary else colors.textSecondary,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = habitType.helperText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+            }
+
+            // Frequency card
+            FormSectionCard(title = "Frequency") {
+                FrequencyType.entries.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { frequencyType = option }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = frequencyType == option,
+                            onClick = { frequencyType = option },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = selectedColor,
+                                unselectedColor = colors.textSecondary
+                            )
+                        )
+                        Text(option.label, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+                    }
+                }
+
+                when (frequencyType) {
+                    FrequencyType.SPECIFIC_DAYS_OF_WEEK -> {
+                        Spacer(Modifier.height(8.dp))
+                        val dayNames = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            dayNames.forEach { (iso, label) ->
+                                val picked = iso in selectedWeekDays
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(if (picked) selectedColor else colors.surfaceElevated)
+                                        .clickable {
+                                            val next = selectedWeekDays.toMutableSet()
+                                            if (picked && next.size > 1) next.remove(iso) else next.add(iso)
+                                            selectedWeekDays = next
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (picked) contrastContentColor(selectedColor) else colors.textSecondary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    FrequencyType.SPECIFIC_DAYS_OF_MONTH -> {
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            (1..31).forEach { day ->
+                                val picked = day in selectedMonthDays
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (picked) selectedColor else colors.surfaceElevated)
+                                        .clickable {
+                                            val next = selectedMonthDays.toMutableSet()
+                                            if (picked && next.size > 1) next.remove(day) else next.add(day)
+                                            selectedMonthDays = next
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = day.toString(),
+                                        fontSize = 12.sp,
+                                        color = if (picked) contrastContentColor(selectedColor) else colors.textSecondary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    FrequencyType.SOME_DAYS_PER_PERIOD -> {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { if (targetDaysPerPeriod > 1) targetDaysPerPeriod-- },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceElevated)
+                                ) {
+                                    Icon(Icons.Rounded.Remove, contentDescription = "Decrease", tint = colors.textPrimary)
+                                }
+                                Text(
+                                    text = "$targetDaysPerPeriod days",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val max = if (periodUnit == PeriodUnit.WEEK) 7 else 31
+                                        if (targetDaysPerPeriod < max) targetDaysPerPeriod++
+                                    },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceElevated)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = "Increase", tint = colors.textPrimary)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                PeriodUnit.entries.forEach { u ->
+                                    val sel = periodUnit == u
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (sel) selectedColor else colors.surfaceElevated)
+                                            .clickable {
+                                                periodUnit = u
+                                                if (u == PeriodUnit.WEEK && targetDaysPerPeriod > 7) targetDaysPerPeriod = 7
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Per ${u.label}",
+                                            color = if (sel) contrastContentColor(selectedColor) else colors.textSecondary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    FrequencyType.EVERYDAY -> Unit
+                }
+            }
+
+            // Tracking card (Tick | Count | Checklist)
+            FormSectionCard(title = "Tracking") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TrackingType.entries.forEach { option ->
+                        val active = trackingType == option
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) selectedColor.copy(alpha = 0.28f) else colors.surfaceElevated)
+                                .clickable { trackingType = option }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = option.label,
+                                color = if (active) colors.textPrimary else colors.textSecondary,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = trackingType.helperText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+
+                if (trackingType == TrackingType.COUNT) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = targetCount,
+                            onValueChange = { targetCount = it.filter(Char::isDigit).take(4) },
+                            label = { Text("Daily Target") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = countUnit,
+                            onValueChange = { countUnit = it },
+                            label = { Text("Unit (e.g. pages)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1.3f)
+                        )
+                    }
+                } else if (trackingType == TrackingType.CHECKLIST) {
+                    Spacer(Modifier.height(12.dp))
+                    checklistItems.forEachIndexed { idx, item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.surfaceElevated)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(item, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Remove item",
+                                tint = colors.textSecondary,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable { checklistItems.removeAt(idx) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = newChecklistDraft,
+                            onValueChange = { newChecklistDraft = it },
+                            placeholder = { Text("Add checklist item") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(selectedColor)
+                                .clickable {
+                                    val clean = newChecklistDraft.trim()
+                                    if (clean.isNotEmpty()) {
+                                        checklistItems.add(clean)
+                                        newChecklistDraft = ""
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Add", tint = contrastContentColor(selectedColor))
+                        }
+                    }
+                }
+            }
+
+            // Set Reminder toggle card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Set Reminder", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Switch(
+                            checked = reminderEnabled,
+                            onCheckedChange = { reminderEnabled = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = contrastContentColor(selectedColor),
+                                checkedTrackColor = selectedColor
+                            )
+                        )
+                    }
+                    if (reminderEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Daily Time", color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TimeStepperChip(
+                                    value = "%02d".format(reminderHour),
+                                    onMinus = { reminderHour = (reminderHour + 23) % 24 },
+                                    onPlus = { reminderHour = (reminderHour + 1) % 24 }
+                                )
+                                Text(":", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                                TimeStepperChip(
+                                    value = "%02d".format(reminderMinute),
+                                    onMinus = { reminderMinute = (reminderMinute + 55) % 60 },
+                                    onPlus = { reminderMinute = (reminderMinute + 5) % 60 }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Select Category card
+            val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showCategorySheet = true }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Select Category", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Text(
+                        text = selectedCategory?.name ?: "None",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = selectedCategory?.let { Color(it.colorHex) } ?: colors.textSecondary
+                    )
+                }
+            }
+
+            // Show Streaks on Timeline card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Show Streaks on Timeline", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Switch(
+                        checked = showStreaksOnTimeline,
+                        onCheckedChange = { showStreaksOnTimeline = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = contrastContentColor(selectedColor),
+                            checkedTrackColor = selectedColor
+                        )
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (showColorSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showColorSheet = false },
+            containerColor = colors.surface
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text("Choose Color", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                Spacer(Modifier.height(16.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    DayMarkPalette.AccentSwatches.forEach { hex ->
+                        val c = Color(hex)
+                        val picked = hex == colorHex
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                                .border(if (picked) 2.5.dp else 0.dp, Color.White, CircleShape)
+                                .clickable {
+                                    colorHex = hex
+                                    showColorSheet = false
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (picked) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = contrastContentColor(c))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
+            }
+        }
+    }
+
+    if (showIconSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showIconSheet = false },
+            containerColor = colors.surface
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text("Choose Icon", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                Spacer(Modifier.height(16.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(5),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(280.dp)
+                ) {
+                    items(HabitIcons.all) { opt ->
+                        val picked = opt.key == iconKey
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (picked) selectedColor else colors.surfaceElevated)
+                                .clickable {
+                                    iconKey = opt.key
+                                    showIconSheet = false
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = opt.icon,
+                                contentDescription = opt.label,
+                                tint = if (picked) contrastContentColor(selectedColor) else colors.textPrimary
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+
+    if (showCategorySheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showCategorySheet = false },
+            containerColor = colors.surface
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text("Select Category", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selectedCategoryId == null) selectedColor.copy(alpha = 0.2f) else colors.surfaceElevated)
+                        .clickable {
+                            selectedCategoryId = null
+                            showCategorySheet = false
+                        }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("No Category", color = colors.textPrimary, modifier = Modifier.weight(1f))
+                    if (selectedCategoryId == null) Icon(Icons.Rounded.Check, contentDescription = null, tint = selectedColor)
+                }
+                Spacer(Modifier.height(8.dp))
+                categories.forEach { cat ->
+                    val picked = selectedCategoryId == cat.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (picked) Color(cat.colorHex).copy(alpha = 0.22f) else colors.surfaceElevated)
+                            .clickable {
+                                selectedCategoryId = cat.id
+                                showCategorySheet = false
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(Color(cat.colorHex))
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(cat.name, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                        if (picked) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(cat.colorHex))
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormSectionCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun TimeStepperChip(
+    value: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surfaceElevated)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Rounded.Remove,
+            contentDescription = "Decrease",
+            tint = colors.textSecondary,
+            modifier = Modifier
+                .size(22.dp)
+                .clickable(onClick = onMinus)
+                .padding(2.dp)
+        )
+        Text(
+            text = value,
+            color = colors.textPrimary,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Icon(
+            Icons.Rounded.Add,
+            contentDescription = "Increase",
+            tint = colors.textSecondary,
+            modifier = Modifier
+                .size(22.dp)
+                .clickable(onClick = onPlus)
+                .padding(2.dp)
+        )
+    }
+}

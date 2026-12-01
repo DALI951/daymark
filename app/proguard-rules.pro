@@ -1,0 +1,3 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class com.daymark.app.data.backup.** { *; }
+-keep class com.daymark.app.update.** { *; }
