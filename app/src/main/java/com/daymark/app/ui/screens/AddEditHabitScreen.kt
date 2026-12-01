@@ -66,6 +66,7 @@ import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitType
 import com.daymark.app.data.model.PeriodUnit
 import com.daymark.app.data.model.TrackingType
+import com.daymark.app.ui.components.DayMarkSwitch
 import com.daymark.app.ui.theme.DayMarkPalette
 import com.daymark.app.ui.theme.HabitIcons
 import com.daymark.app.ui.theme.LocalDayMarkColors
@@ -277,13 +278,12 @@ fun AddEditHabitScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp)),
+                            .background(colors.surface),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
                                 .background(selectedColor)
                         )
@@ -304,8 +304,7 @@ fun AddEditHabitScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp)),
+                            .background(colors.surface),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -347,7 +346,9 @@ fun AddEditHabitScreen(
                 Text(
                     text = habitType.helperText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
+                    color = colors.textSecondary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -526,7 +527,9 @@ fun AddEditHabitScreen(
                 Text(
                     text = trackingType.helperText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
+                    color = colors.textSecondary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 if (trackingType == TrackingType.COUNT) {
@@ -613,13 +616,11 @@ fun AddEditHabitScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("Set Reminder", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                        Switch(
+                        DayMarkSwitch(
                             checked = reminderEnabled,
                             onCheckedChange = { reminderEnabled = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = contrastContentColor(selectedColor),
-                                checkedTrackColor = selectedColor
-                            )
+                            activeColor = selectedColor,
+                            outlineWhenOff = true
                         )
                     }
                     if (reminderEnabled) {
@@ -687,13 +688,10 @@ fun AddEditHabitScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Show Streaks on Timeline", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Switch(
+                    DayMarkSwitch(
                         checked = showStreaksOnTimeline,
                         onCheckedChange = { showStreaksOnTimeline = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = contrastContentColor(selectedColor),
-                            checkedTrackColor = selectedColor
-                        )
+                        activeColor = selectedColor
                     )
                 }
             }

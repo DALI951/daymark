@@ -1,11 +1,11 @@
 package com.daymark.app.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -40,9 +38,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.daymark.app.ui.components.AppLockScreenOverlay
+import com.daymark.app.ui.components.BottomGridIcon
+import com.daymark.app.ui.components.BottomTimelineIcon
 import com.daymark.app.ui.components.ConfettiBurstOverlay
 import com.daymark.app.ui.components.UpdateReadyDialog
 import com.daymark.app.ui.screens.AddEditHabitScreen
+import com.daymark.app.ui.screens.AnalyticsScreen
 import com.daymark.app.ui.screens.AppLockSettingsScreen
 import com.daymark.app.ui.screens.ArchiveScreen
 import com.daymark.app.ui.screens.CategoriesScreen
@@ -60,12 +61,14 @@ import com.daymark.app.ui.theme.DayMarkTheme
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import com.daymark.app.update.UpdateCheckState
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 
 private sealed interface ScreenRoute {
     data object Home : ScreenRoute
     data class AddEditHabit(val habitId: Long? = null) : ScreenRoute
     data class HabitDetail(val habitId: Long) : ScreenRoute
+    data object Analytics : ScreenRoute
     data object ShareProgress : ScreenRoute
     data object Settings : ScreenRoute
     data object GeneralSettings : ScreenRoute
@@ -79,6 +82,9 @@ private sealed interface ScreenRoute {
 fun DayMarkApp(
     viewModel: DayMarkViewModel,
     biometricAvailable: Boolean,
+    onSuppressRelock: () -> Unit,
+    onShareFile: (Uri, String, String) -> Unit,
+    onInstallUpdateApk: (File) -> Unit,
     onRequestBiometricUnlock: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -90,7 +96,7 @@ fun DayMarkApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Habits, 1 = Timeline & Analytics
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Habits, 1 = Timeline
     var backStack by remember { mutableStateOf<List<ScreenRoute>>(listOf(ScreenRoute.Home)) }
     val currentRoute = backStack.lastOrNull() ?: ScreenRoute.Home
 
@@ -108,22 +114,14 @@ fun DayMarkApp(
         }
     }
 
-    // SAF Backup / Restore / Export launchers
+    // SAF Backup Save & Import Launchers (suppress auto-lock while system picker is open!)
     val backupJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let { viewModel.exportJsonBackup(it) } }
 
-    val restoreJsonLauncher = rememberLauncherForActivityResult(
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.restoreBackup(it) } }
-
-    val exportCsvLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri -> uri?.let { viewModel.exportCsv(it) } }
-
-    val exportPdfLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/pdf")
-    ) { uri -> uri?.let { viewModel.exportPdf(it) } }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { msg ->
@@ -137,7 +135,6 @@ fun DayMarkApp(
     ) {
         val colors = LocalDayMarkColors.current
 
-        // Smooth BackHandler across modals, sub-screens, and tabs
         BackHandler(
             enabled = showThemeSheet || showLayoutSheet || showWidgetsSheet || showUpdateModal ||
                 backStack.size > 1 || activeTab != 0
@@ -187,20 +184,25 @@ fun DayMarkApp(
                                         uiState = uiState,
                                         onSelectDate = viewModel::selectDate,
                                         onToggleHabit = { habit, date -> viewModel.toggleHabit(habit, date) },
+                                        onSetHabitCount = { habit, date, c -> viewModel.setHabitCount(habit, date, c) },
                                         onToggleChecklistItem = { h, date, idx -> viewModel.toggleChecklistItem(h, date, idx) },
                                         onSaveNote = { id, date, note -> viewModel.saveHabitNote(id, date, note) },
                                         onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) },
                                         onSelectCategory = { viewModel.selectCategoryFilter(it) },
-                                        onOpenLayoutPicker = { showLayoutSheet = true },
+                                        onOpenAnalytics = { navigateTo(ScreenRoute.Analytics) },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) },
                                         onOpenAddHabit = { navigateTo(ScreenRoute.AddEditHabit(null)) },
-                                        onImportBackup = { restoreJsonLauncher.launch(arrayOf("*/*")) }
+                                        onImportBackup = {
+                                            onSuppressRelock()
+                                            restoreBackupLauncher.launch(arrayOf("*/*"))
+                                        }
                                     )
                                 } else {
                                     TimelineAnalyticsScreen(
                                         uiState = uiState,
                                         onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) },
+                                        onOpenAnalytics = { navigateTo(ScreenRoute.Analytics) },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) }
                                     )
@@ -245,6 +247,14 @@ fun DayMarkApp(
                                 }
                             }
 
+                            ScreenRoute.Analytics -> {
+                                AnalyticsScreen(
+                                    uiState = uiState,
+                                    onBack = ::navigateBack,
+                                    onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) }
+                                )
+                            }
+
                             ScreenRoute.ShareProgress -> {
                                 ShareProgressScreen(
                                     uiState = uiState,
@@ -266,10 +276,29 @@ fun DayMarkApp(
                                     onOpenCategories = { navigateTo(ScreenRoute.Categories) },
                                     onOpenArchive = { navigateTo(ScreenRoute.Archive) },
                                     onOpenAppLock = { navigateTo(ScreenRoute.AppLockSettings) },
-                                    onBackupJson = { backupJsonLauncher.launch("daymark-backup-${LocalDate.now()}.json") },
-                                    onRestoreJson = { restoreJsonLauncher.launch(arrayOf("*/*")) },
-                                    onExportCsv = { exportCsvLauncher.launch("daymark-habits-${LocalDate.now()}.csv") },
-                                    onExportPdf = { exportPdfLauncher.launch("daymark-report-${LocalDate.now()}.pdf") },
+                                    onSaveJsonBackup = {
+                                        onSuppressRelock()
+                                        backupJsonLauncher.launch("DayMark_backup_${LocalDate.now()}.json")
+                                    },
+                                    onShareJsonBackup = {
+                                        viewModel.shareJsonBackup { uri ->
+                                            onShareFile(uri, "application/json", "Share DayMark Backup")
+                                        }
+                                    },
+                                    onRestoreBackup = {
+                                        onSuppressRelock()
+                                        restoreBackupLauncher.launch(arrayOf("*/*"))
+                                    },
+                                    onShareCsv = {
+                                        viewModel.shareCsvExport { uri ->
+                                            onShareFile(uri, "text/csv", "Export DayMark CSV")
+                                        }
+                                    },
+                                    onSharePdf = {
+                                        viewModel.sharePdfReport { uri ->
+                                            onShareFile(uri, "application/pdf", "Export DayMark PDF Report")
+                                        }
+                                    },
                                     onCheckUpdates = { viewModel.checkForUpdates(silent = false) }
                                 )
                             }
@@ -327,7 +356,6 @@ fun DayMarkApp(
                 }
             }
 
-            // Bottom sheets
             if (showThemeSheet) {
                 ThemeBottomSheet(
                     settings = uiState.settings,
@@ -350,21 +378,29 @@ fun DayMarkApp(
                 )
             }
 
-            // In-App Auto-Updater Modal (clean "New Features" bullets only + one-tap Install Now)
-            val ready = updateState as? UpdateCheckState.ReadyToInstall
-            if (showUpdateModal && ready != null) {
-                UpdateReadyDialog(
-                    version = ready.version,
-                    features = ready.features,
-                    onInstallNow = { viewModel.installDownloadedUpdate(ready.apkFile) },
-                    onLater = viewModel::dismissUpdateModal
-                )
+            // Update Modal (supports live download progress AND cached instant Install Now)
+            if (showUpdateModal) {
+                when (val u = updateState) {
+                    is UpdateCheckState.ReadyToInstall -> UpdateReadyDialog(
+                        version = u.version,
+                        features = u.features,
+                        downloadProgressPercent = null,
+                        onInstallNow = { onInstallUpdateApk(u.apkFile) },
+                        onLater = viewModel::dismissUpdateModal
+                    )
+                    is UpdateCheckState.Downloading -> UpdateReadyDialog(
+                        version = u.version,
+                        features = u.features,
+                        downloadProgressPercent = u.progressPercent,
+                        onInstallNow = {},
+                        onLater = viewModel::dismissUpdateModal
+                    )
+                    else -> Unit
+                }
             }
 
-            // Confetti overlay
             ConfettiBurstOverlay(trigger = confettiCounter)
 
-            // Full-screen Biometric / PIN App Lock Overlay
             if (isLocked && uiState.settings.appLockEnabled) {
                 AppLockScreenOverlay(
                     biometricAvailable = biometricAvailable && uiState.settings.biometricEnabled,
@@ -377,10 +413,6 @@ fun DayMarkApp(
     }
 }
 
-/**
- * Signature 3-item bottom navigation bar matching reference Screenshot_20261201_213611:
- * Left: Habits Grid | Center: White Rounded-Square (+) FAB | Right: Timeline & Analytics
- */
 @Composable
 private fun DayMarkBottomNavBar(
     activeTab: Int,
@@ -392,11 +424,10 @@ private fun DayMarkBottomNavBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.background)
-            .padding(horizontal = 36.dp, vertical = 12.dp),
+            .padding(horizontal = 48.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Habits Grid tab (matches reference Screenshot_20261201_213611)
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -404,21 +435,17 @@ private fun DayMarkBottomNavBar(
                 .clickable { onSelectTab(0) },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.GridView,
-                contentDescription = "Habits",
+            BottomGridIcon(
                 tint = if (activeTab == 0) colors.accent else colors.textMuted,
-                modifier = Modifier.size(30.dp)
+                size = 27.dp
             )
         }
 
-        // Center: Signature White Rounded-Square (+) FAB
         Box(
             modifier = Modifier
                 .size(50.dp)
-                .clip(RoundedCornerShape(15.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(if (colors.isDark) Color.White else Color(0xFF121212))
-                .border(1.dp, colors.border, RoundedCornerShape(15.dp))
                 .clickable(onClick = onAddHabitClick),
             contentAlignment = Alignment.Center
         ) {
@@ -430,20 +457,18 @@ private fun DayMarkBottomNavBar(
             )
         }
 
-        // Right: Timeline & Analytics tab (rounded accent badge when active, matching reference)
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (activeTab == 1) colors.accent else Color.Transparent)
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .clickable { onSelectTab(1) },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Timeline,
-                contentDescription = "Timeline & Analytics",
-                tint = if (activeTab == 1) colors.onAccent else colors.textMuted,
-                modifier = Modifier.size(24.dp)
+            BottomTimelineIcon(
+                active = activeTab == 1,
+                activeColor = colors.accent,
+                inactiveColor = colors.textMuted,
+                size = 28.dp
             )
         }
     }

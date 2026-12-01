@@ -23,13 +23,13 @@ import java.time.ZoneId
  */
 object IsarBackupImporter {
 
-    private const val PAGE_SIZE = 4096
     private const val PAGE_HEADER_SIZE = 20
     private const val P_BRANCH = 0x01
     private const val P_LEAF = 0x02
     private const val N_BIG = 0x01
     private const val N_TREE = 0x02
     private const val MDBX_MAGIC_LE = 0x59659DBDEF4C1103L // 03 11 4c ef bd 9d 65 59
+    private val CANDIDATE_PAGE_SIZES = listOf(4096, 8192, 16384, 32768, 65536)
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -45,20 +45,28 @@ object IsarBackupImporter {
         val type: String
     )
 
-    fun isIsarBinary(bytes: ByteArray): Boolean {
-        if (bytes.size < PAGE_SIZE * 3) return false
+    private fun detectPageSize(bytes: ByteArray): Int? {
+        if (bytes.size < 4096 * 2) return null
         val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val m0 = bb.getLong(PAGE_HEADER_SIZE)
-        val m1 = bb.getLong(PAGE_SIZE + PAGE_HEADER_SIZE)
-        val m2 = bb.getLong(PAGE_SIZE * 2 + PAGE_HEADER_SIZE)
-        return m0 == MDBX_MAGIC_LE || m1 == MDBX_MAGIC_LE || m2 == MDBX_MAGIC_LE
+        if (bb.getLong(PAGE_HEADER_SIZE) != MDBX_MAGIC_LE) return null
+        for (ps in CANDIDATE_PAGE_SIZES) {
+            if (bytes.size >= ps * 2 + PAGE_HEADER_SIZE + 8 &&
+                bb.getLong(ps + PAGE_HEADER_SIZE) == MDBX_MAGIC_LE
+            ) {
+                return ps
+            }
+        }
+        return 4096
     }
+
+    fun isIsarBinary(bytes: ByteArray): Boolean = detectPageSize(bytes) != null
 
     fun parse(
         bytes: ByteArray,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Triple<List<CategoryEntity>, List<HabitEntity>, List<HabitLogEntity>> {
-        require(isIsarBinary(bytes)) { "Not a valid .isar backup database file" }
+        val pageSize = detectPageSize(bytes)
+            ?: throw IllegalArgumentException("Not a valid .isar backup database file")
 
         val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -66,12 +74,11 @@ object IsarBackupImporter {
         var bestTxnid = -1L
         var mainRoot = -1
         for (p in 0..2) {
-            val mOff = p * PAGE_SIZE + PAGE_HEADER_SIZE
+            val mOff = p * pageSize + PAGE_HEADER_SIZE
+            if (mOff + 136 > bytes.size) continue
             val magic = bb.getLong(mOff)
             if (magic != MDBX_MAGIC_LE) continue
             val txnidA = bb.getLong(mOff + 8)
-            // trees.main starts at mOff + 40 (geo ends at +40) + 48 (gc tree) = mOff + 88
-            // inside tree_t: flags(2), height(2), dupfix_size(4), root(4) -> root at +8
             val root = bb.getInt(mOff + 88 + 8)
             if (root != -1 && txnidA >= bestTxnid) {
                 bestTxnid = txnidA
@@ -82,7 +89,7 @@ object IsarBackupImporter {
 
         // Read sub-database table roots from main B-tree
         val tableRoots = mutableMapOf<String, Int>()
-        for (entry in walkTree(bytes, bb, mainRoot)) {
+        for (entry in walkTree(bytes, bb, mainRoot, pageSize)) {
             if ((entry.flags and N_TREE) != 0 && entry.value.size >= 12) {
                 val tName = entry.key.toString(Charsets.UTF_8)
                 val vbb = ByteBuffer.wrap(entry.value).order(ByteOrder.LITTLE_ENDIAN)
@@ -94,7 +101,7 @@ object IsarBackupImporter {
         // Read Isar collection schemas from `_info`
         val schemas = mutableMapOf<String, IsarSchema>()
         val infoRoot = tableRoots["_info"] ?: error("Missing Isar _info schema table")
-        for (entry in walkTree(bytes, bb, infoRoot)) {
+        for (entry in walkTree(bytes, bb, infoRoot, pageSize)) {
             val raw = entry.value.toString(Charsets.UTF_8)
             val braceIdx = raw.indexOf('{')
             if (braceIdx >= 0) {
@@ -109,7 +116,7 @@ object IsarBackupImporter {
             val root = tableRoots[name] ?: return emptyList()
             val schema = schemas[name] ?: return emptyList()
             if (root == -1) return emptyList()
-            return walkTree(bytes, bb, root).mapNotNull { entry ->
+            return walkTree(bytes, bb, root, pageSize).mapNotNull { entry ->
                 runCatching { decodeRecord(schema, entry.key, entry.value) }.getOrNull()
             }
         }
@@ -320,10 +327,11 @@ object IsarBackupImporter {
 
     private data class TreeEntry(val key: ByteArray, val value: ByteArray, val flags: Int)
 
-    private fun walkTree(bytes: ByteArray, bb: ByteBuffer, rootPgno: Int): List<TreeEntry> {
+    private fun walkTree(bytes: ByteArray, bb: ByteBuffer, rootPgno: Int, pageSize: Int): List<TreeEntry> {
         if (rootPgno < 0) return emptyList()
-        val off = rootPgno * PAGE_SIZE
-        if (off + PAGE_HEADER_SIZE > bytes.size) return emptyList()
+        val offLong = rootPgno.toLong() * pageSize.toLong()
+        if (offLong < 0L || offLong + PAGE_HEADER_SIZE > bytes.size) return emptyList()
+        val off = offLong.toInt()
 
         val flags = bb.getShort(off + 10).toInt() and 0xFFFF
         val lower = bb.getShort(off + 12).toInt() and 0xFFFF
@@ -344,9 +352,11 @@ object IsarBackupImporter {
                 val key = bytes.copyOfRange(keyStart, valStart)
                 val value = if ((nFlags and N_BIG) != 0) {
                     val ovPgno = bb.getInt(valStart)
-                    val ovStart = ovPgno * PAGE_SIZE + PAGE_HEADER_SIZE
-                    val ovEnd = (ovStart + dSize).coerceAtMost(bytes.size)
-                    if (ovStart in 0..ovEnd) bytes.copyOfRange(ovStart, ovEnd) else ByteArray(0)
+                    val ovStartLong = ovPgno.toLong() * pageSize.toLong() + PAGE_HEADER_SIZE
+                    val ovEndLong = (ovStartLong + dSize).coerceAtMost(bytes.size.toLong())
+                    if (ovStartLong in 0L..ovEndLong) {
+                        bytes.copyOfRange(ovStartLong.toInt(), ovEndLong.toInt())
+                    } else ByteArray(0)
                 } else {
                     val valEnd = (valStart + dSize).coerceAtMost(bytes.size)
                     bytes.copyOfRange(valStart, valEnd)
@@ -359,7 +369,7 @@ object IsarBackupImporter {
                 val nOff = off + PAGE_HEADER_SIZE + nodeRel
                 if (nOff + 4 > bytes.size) continue
                 val childPgno = bb.getInt(nOff)
-                result += walkTree(bytes, bb, childPgno)
+                result += walkTree(bytes, bb, childPgno, pageSize)
             }
         }
         return result

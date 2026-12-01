@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <files-path name="updates" path="updates/" />
+    <cache-path name="updates_cache" path="updates/" />
+    <files-path name="updates_files" path="updates/" />
     <cache-path name="shared_cards" path="shared_cards/" />
     <cache-path name="exports" path="exports/" />
 </paths>

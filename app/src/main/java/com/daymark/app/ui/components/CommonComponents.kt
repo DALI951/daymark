@@ -1,12 +1,15 @@
 package com.daymark.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -73,7 +76,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Original DayMark 2x2 geometric habit-grid emblem with completed checkmark tiles.
+ * Simple, bold, dead-centered DayMark app icon:
+ * Vibrant accent rounded square with a centered dark circle and crisp bold accent checkmark.
  */
 @Composable
 fun DayMarkLogoMark(
@@ -83,50 +87,202 @@ fun DayMarkLogoMark(
 ) {
     Canvas(modifier = modifier.size(size)) {
         val s = this.size.minDimension
-        val bgRadius = s * 0.22f
+        val bgRadius = s * 0.24f
         drawRoundRect(
             color = accentColor,
             size = Size(s, s),
             cornerRadius = CornerRadius(bgRadius, bgRadius)
         )
-        val dark = Color(0xFF111111)
-        val tile = s * 0.27f
-        val gap = s * 0.068f
-        val start = (s - (2f * tile + gap)) / 2f
-        val tr = CornerRadius(s * 0.055f, s * 0.055f)
-
-        // Top-left completed
-        drawRoundRect(dark, Offset(start, start), Size(tile, tile), tr)
-        // Top-right faint
-        drawRoundRect(dark.copy(alpha = 0.30f), Offset(start + tile + gap, start), Size(tile, tile), tr)
-        // Bottom-left mid
-        drawRoundRect(dark.copy(alpha = 0.58f), Offset(start, start + tile + gap), Size(tile, tile), tr)
-        // Bottom-right completed
-        drawRoundRect(dark, Offset(start + tile + gap, start + tile + gap), Size(tile, tile), tr)
-
-        val stroke = Stroke(width = s * 0.044f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        fun drawTick(ox: Float, oy: Float) {
-            val p = Path().apply {
-                moveTo(ox + tile * 0.24f, oy + tile * 0.52f)
-                lineTo(ox + tile * 0.43f, oy + tile * 0.71f)
-                lineTo(ox + tile * 0.77f, oy + tile * 0.30f)
-            }
-            drawPath(p, accentColor, style = stroke)
+        val center = Offset(s / 2f, s / 2f)
+        drawCircle(
+            color = Color(0xFF111111),
+            radius = s * 0.34f,
+            center = center
+        )
+        val check = Path().apply {
+            moveTo(s * 0.34f, s * 0.51f)
+            lineTo(s * 0.46f, s * 0.63f)
+            lineTo(s * 0.67f, s * 0.38f)
         }
-        drawTick(start, start)
-        drawTick(start + tile + gap, start + tile + gap)
+        drawPath(
+            path = check,
+            color = accentColor,
+            style = Stroke(width = s * 0.095f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
     }
 }
 
 /**
- * Compact GitHub-style streak heatmap rendered cleanly with Compose Canvas.
+ * Exact sleek pill toggle switch matching the reference General Settings & Add Habit screenshots.
+ */
+@Composable
+fun DayMarkSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    activeColor: Color = LocalDayMarkColors.current.accent,
+    outlineWhenOff: Boolean = false
+) {
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) activeColor else if (outlineWhenOff) Color.Black else Color(0xFF2B2B2B),
+        label = "switch_track"
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) contrastContentColor(activeColor) else Color.White,
+        label = "switch_thumb"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 22.dp else 4.dp,
+        label = "switch_offset"
+    )
+    Box(
+        modifier = Modifier
+            .width(50.dp)
+            .height(29.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .then(
+                if (!checked && outlineWhenOff) {
+                    Modifier.border(1.8.dp, Color.White, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onCheckedChange(!checked) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(21.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+    }
+}
+
+/**
+ * Custom 2x2 rounded-tile Grid icon matching the bottom-left nav icon in Screenshot_20261201_213611.
+ */
+@Composable
+fun BottomGridIcon(tint: Color, size: Dp = 26.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val s = this.size.minDimension
+        val gap = s * 0.14f
+        val tile = (s - gap) / 2f
+        val cr = CornerRadius(s * 0.12f, s * 0.12f)
+        drawRoundRect(tint, Offset(0f, 0f), Size(tile, tile), cr)
+        drawRoundRect(tint, Offset(tile + gap, 0f), Size(tile, tile), cr)
+        drawRoundRect(tint, Offset(0f, tile + gap), Size(tile, tile), cr)
+        drawRoundRect(tint, Offset(tile + gap, tile + gap), Size(tile, tile), cr)
+    }
+}
+
+/**
+ * Custom rounded-square Timeline Bars icon matching the yellow bottom-right nav icon in Screenshot_20261201_213611.
+ */
+@Composable
+fun BottomTimelineIcon(active: Boolean, activeColor: Color, inactiveColor: Color, size: Dp = 27.dp) {
+    val bg = if (active) activeColor else inactiveColor
+    val barColor = if (active) contrastContentColor(activeColor) else Color(0xFF000000)
+    Canvas(modifier = Modifier.size(size)) {
+        val s = this.size.minDimension
+        drawRoundRect(color = bg, size = Size(s, s), cornerRadius = CornerRadius(s * 0.22f, s * 0.22f))
+        val h = s * 0.12f
+        val cr = CornerRadius(h / 2f, h / 2f)
+        // Top bar (left-aligned)
+        drawRoundRect(barColor, Offset(s * 0.18f, s * 0.24f), Size(s * 0.36f, h), cr)
+        // Middle bar (right-aligned)
+        drawRoundRect(barColor, Offset(s * 0.44f, s * 0.44f), Size(s * 0.38f, h), cr)
+        // Bottom bar (center-left)
+        drawRoundRect(barColor, Offset(s * 0.24f, s * 0.64f), Size(s * 0.46f, h), cr)
+    }
+}
+
+/**
+ * Gold ribbon medal badge matching "Unlocked N day streak" in Screenshot_20261201_213611.
+ */
+@Composable
+fun StreakMedalBadge(size: Dp = 26.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val s = this.size.minDimension
+        // Red/orange ribbons at bottom
+        val leftRibbon = Path().apply {
+            moveTo(s * 0.30f, s * 0.62f)
+            lineTo(s * 0.22f, s * 0.96f)
+            lineTo(s * 0.38f, s * 0.86f)
+            lineTo(s * 0.48f, s * 0.96f)
+            lineTo(s * 0.48f, s * 0.62f)
+            close()
+        }
+        val rightRibbon = Path().apply {
+            moveTo(s * 0.70f, s * 0.62f)
+            lineTo(s * 0.78f, s * 0.96f)
+            lineTo(s * 0.62f, s * 0.86f)
+            lineTo(s * 0.52f, s * 0.96f)
+            lineTo(s * 0.52f, s * 0.62f)
+            close()
+        }
+        drawPath(leftRibbon, Color(0xFFE65100))
+        drawPath(rightRibbon, Color(0xFFFF6D00))
+        // Outer scalloped gold seal
+        drawCircle(color = Color(0xFFFFB300), radius = s * 0.36f, center = Offset(s * 0.5f, s * 0.44f))
+        // Inner bright gold face
+        drawCircle(color = Color(0xFFFFE082), radius = s * 0.26f, center = Offset(s * 0.5f, s * 0.44f))
+        // Inner ring highlight
+        drawCircle(
+            color = Color(0xFFF57F17),
+            radius = s * 0.14f,
+            center = Offset(s * 0.5f, s * 0.44f),
+            style = Stroke(width = s * 0.05f)
+        )
+    }
+}
+
+/**
+ * Geometric Triangle + Square + Circle Categories emblem matching Screenshot_20261201_213715.
+ */
+@Composable
+fun CategoriesGeometricIcon(tint: Color, size: Dp = 56.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val s = this.size.minDimension
+        // Top triangle
+        val tri = Path().apply {
+            moveTo(s * 0.50f, s * 0.06f)
+            lineTo(s * 0.74f, s * 0.46f)
+            lineTo(s * 0.26f, s * 0.46f)
+            close()
+        }
+        drawPath(tri, tint)
+        // Bottom-left square
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(s * 0.12f, s * 0.54f),
+            size = Size(s * 0.34f, s * 0.34f),
+            cornerRadius = CornerRadius(s * 0.04f, s * 0.04f)
+        )
+        // Bottom-right circle
+        drawCircle(
+            color = tint,
+            radius = s * 0.18f,
+            center = Offset(s * 0.72f, s * 0.71f)
+        )
+    }
+}
+
+/**
+ * GitHub-style streak heatmap with S M T W T F S left weekday labels (matching Screenshot_20261201_213648).
  */
 @Composable
 fun HabitHeatmapGrid(
     habit: HabitEntity,
     logs: List<HabitLogEntity>,
     today: LocalDate,
-    weeks: Int = 16,
+    selectedDate: LocalDate = today,
+    weeks: Int = 18,
+    showWeekdayAxis: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDayMarkColors.current
@@ -134,44 +290,79 @@ fun HabitHeatmapGrid(
     val logMap = remember(logs) { logs.associateBy { it.epochDay } }
     val totalDays = weeks * 7
     val startDate = remember(today, weeks) {
-        val endOfWeekOffset = 7 - today.dayOfWeek.value
-        today.plusDays(endOfWeekOffset.toLong()).minusDays((totalDays - 1).toLong())
+        // Align rows Sunday (0) .. Saturday (6) just like Screenshot_20261201_213648
+        val sundayOffset = today.dayOfWeek.value % 7 // Sun=0, Mon=1..Sat=6
+        val endOfWeek = today.plusDays((6 - sundayOffset).toLong())
+        endOfWeek.minusDays((totalDays - 1).toLong())
     }
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(92.dp)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val gap = 3.5.dp.toPx()
-        val cellW = (size.width - gap * (weeks - 1)) / weeks
-        val cellH = (size.height - gap * 6) / 7f
-        val cellSize = minOf(cellW, cellH)
-        val totalGridW = cellSize * weeks + gap * (weeks - 1)
-        val offsetX = (size.width - totalGridW) / 2f
-        val cr = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
-        val emptyColor = if (colors.isDark) habitColor.copy(alpha = 0.13f) else habitColor.copy(alpha = 0.16f)
-        val futureColor = if (colors.isDark) Color(0xFF1A1A1A) else Color(0xFFEAEAEA)
-
-        for (col in 0 until weeks) {
-            for (row in 0 until 7) {
-                val dayIndex = col * 7 + row
-                val date = startDate.plusDays(dayIndex.toLong())
-                val x = offsetX + col * (cellSize + gap)
-                val y = row * (cellSize + gap)
-                val log = logMap[date.toEpochDay()]
-                val cellColor = when {
-                    date.isAfter(today) -> futureColor
-                    log?.isCompleted == true -> habitColor
-                    (log?.completedCount ?: 0) > 0 -> habitColor.copy(alpha = 0.50f)
-                    else -> emptyColor
+        if (showWeekdayAxis) {
+            Column(
+                modifier = Modifier
+                    .height(94.dp)
+                    .padding(end = 6.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
+                    Text(
+                        text = d,
+                        fontSize = 9.sp,
+                        lineHeight = 10.sp,
+                        color = colors.textMuted
+                    )
                 }
-                drawRoundRect(
-                    color = cellColor,
-                    topLeft = Offset(x, y),
-                    size = Size(cellSize, cellSize),
-                    cornerRadius = cr
-                )
+            }
+        }
+
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .height(94.dp)
+        ) {
+            val gap = 3.dp.toPx()
+            val cellW = (size.width - gap * (weeks - 1)) / weeks
+            val cellH = (size.height - gap * 6) / 7f
+            val cellSize = minOf(cellW, cellH)
+            val totalGridW = cellSize * weeks + gap * (weeks - 1)
+            val offsetX = (size.width - totalGridW) / 2f
+            val cr = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
+            val emptyColor = if (colors.isDark) habitColor.copy(alpha = 0.15f) else habitColor.copy(alpha = 0.18f)
+            val futureColor = if (colors.isDark) Color(0xFF181818) else Color(0xFFEBEBEB)
+
+            for (col in 0 until weeks) {
+                for (row in 0 until 7) {
+                    val dayIndex = col * 7 + row
+                    val date = startDate.plusDays(dayIndex.toLong())
+                    val x = offsetX + col * (cellSize + gap)
+                    val y = row * (cellSize + gap)
+                    val log = logMap[date.toEpochDay()]
+                    val cellColor = when {
+                        date.isAfter(today) -> futureColor
+                        log?.isCompleted == true -> habitColor
+                        (log?.completedCount ?: 0) > 0 -> habitColor.copy(alpha = 0.55f)
+                        else -> emptyColor
+                    }
+                    drawRoundRect(
+                        color = cellColor,
+                        topLeft = Offset(x, y),
+                        size = Size(cellSize, cellSize),
+                        cornerRadius = cr
+                    )
+                    if (date == selectedDate) {
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.85f),
+                            topLeft = Offset(x, y),
+                            size = Size(cellSize, cellSize),
+                            cornerRadius = cr,
+                            style = Stroke(width = 1.2.dp.toPx())
+                        )
+                    }
+                }
             }
         }
     }
@@ -220,18 +411,16 @@ fun ConfettiBurstOverlay(trigger: Int) {
     }
 }
 
-/**
- * Clean dark-themed "Update Ready" modal displaying ONLY the clean "New Features" bullet points
- * and one-tap "Install Now" / "Later" buttons (no raw GitHub changelog/URLs).
- */
 @Composable
 fun UpdateReadyDialog(
     version: String,
     features: List<String>,
+    downloadProgressPercent: Int? = null,
     onInstallNow: () -> Unit,
     onLater: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    val isDownloading = downloadProgressPercent != null
     Dialog(
         onDismissRequest = onLater,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -267,7 +456,7 @@ fun UpdateReadyDialog(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = "Update Ready",
+                            text = if (isDownloading) "Downloading Update" else "Update Ready",
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White
                         )
@@ -309,6 +498,25 @@ fun UpdateReadyDialog(
                     }
                 }
 
+                if (isDownloading) {
+                    Spacer(Modifier.height(16.dp))
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { (downloadProgressPercent / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = colors.accent,
+                        trackColor = Color(0xFF282828)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Downloading... $downloadProgressPercent%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF9E9E9E)
+                    )
+                }
+
                 Spacer(Modifier.height(22.dp))
 
                 Row(
@@ -326,6 +534,7 @@ fun UpdateReadyDialog(
                     }
                     Button(
                         onClick = onInstallNow,
+                        enabled = !isDownloading,
                         modifier = Modifier
                             .weight(1.3f)
                             .height(48.dp),
@@ -335,12 +544,101 @@ fun UpdateReadyDialog(
                             contentColor = contrastContentColor(colors.accent)
                         )
                     ) {
-                        Text("Install Now", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isDownloading) "Downloading..." else "Install Now",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+fun CountQuickLogDialog(
+    habit: HabitEntity,
+    currentCount: Int,
+    onDismiss: () -> Unit,
+    onSaveCount: (Int) -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    val habitColor = Color(habit.colorHex)
+    val target = habit.targetCount.coerceAtLeast(1)
+    var count by remember(currentCount) { mutableStateOf(currentCount) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = {
+            Text(habit.title, color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "$count / $target ${habit.countUnit}".trim(),
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = habitColor
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(-5, -1, 1, 5).forEach { delta ->
+                        val label = if (delta > 0) "+$delta" else "$delta"
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceElevated)
+                                .clickable { count = (count + delta).coerceAtLeast(0) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(label, color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { count = 0 },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Reset", color = colors.textSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            onSaveCount(target)
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = habitColor,
+                            contentColor = contrastContentColor(habitColor)
+                        )
+                    ) {
+                        Text("Complete ($target)", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSaveCount(count)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+            ) {
+                Text("Save", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = colors.textSecondary)
+            }
+        }
+    )
 }
 
 @Composable

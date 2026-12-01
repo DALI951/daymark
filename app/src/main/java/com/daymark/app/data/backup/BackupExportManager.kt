@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import androidx.core.content.FileProvider
 import com.daymark.app.data.model.CategoryEntity
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
@@ -15,6 +16,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.FileOutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -183,9 +186,25 @@ object BackupExportManager {
         logs: List<HabitLogEntity>
     ) = withContext(Dispatchers.IO) {
         val content = serializeToJson(categories, habits, logs)
-        context.contentResolver.openOutputStream(uri)?.use { out ->
+        val outStream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+            ?: context.contentResolver.openOutputStream(uri)
+            ?: error("Unable to open destination file")
+        outStream.use { out ->
             out.write(content.toByteArray(Charsets.UTF_8))
-        } ?: error("Unable to open destination file")
+            out.flush()
+        }
+    }
+
+    suspend fun createShareableJsonBackup(
+        context: Context,
+        categories: List<CategoryEntity>,
+        habits: List<HabitEntity>,
+        logs: List<HabitLogEntity>
+    ): Uri = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(dir, "DayMark_backup_${LocalDate.now()}.json")
+        file.writeText(serializeToJson(categories, habits, logs), Charsets.UTF_8)
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
     suspend fun readAnyBackup(
@@ -194,10 +213,14 @@ object BackupExportManager {
     ): Triple<List<CategoryEntity>, List<HabitEntity>, List<HabitLogEntity>> = withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: error("Unable to read backup file")
+        if (bytes.isEmpty()) error("Selected file is empty")
         if (IsarBackupImporter.isIsarBinary(bytes)) {
             IsarBackupImporter.parse(bytes)
         } else {
-            val raw = bytes.toString(Charsets.UTF_8)
+            val raw = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF').trim()
+            if (!raw.startsWith("{")) {
+                error("Unsupported file format. Choose a DayMark .json or .isar backup file.")
+            }
             parseFromJson(raw)
         }
     }
@@ -250,9 +273,39 @@ object BackupExportManager {
         categories: List<CategoryEntity>
     ) = withContext(Dispatchers.IO) {
         val csv = generateCsv(habits, logs, categories)
-        context.contentResolver.openOutputStream(uri)?.use { out ->
+        val outStream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+            ?: context.contentResolver.openOutputStream(uri)
+            ?: error("Unable to open CSV destination")
+        outStream.use { out ->
             out.write(csv.toByteArray(Charsets.UTF_8))
-        } ?: error("Unable to open CSV destination")
+            out.flush()
+        }
+    }
+
+    suspend fun createShareableCsv(
+        context: Context,
+        habits: List<HabitEntity>,
+        logs: List<HabitLogEntity>,
+        categories: List<CategoryEntity>
+    ): Uri = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(dir, "DayMark_habits_${LocalDate.now()}.csv")
+        file.writeText(generateCsv(habits, logs, categories), Charsets.UTF_8)
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }
+
+    suspend fun createShareablePdfReport(
+        context: Context,
+        habits: List<HabitEntity>,
+        logs: List<HabitLogEntity>,
+        today: LocalDate = LocalDate.now()
+    ): Uri = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(dir, "DayMark_report_${today}.pdf")
+        buildPdfDocument(habits, logs, today) { doc ->
+            FileOutputStream(file).use { doc.writeTo(it) }
+        }
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
     suspend fun writePdfReport(
@@ -262,6 +315,20 @@ object BackupExportManager {
         logs: List<HabitLogEntity>,
         today: LocalDate = LocalDate.now()
     ) = withContext(Dispatchers.IO) {
+        buildPdfDocument(habits, logs, today) { doc ->
+            val outStream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                ?: context.contentResolver.openOutputStream(uri)
+                ?: error("Unable to open PDF destination")
+            outStream.use { doc.writeTo(it) }
+        }
+    }
+
+    private fun buildPdfDocument(
+        habits: List<HabitEntity>,
+        logs: List<HabitLogEntity>,
+        today: LocalDate,
+        write: (PdfDocument) -> Unit
+    ) {
         val document = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
@@ -353,9 +420,7 @@ object BackupExportManager {
 
         document.finishPage(page)
         try {
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                document.writeTo(out)
-            } ?: error("Unable to open PDF destination")
+            write(document)
         } finally {
             document.close()
         }

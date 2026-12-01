@@ -94,6 +94,6 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: DayMark ${{ steps.ver.outputs.tag }}
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
           files: |
             release_out/DayMark-${{ steps.ver.outputs.tag }}.apk

@@ -4,6 +4,7 @@ import android.app.Application
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.daymark.app.DayMarkApplication
@@ -78,6 +79,8 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
 
+    private var updateCheckInFlight = false
+
     val uiState: StateFlow<DayMarkUiState> = combine(
         combine(
             repository.activeHabitsFlow,
@@ -130,6 +133,11 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         checkForUpdates(silent = true)
     }
 
+    private fun notifyUser(msg: String, longToast: Boolean = false) {
+        _snackbarEvents.tryEmit(msg)
+        Toast.makeText(app, msg, if (longToast) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+    }
+
     fun refreshToday() {
         val now = LocalDate.now()
         todayFlow.value = now
@@ -154,22 +162,24 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun onAppForegrounded() {
+    fun onAppForegrounded(checkUpdates: Boolean = false) {
         refreshToday()
         viewModelScope.launch {
             val s = prefs.currentSettings()
             if (!s.appLockEnabled) {
                 _isLocked.value = false
-                return@launch
-            }
-            if (s.autoLockTimeout == AutoLockTimeout.OFF) return@launch
-            val lastBg = s.lastBackgroundTimeMs
-            if (lastBg > 0L) {
-                val elapsed = System.currentTimeMillis() - lastBg
-                if (elapsed >= s.autoLockTimeout.delayMs) {
-                    _isLocked.value = true
+            } else if (s.autoLockTimeout != AutoLockTimeout.OFF) {
+                val lastBg = s.lastBackgroundTimeMs
+                if (lastBg > 0L) {
+                    val elapsed = System.currentTimeMillis() - lastBg
+                    if (elapsed >= s.autoLockTimeout.delayMs) {
+                        _isLocked.value = true
+                    }
                 }
             }
+        }
+        if (checkUpdates) {
+            checkForUpdates(silent = true)
         }
     }
 
@@ -215,14 +225,14 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun saveHabitNote(habitId: Long, date: LocalDate, note: String) {
         viewModelScope.launch {
             repository.saveNote(habitId, date, note)
-            _snackbarEvents.tryEmit("Note saved")
+            notifyUser("Note saved")
         }
     }
 
     fun saveHabit(habit: HabitEntity, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             repository.saveHabit(habit)
-            _snackbarEvents.tryEmit(if (habit.id == 0L) "Habit added" else "Habit updated")
+            notifyUser(if (habit.id == 0L) "Habit added" else "Habit updated")
             onSaved()
         }
     }
@@ -230,14 +240,14 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun archiveHabit(habitId: Long, archived: Boolean) {
         viewModelScope.launch {
             repository.archiveHabit(habitId, archived)
-            _snackbarEvents.tryEmit(if (archived) "Habit archived" else "Habit restored")
+            notifyUser(if (archived) "Habit archived" else "Habit restored")
         }
     }
 
     fun deleteHabitPermanently(habitId: Long) {
         viewModelScope.launch {
             repository.deleteHabitPermanently(habitId)
-            _snackbarEvents.tryEmit("Habit deleted")
+            notifyUser("Habit deleted")
         }
     }
 
@@ -255,7 +265,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun saveCategory(category: CategoryEntity) {
         viewModelScope.launch {
             repository.saveCategory(category)
-            _snackbarEvents.tryEmit("Category saved")
+            notifyUser("Category saved")
         }
     }
 
@@ -265,7 +275,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                 selectedCategoryId.value = null
             }
             repository.deleteCategory(category)
-            _snackbarEvents.tryEmit("Category removed")
+            notifyUser("Category removed")
         }
     }
 
@@ -277,7 +287,6 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun setShowAddNoteButton(enabled: Boolean) = viewModelScope.launch { prefs.setShowAddNoteButton(enabled) }
     fun setConfettiEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setConfettiEnabled(enabled) }
     fun setSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setSoundEnabled(enabled) }
-    fun setLanguageLabel(label: String) = viewModelScope.launch { prefs.setLanguageLabel(label) }
 
     // App Lock Settings
     fun setAppLockEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setAppLockEnabled(enabled) }
@@ -286,14 +295,14 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun setNewPin(pin: String) = viewModelScope.launch {
         val (hash, salt) = AppLockManager.createSaltedPinHash(pin)
         prefs.setPin(hash, salt)
-        _snackbarEvents.tryEmit("4-digit PIN saved")
+        notifyUser("4-digit PIN saved")
     }
     fun clearPin() = viewModelScope.launch {
         prefs.clearPin()
-        _snackbarEvents.tryEmit("PIN removed")
+        notifyUser("PIN removed")
     }
 
-    // Backup & Export
+    // Backup & Export (SAF Save + Direct Share)
     fun exportJsonBackup(uri: Uri) {
         viewModelScope.launch {
             runCatching {
@@ -305,10 +314,24 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                     logs = repository.getAllLogsSync()
                 )
             }.onSuccess {
-                _snackbarEvents.tryEmit("JSON backup saved")
+                notifyUser("JSON backup saved successfully")
             }.onFailure {
-                _snackbarEvents.tryEmit("Backup failed: ${it.message}")
+                notifyUser("Backup failed: ${it.message}", longToast = true)
             }
+        }
+    }
+
+    fun shareJsonBackup(onReady: (Uri) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                BackupExportManager.createShareableJsonBackup(
+                    context = app,
+                    categories = repository.getAllCategoriesSync(),
+                    habits = repository.getAllHabitsSync(),
+                    logs = repository.getAllLogsSync()
+                )
+            }.onSuccess(onReady)
+                .onFailure { notifyUser("Backup export failed: ${it.message}", longToast = true) }
         }
     }
 
@@ -317,11 +340,13 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 val (cats, habits, logs) = BackupExportManager.readAnyBackup(app, uri)
                 repository.restoreAllData(cats, habits, logs)
+                selectedCategoryId.value = null
+                selectedDateFlow.value = LocalDate.now()
                 Triple(cats.size, habits.size, logs.size)
             }.onSuccess { (_, habitCount, logCount) ->
-                _snackbarEvents.tryEmit("Imported $habitCount habits & $logCount check-ins")
+                notifyUser("Imported $habitCount habits & $logCount check-ins", longToast = true)
             }.onFailure {
-                _snackbarEvents.tryEmit("Import failed: ${it.message}")
+                notifyUser("Import failed: ${it.message}", longToast = true)
             }
         }
     }
@@ -337,10 +362,24 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                     categories = repository.getAllCategoriesSync()
                 )
             }.onSuccess {
-                _snackbarEvents.tryEmit("CSV exported")
+                notifyUser("CSV exported successfully")
             }.onFailure {
-                _snackbarEvents.tryEmit("CSV export failed: ${it.message}")
+                notifyUser("CSV export failed: ${it.message}", longToast = true)
             }
+        }
+    }
+
+    fun shareCsvExport(onReady: (Uri) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                BackupExportManager.createShareableCsv(
+                    context = app,
+                    habits = repository.getAllHabitsSync(),
+                    logs = repository.getAllLogsSync(),
+                    categories = repository.getAllCategoriesSync()
+                )
+            }.onSuccess(onReady)
+                .onFailure { notifyUser("CSV export failed: ${it.message}", longToast = true) }
         }
     }
 
@@ -355,34 +394,65 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                     today = LocalDate.now()
                 )
             }.onSuccess {
-                _snackbarEvents.tryEmit("PDF report exported")
+                notifyUser("PDF report saved successfully")
             }.onFailure {
-                _snackbarEvents.tryEmit("PDF export failed: ${it.message}")
+                notifyUser("PDF export failed: ${it.message}", longToast = true)
             }
         }
     }
 
-    // Auto-Updater
-    fun checkForUpdates(silent: Boolean = false) {
+    fun sharePdfReport(onReady: (Uri) -> Unit) {
         viewModelScope.launch {
-            _updateState.value = UpdateCheckState.Checking
-            val state = updateManager.checkAndAutoDownload(
-                onProgress = { ver, pct ->
-                    _updateState.value = UpdateCheckState.Downloading(ver, pct)
+            runCatching {
+                BackupExportManager.createShareablePdfReport(
+                    context = app,
+                    habits = repository.getAllHabitsSync(),
+                    logs = repository.getAllLogsSync(),
+                    today = LocalDate.now()
+                )
+            }.onSuccess(onReady)
+                .onFailure { notifyUser("PDF export failed: ${it.message}", longToast = true) }
+        }
+    }
+
+    // Auto-Updater (checks on every app open + manual check; caches by version so "Later" never redownloads)
+    fun checkForUpdates(silent: Boolean = false) {
+        // If already cached and ready, show modal immediately without re-hitting network on manual tap
+        val existing = _updateState.value
+        if (!silent && existing is UpdateCheckState.ReadyToInstall && existing.apkFile.exists()) {
+            _showUpdateModal.value = true
+            return
+        }
+        if (updateCheckInFlight) return
+        updateCheckInFlight = true
+
+        viewModelScope.launch {
+            try {
+                if (!silent) notifyUser("Checking for updates...")
+                _updateState.value = UpdateCheckState.Checking
+                val finalState = updateManager.checkAndAutoDownload(
+                    onState = { progressState ->
+                        _updateState.value = progressState
+                        if (!silent && progressState is UpdateCheckState.Downloading) {
+                            _showUpdateModal.value = true
+                        }
+                    }
+                )
+                _updateState.value = finalState
+                when (finalState) {
+                    is UpdateCheckState.ReadyToInstall -> {
+                        _showUpdateModal.value = true
+                    }
+                    is UpdateCheckState.UpToDate -> {
+                        if (!silent) notifyUser("You're already on the latest version")
+                    }
+                    is UpdateCheckState.Error -> {
+                        if (!silent) notifyUser(finalState.message, longToast = true)
+                    }
+                    else -> Unit
                 }
-            )
-            _updateState.value = state
-            when (state) {
-                is UpdateCheckState.ReadyToInstall -> {
-                    _showUpdateModal.value = true
-                }
-                is UpdateCheckState.UpToDate -> {
-                    if (!silent) _snackbarEvents.tryEmit("You're on the latest version")
-                }
-                is UpdateCheckState.Error -> {
-                    if (!silent) _snackbarEvents.tryEmit(state.message)
-                }
-                else -> Unit
+            } finally {
+                updateCheckInFlight = false
             }
         }
     }
@@ -391,8 +461,8 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         _showUpdateModal.value = false
     }
 
-    fun installDownloadedUpdate(apkFile: File) {
-        updateManager.installApk(apkFile)
+    fun installDownloadedUpdate(apkFile: File): Boolean {
+        return updateManager.installApk(apkFile)
     }
 
     private fun triggerCelebration() {

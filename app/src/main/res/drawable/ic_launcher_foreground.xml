@@ -3,33 +3,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Original DayMark 2x2 habit grid emblem with completed checkmark tile -->
+    <!-- Dead-centered simple bold DayMark emblem (center 54,54; fits comfortably inside 66dp safe zone) -->
     <path
         android:fillColor="#111111"
-        android:pathData="M30,30 h18 a5,5 0 0 1 5,5 v18 a5,5 0 0 1 -5,5 h-18 a5,5 0 0 1 -5,-5 v-18 a5,5 0 0 1 5,-5 z" />
-    <path
-        android:fillColor="#111111"
-        android:fillAlpha="0.32"
-        android:pathData="M60,30 h18 a5,5 0 0 1 5,5 v18 a5,5 0 0 1 -5,5 h-18 a5,5 0 0 1 -5,-5 v-18 a5,5 0 0 1 5,-5 z" />
-    <path
-        android:fillColor="#111111"
-        android:fillAlpha="0.58"
-        android:pathData="M30,60 h18 a5,5 0 0 1 5,5 v18 a5,5 0 0 1 -5,5 h-18 a5,5 0 0 1 -5,-5 v-18 a5,5 0 0 1 5,-5 z" />
-    <path
-        android:fillColor="#111111"
-        android:pathData="M60,60 h18 a5,5 0 0 1 5,5 v18 a5,5 0 0 1 -5,5 h-18 a5,5 0 0 1 -5,-5 v-18 a5,5 0 0 1 5,-5 z" />
-    <!-- Crisp yellow checkmark inside top-left tile -->
+        android:pathData="M54,28 A26,26 0 1,0 54,80 A26,26 0 1,0 54,28 Z" />
     <path
         android:strokeColor="#FFD600"
-        android:strokeWidth="4.2"
+        android:strokeWidth="7.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M32.5,44.5 L37.5,49.5 L46.5,38.5" />
-    <!-- Crisp yellow checkmark inside bottom-right tile -->
-    <path
-        android:strokeColor="#FFD600"
-        android:strokeWidth="4.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M62.5,74.5 L67.5,79.5 L76.5,68.5" />
+        android:pathData="M41.5,54.8 L49.8,63.2 L67.2,44.2" />
 </vector>
