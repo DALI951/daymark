@@ -78,25 +78,25 @@ fun TimelineAnalyticsScreen(
             onOpenSettings = onOpenSettings
         )
 
-        // Compact segmented pill toggle: Timeline | Analytics
+        // Subtle centered segmented toggle: Timeline | Analytics
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 2.dp, bottom = 6.dp)
+                .clip(RoundedCornerShape(20.dp))
                 .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(14.dp))
-                .padding(4.dp)
+                .border(1.dp, colors.border, RoundedCornerShape(20.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             listOf("Timeline", "Analytics").forEachIndexed { idx, label ->
                 val active = selectedTab == idx
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(17.dp))
                         .background(if (active) colors.accent else Color.Transparent)
                         .clickable { selectedTab = idx }
-                        .padding(vertical = 8.dp),
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

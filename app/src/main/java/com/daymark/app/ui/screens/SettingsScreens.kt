@@ -59,7 +59,7 @@ import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewStream
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
@@ -222,11 +222,11 @@ fun SettingsScreen(
                 )
             }
 
-            // Group 5: Backup & Export (All 100% Free & Offline)
+            // Group 5: Backup & Export (All 100% Free & Offline — supports JSON & .isar)
             SettingsGroupCard {
-                SettingsRow(Icons.Rounded.Upload, "Backup JSON", onClick = onBackupJson)
+                SettingsRow(Icons.Rounded.Upload, "Export Data (JSON)", onClick = onBackupJson)
                 SettingsDivider()
-                SettingsRow(Icons.Rounded.Download, "Restore JSON", onClick = onRestoreJson)
+                SettingsRow(Icons.Rounded.Download, "Import Data (.json / .isar)", onClick = onRestoreJson)
                 SettingsDivider()
                 SettingsRow(Icons.Rounded.TableChart, "Export CSV", onClick = onExportCsv)
                 SettingsDivider()
@@ -729,7 +729,7 @@ fun GeneralSettingsScreen(
             HorizontalDivider(color = colors.border.copy(alpha = 0.45f))
             GeneralSwitchRow(Icons.Rounded.Celebration, "Confetti Animation", settings.confettiEnabled, onConfettiChange)
             HorizontalDivider(color = colors.border.copy(alpha = 0.45f))
-            GeneralSwitchRow(Icons.Rounded.VolumeUp, "Achievement Sound", settings.soundEnabled, onSoundChange)
+            GeneralSwitchRow(Icons.AutoMirrored.Rounded.VolumeUp, "Achievement Sound", settings.soundEnabled, onSoundChange)
         }
     }
 }

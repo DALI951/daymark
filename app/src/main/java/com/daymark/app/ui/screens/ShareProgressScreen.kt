@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -369,7 +369,7 @@ fun ShareProgressScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ControlPill(onClick = { showHabitPicker = true }) {
-                    Icon(Icons.Rounded.FormatListBulleted, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Habits (${chosenHabits.size})", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                 }

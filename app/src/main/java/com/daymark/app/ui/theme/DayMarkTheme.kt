@@ -8,8 +8,8 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Coffee
-import androidx.compose.material.icons.rounded.DirectionsBike
-import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FitnessCenter
@@ -109,8 +109,8 @@ object HabitIcons {
         HabitIconOption("sun", "Morning", Icons.Rounded.WbSunny),
         HabitIconOption("home", "Home", Icons.Rounded.Home),
         HabitIconOption("dumbbell", "Workout", Icons.Rounded.FitnessCenter),
-        HabitIconOption("run", "Run", Icons.Rounded.DirectionsRun),
-        HabitIconOption("bike", "Cycling", Icons.Rounded.DirectionsBike),
+        HabitIconOption("run", "Run", Icons.AutoMirrored.Rounded.DirectionsRun),
+        HabitIconOption("bike", "Cycling", Icons.AutoMirrored.Rounded.DirectionsBike),
         HabitIconOption("water", "Hydrate", Icons.Rounded.LocalDrink),
         HabitIconOption("book", "Read", Icons.Rounded.AutoStories),
         HabitIconOption("code", "Code", Icons.Rounded.Code),

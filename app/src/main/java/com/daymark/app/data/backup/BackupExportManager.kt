@@ -188,14 +188,18 @@ object BackupExportManager {
         } ?: error("Unable to open destination file")
     }
 
-    suspend fun readJsonBackup(
+    suspend fun readAnyBackup(
         context: Context,
         uri: Uri
     ): Triple<List<CategoryEntity>, List<HabitEntity>, List<HabitLogEntity>> = withContext(Dispatchers.IO) {
-        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
-            it.readText()
-        } ?: error("Unable to read backup file")
-        parseFromJson(raw)
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: error("Unable to read backup file")
+        if (IsarBackupImporter.isIsarBinary(bytes)) {
+            IsarBackupImporter.parse(bytes)
+        } else {
+            val raw = bytes.toString(Charsets.UTF_8)
+            parseFromJson(raw)
+        }
     }
 
     fun generateCsv(

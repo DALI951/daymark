@@ -115,7 +115,7 @@ fun DayMarkApp(
 
     val restoreJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let { viewModel.restoreJsonBackup(it) } }
+    ) { uri -> uri?.let { viewModel.restoreBackup(it) } }
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
@@ -185,15 +185,17 @@ fun DayMarkApp(
                                 if (activeTab == 0) {
                                     HabitsDashboardScreen(
                                         uiState = uiState,
-                                        onToggleHabit = { viewModel.toggleHabit(it) },
-                                        onToggleChecklistItem = { h, idx -> viewModel.toggleChecklistItem(h, uiState.today, idx) },
-                                        onSaveNote = { id, note -> viewModel.saveHabitNote(id, uiState.today, note) },
+                                        onSelectDate = viewModel::selectDate,
+                                        onToggleHabit = { habit, date -> viewModel.toggleHabit(habit, date) },
+                                        onToggleChecklistItem = { h, date, idx -> viewModel.toggleChecklistItem(h, date, idx) },
+                                        onSaveNote = { id, date, note -> viewModel.saveHabitNote(id, date, note) },
                                         onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) },
                                         onSelectCategory = { viewModel.selectCategoryFilter(it) },
                                         onOpenLayoutPicker = { showLayoutSheet = true },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) },
-                                        onOpenAddHabit = { navigateTo(ScreenRoute.AddEditHabit(null)) }
+                                        onOpenAddHabit = { navigateTo(ScreenRoute.AddEditHabit(null)) },
+                                        onImportBackup = { restoreJsonLauncher.launch(arrayOf("*/*")) }
                                     )
                                 } else {
                                     TimelineAnalyticsScreen(
@@ -265,7 +267,7 @@ fun DayMarkApp(
                                     onOpenArchive = { navigateTo(ScreenRoute.Archive) },
                                     onOpenAppLock = { navigateTo(ScreenRoute.AppLockSettings) },
                                     onBackupJson = { backupJsonLauncher.launch("daymark-backup-${LocalDate.now()}.json") },
-                                    onRestoreJson = { restoreJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                    onRestoreJson = { restoreJsonLauncher.launch(arrayOf("*/*")) },
                                     onExportCsv = { exportCsvLauncher.launch("daymark-habits-${LocalDate.now()}.csv") },
                                     onExportPdf = { exportPdfLauncher.launch("daymark-report-${LocalDate.now()}.pdf") },
                                     onCheckUpdates = { viewModel.checkForUpdates(silent = false) }
@@ -394,20 +396,19 @@ private fun DayMarkBottomNavBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Habits Grid tab
+        // Left: Habits Grid tab (matches reference Screenshot_20261201_213611)
         Box(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (activeTab == 0) colors.accent else Color.Transparent)
                 .clickable { onSelectTab(0) },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.GridView,
                 contentDescription = "Habits",
-                tint = if (activeTab == 0) colors.onAccent else colors.textMuted,
-                modifier = Modifier.size(26.dp)
+                tint = if (activeTab == 0) colors.accent else colors.textMuted,
+                modifier = Modifier.size(30.dp)
             )
         }
 
@@ -429,11 +430,11 @@ private fun DayMarkBottomNavBar(
             )
         }
 
-        // Right: Timeline & Analytics tab
+        // Right: Timeline & Analytics tab (rounded accent badge when active, matching reference)
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(if (activeTab == 1) colors.accent else Color.Transparent)
                 .clickable { onSelectTab(1) },
             contentAlignment = Alignment.Center
@@ -442,7 +443,7 @@ private fun DayMarkBottomNavBar(
                 imageVector = Icons.Rounded.Timeline,
                 contentDescription = "Timeline & Analytics",
                 tint = if (activeTab == 1) colors.onAccent else colors.textMuted,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
     }

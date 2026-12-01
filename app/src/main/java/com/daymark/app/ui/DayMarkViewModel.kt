@@ -48,7 +48,8 @@ data class DayMarkUiState(
     val timelineEvents: List<TimelineEvent> = emptyList(),
     val settings: UserSettings = UserSettings(),
     val selectedCategoryId: Long? = null,
-    val today: LocalDate = LocalDate.now()
+    val today: LocalDate = LocalDate.now(),
+    val selectedDate: LocalDate = LocalDate.now()
 )
 
 class DayMarkViewModel(application: Application) : AndroidViewModel(application) {
@@ -60,6 +61,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
 
     private val selectedCategoryId = MutableStateFlow<Long?>(null)
     private val todayFlow = MutableStateFlow(LocalDate.now())
+    private val selectedDateFlow = MutableStateFlow(LocalDate.now())
 
     private val _confettiCounter = MutableStateFlow(0)
     val confettiCounter: StateFlow<Int> = _confettiCounter.asStateFlow()
@@ -85,17 +87,18 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         ) { active, archived, logs, cats -> Quad(active, archived, logs, cats) },
         prefs.settingsFlow,
         selectedCategoryId,
-        todayFlow
-    ) { data, settings, selCat, today ->
+        todayFlow,
+        selectedDateFlow
+    ) { data, settings, selCat, today, selDate ->
         val (active, archived, logs, cats) = data
         val logsByHabit = logs.groupBy { it.habitId }
-        val todayEpoch = today.toEpochDay()
+        val selEpoch = selDate.toEpochDay()
         val detailed = active.map { habit ->
             val hLogs = logsByHabit[habit.id].orEmpty()
             HabitWithDetails(
                 habit = habit,
                 logs = hLogs,
-                todayLog = hLogs.firstOrNull { it.epochDay == todayEpoch },
+                todayLog = hLogs.firstOrNull { it.epochDay == selEpoch },
                 stats = HabitStreakEngine.computeStats(habit, hLogs, today)
             )
         }
@@ -108,7 +111,8 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             timelineEvents = timeline,
             settings = settings,
             selectedCategoryId = selCat,
-            today = today
+            today = today,
+            selectedDate = selDate
         )
     }.stateIn(
         scope = viewModelScope,
@@ -118,7 +122,6 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         viewModelScope.launch {
-            repository.seedStarterHabitsIfFirstLaunch()
             val settings = prefs.currentSettings()
             if (settings.appLockEnabled) {
                 _isLocked.value = true
@@ -128,7 +131,17 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun refreshToday() {
-        todayFlow.value = LocalDate.now()
+        val now = LocalDate.now()
+        todayFlow.value = now
+        if (selectedDateFlow.value.isAfter(now)) {
+            selectedDateFlow.value = now
+        }
+    }
+
+    fun selectDate(date: LocalDate) {
+        if (!date.isAfter(todayFlow.value)) {
+            selectedDateFlow.value = date
+        }
     }
 
     fun selectCategoryFilter(categoryId: Long?) {
@@ -299,15 +312,16 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun restoreJsonBackup(uri: Uri) {
+    fun restoreBackup(uri: Uri) {
         viewModelScope.launch {
             runCatching {
-                val (cats, habits, logs) = BackupExportManager.readJsonBackup(app, uri)
+                val (cats, habits, logs) = BackupExportManager.readAnyBackup(app, uri)
                 repository.restoreAllData(cats, habits, logs)
-            }.onSuccess {
-                _snackbarEvents.tryEmit("Backup restored successfully")
+                Triple(cats.size, habits.size, logs.size)
+            }.onSuccess { (_, habitCount, logCount) ->
+                _snackbarEvents.tryEmit("Imported $habitCount habits & $logCount check-ins")
             }.onFailure {
-                _snackbarEvents.tryEmit("Restore failed: ${it.message}")
+                _snackbarEvents.tryEmit("Import failed: ${it.message}")
             }
         }
     }
