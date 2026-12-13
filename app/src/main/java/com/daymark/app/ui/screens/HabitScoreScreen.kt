@@ -21,8 +21,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -49,6 +55,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.daymark.app.domain.HabitCorrelation
+import com.daymark.app.domain.HabitStreakEngine
+import com.daymark.app.domain.SmartInsights
 import com.daymark.app.ui.DayMarkUiState
 import com.daymark.app.ui.HabitWithDetails
 import com.daymark.app.ui.theme.LocalDayMarkColors
@@ -56,12 +65,6 @@ import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Exact Habit Score screen matching uploaded Habit Score screenshot:
- * Top bar: <- | "Habit Score" (i) | Share circle
- * Overall Score card with 3-segment speedometer gauge (Red, Amber, Green) + tapered needle + "X.XX out of 100" pill
- * 2-column grid of per-habit mini speedometer cards with habit-colored arc + needle + "X.X%" pill.
- */
 @Composable
 fun HabitScoreScreen(
     uiState: DayMarkUiState,
@@ -79,6 +82,14 @@ fun HabitScoreScreen(
     val habits = uiState.habits
     val overallScore = remember(habits) {
         if (habits.isEmpty()) 0.0 else habits.map { it.stats.habitScorePercent }.average()
+    }
+    val insights = remember(habits, uiState.allLogs, uiState.today, uiState.settings.weekStartDay) {
+        HabitStreakEngine.computeSmartInsights(
+            habits = habits.map { it.habit },
+            logs = uiState.allLogs,
+            today = uiState.today,
+            weekStartDay = uiState.settings.weekStartDay
+        )
     }
 
     Column(
@@ -193,6 +204,41 @@ fun HabitScoreScreen(
                 }
             }
 
+            // Smart Insights Engine section
+            if (habits.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Smart Insights",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                }
+
+                item {
+                    MomentumAndPerfectRow(insights = insights)
+                }
+
+                if (insights.weekdayStats.any { it.scheduledCount > 0 }) {
+                    item {
+                        WeekdayRhythmCard(insights = insights)
+                    }
+                }
+
+                if (insights.topCorrelations.isNotEmpty()) {
+                    item {
+                        HabitCorrelationsCard(correlations = insights.topCorrelations)
+                    }
+                }
+
+                if (insights.totalFocusMinutes > 0 || insights.totalCheckIns > 0) {
+                    item {
+                        FocusAndTotalsCard(insights = insights)
+                    }
+                }
+            }
+
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -204,7 +250,7 @@ fun HabitScoreScreen(
             title = { Text("What is Habit Score?", color = colors.textPrimary) },
             text = {
                 Text(
-                    "Habit Score measures the strength of your habits from 0 to 100 based on your consistency over time. Checking off habits daily builds strength steadily, while missing days gently lowers it.",
+                    "Habit Score measures the strength of your habits from 0 to 100 based on your consistency over time. Checking off habits daily builds strength steadily, frozen days protect your score, and missing scheduled days gently lowers it.",
                     color = colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -218,9 +264,256 @@ fun HabitScoreScreen(
     }
 }
 
-/**
- * 3-segment speedometer gauge (Red, Amber, Green) with smooth tapered needle matching the reference screenshot.
- */
+@Composable
+private fun MomentumAndPerfectRow(insights: SmartInsights) {
+    val colors = LocalDayMarkColors.current
+    val delta = insights.momentumDeltaPercent
+    val positive = delta >= 0
+    val deltaColor = if (positive) Color(0xFF4CAF50) else Color(0xFFEF5350)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surface,
+            modifier = Modifier.weight(1f)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Perfect Days", fontSize = 12.sp, color = colors.textSecondary)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "${insights.perfectDaysLast30}",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = if (insights.currentPerfectStreak > 0) {
+                        "Last 30d · ${insights.currentPerfectStreak}d streak"
+                    } else {
+                        "In the last 30 days"
+                    },
+                    fontSize = 11.sp,
+                    color = colors.textMuted
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surface,
+            modifier = Modifier.weight(1f)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (positive) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
+                        contentDescription = null,
+                        tint = deltaColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("7-Day Momentum", fontSize = 12.sp, color = colors.textSecondary)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "${if (positive) "+" else ""}$delta%",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = deltaColor
+                )
+                Text(
+                    text = "${insights.last7RatePercent}% vs ${insights.prior7RatePercent}% last wk",
+                    fontSize = 11.sp,
+                    color = colors.textMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekdayRhythmCard(insights: SmartInsights) {
+    val colors = LocalDayMarkColors.current
+    val best = insights.bestWeekday
+    val weak = insights.weakestWeekday
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Weekly Rhythm", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                if (best != null) {
+                    Text(
+                        text = "Peak: ${best.shortLabel} (${best.ratePercent}%)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.accent
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(90.dp)
+            ) {
+                val stats = insights.weekdayStats
+                val count = stats.size.coerceAtLeast(1)
+                val barW = size.width / (count * 2.1f)
+                val gap = (size.width - barW * count) / (count + 1)
+                val cr = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+
+                stats.forEachIndexed { idx, st ->
+                    val x = gap + idx * (barW + gap)
+                    drawRoundRect(
+                        color = Color(0xFF1F1F1F),
+                        topLeft = Offset(x, 0f),
+                        size = Size(barW, size.height),
+                        cornerRadius = cr
+                    )
+                    val ratio = (st.ratePercent / 100f).coerceIn(0f, 1f)
+                    val h = size.height * ratio
+                    if (h > 0f) {
+                        val barColor = when {
+                            best != null && st.dayOfWeek == best.dayOfWeek -> colors.accent
+                            weak != null && st.dayOfWeek == weak.dayOfWeek && weak.ratePercent < (best?.ratePercent ?: 100) -> Color(0xFFE57358)
+                            else -> colors.accent.copy(alpha = 0.50f)
+                        }
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(x, size.height - h),
+                            size = Size(barW, h),
+                            cornerRadius = cr
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                insights.weekdayStats.forEach { st ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(st.shortLabel, fontSize = 11.sp, color = colors.textSecondary)
+                        Text("${st.ratePercent}%", fontSize = 10.sp, color = colors.textMuted)
+                    }
+                }
+            }
+
+            if (best != null && weak != null && best.dayOfWeek != weak.dayOfWeek && best.ratePercent > weak.ratePercent) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "You're strongest on ${best.fullLabel}s (${best.ratePercent}%) and dip most on ${weak.fullLabel}s (${weak.ratePercent}%).",
+                    fontSize = 12.sp,
+                    color = colors.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitCorrelationsCard(correlations: List<HabitCorrelation>) {
+    val colors = LocalDayMarkColors.current
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Link, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Habit Power Pairs", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+            }
+            correlations.forEach { c ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceElevated)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Color(c.anchorColorHex))
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Doing \"${c.anchorHabitTitle}\" boosts \"${c.linkedHabitTitle}\"",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "${c.conditionalRatePercent}% completion (+${c.liftPercent}% above average)",
+                            fontSize = 12.sp,
+                            color = Color(0xFF4CAF50)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusAndTotalsCard(insights: SmartInsights) {
+    val colors = LocalDayMarkColors.current
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(colors.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Lifetime Totals", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                    Text(
+                        text = "${insights.totalCheckIns} check-ins · ${insights.totalFocusMinutes}m focused",
+                        fontSize = 12.sp,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun OverallSpeedometerGauge(
     scorePercent: Float,
@@ -235,10 +528,7 @@ private fun OverallSpeedometerGauge(
         val center = Offset(topLeft.x + arcDiameter / 2f, topLeft.y + arcDiameter / 2f)
         val radius = arcDiameter / 2f
 
-        // Gauge spans from 175° (left) clockwise 190° to 365° (right)
-        // 3 distinct rounded-cap segments with gaps
         val stroke = Stroke(width = strokeW, cap = StrokeCap.Round)
-        // Left Red segment (175° to 216°)
         drawArc(
             color = Color(0xFFE55947),
             startAngle = 175f,
@@ -248,7 +538,6 @@ private fun OverallSpeedometerGauge(
             size = arcSize,
             style = stroke
         )
-        // Middle Gold/Olive segment (231° to 309°)
         drawArc(
             color = Color(0xFF7D6224),
             startAngle = 231f,
@@ -258,7 +547,6 @@ private fun OverallSpeedometerGauge(
             size = arcSize,
             style = stroke
         )
-        // Right Green segment (324° to 365°)
         drawArc(
             color = Color(0xFF2E6A42),
             startAngle = 324f,
@@ -269,7 +557,6 @@ private fun OverallSpeedometerGauge(
             style = stroke
         )
 
-        // Tapered gray needle pointing to angle mapped from 0..100 across 175°..365°
         val angleDeg = 175.0 + (clamped / 100.0) * 190.0
         drawTaperedNeedle(
             center = center,
@@ -314,7 +601,6 @@ private fun HabitMiniScoreCard(
                 val center = Offset(topLeft.x + arcDiameter / 2f, topLeft.y + arcDiameter / 2f)
                 val radius = arcDiameter / 2f
 
-                // Mini arc spans 220° to 320° (100° sweep across top)
                 val startA = 215f
                 val totalSweep = 110f
                 drawArc(

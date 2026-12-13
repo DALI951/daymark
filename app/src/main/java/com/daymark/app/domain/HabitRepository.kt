@@ -3,7 +3,6 @@ package com.daymark.app.domain
 import android.content.Context
 import com.daymark.app.data.db.DayMarkDao
 import com.daymark.app.data.model.CategoryEntity
-import com.daymark.app.data.model.FrequencyType
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.HabitType
@@ -35,10 +34,15 @@ class HabitRepository(
     suspend fun getAllCategoriesSync(): List<CategoryEntity> = dao.getAllCategoriesSync()
 
     suspend fun saveHabit(habit: HabitEntity): Long {
-        val toSave = if (habit.id == 0L) {
-            habit.copy(sortOrder = dao.nextHabitSortOrder())
+        val withQuitStart = if (habit.habitTypeEnum() == HabitType.QUIT && habit.quitStartEpochMillis == 0L) {
+            habit.copy(quitStartEpochMillis = System.currentTimeMillis())
         } else {
             habit
+        }
+        val toSave = if (withQuitStart.id == 0L) {
+            withQuitStart.copy(sortOrder = dao.nextHabitSortOrder())
+        } else {
+            withQuitStart
         }
         val id = dao.upsertHabit(toSave)
         val saved = toSave.copy(id = if (toSave.id == 0L) id else toSave.id)
@@ -98,7 +102,9 @@ class HabitRepository(
                     completedCount = if (nowCompleted) 1 else 0,
                     isCompleted = nowCompleted,
                     completedChecklistJson = existing?.completedChecklistJson ?: "[]",
-                    note = existing?.note ?: ""
+                    note = existing?.note ?: "",
+                    isFrozen = false,
+                    timerSecondsSpent = existing?.timerSecondsSpent ?: 0
                 )
             }
             TrackingType.COUNT -> {
@@ -111,7 +117,23 @@ class HabitRepository(
                     completedCount = next,
                     isCompleted = next >= target,
                     completedChecklistJson = existing?.completedChecklistJson ?: "[]",
-                    note = existing?.note ?: ""
+                    note = existing?.note ?: "",
+                    isFrozen = false,
+                    timerSecondsSpent = existing?.timerSecondsSpent ?: 0
+                )
+            }
+            TrackingType.TIMER -> {
+                val nowCompleted = !wasCompleted
+                val targetSeconds = habit.timerTargetMinutes.coerceAtLeast(1) * 60
+                HabitLogEntity(
+                    habitId = habit.id,
+                    epochDay = epochDay,
+                    completedCount = if (nowCompleted) 1 else 0,
+                    isCompleted = nowCompleted,
+                    completedChecklistJson = existing?.completedChecklistJson ?: "[]",
+                    note = existing?.note ?: "",
+                    isFrozen = false,
+                    timerSecondsSpent = if (nowCompleted) maxOf(existing?.timerSecondsSpent ?: 0, targetSeconds) else 0
                 )
             }
             TrackingType.CHECKLIST -> {
@@ -124,7 +146,9 @@ class HabitRepository(
                     completedCount = indices.size,
                     isCompleted = nowCompleted,
                     completedChecklistJson = HabitLogEntity.encodeCompletedIndices(indices),
-                    note = existing?.note ?: ""
+                    note = existing?.note ?: "",
+                    isFrozen = false,
+                    timerSecondsSpent = existing?.timerSecondsSpent ?: 0
                 )
             }
         }
@@ -146,7 +170,9 @@ class HabitRepository(
             completedCount = clamped,
             isCompleted = clamped >= target,
             completedChecklistJson = existing?.completedChecklistJson ?: "[]",
-            note = existing?.note ?: ""
+            note = existing?.note ?: "",
+            isFrozen = false,
+            timerSecondsSpent = existing?.timerSecondsSpent ?: 0
         )
         dao.upsertLog(updated)
         DayMarkWidgetUpdater.updateAll(context)
@@ -167,11 +193,120 @@ class HabitRepository(
             completedCount = current.size,
             isCompleted = isComplete,
             completedChecklistJson = HabitLogEntity.encodeCompletedIndices(current),
-            note = existing?.note ?: ""
+            note = existing?.note ?: "",
+            isFrozen = false,
+            timerSecondsSpent = existing?.timerSecondsSpent ?: 0
         )
         dao.upsertLog(updated)
         DayMarkWidgetUpdater.updateAll(context)
         return !wasCompleted && updated.isCompleted
+    }
+
+    /**
+     * Toggles a Streak Freeze shield for [date].
+     * Returns true if frozen, false if unfrozen or unavailable.
+     */
+    suspend fun toggleFreeze(habit: HabitEntity, date: LocalDate): Pair<Boolean, String> {
+        val epochDay = date.toEpochDay()
+        val existing = dao.getLog(habit.id, epochDay)
+        if (existing?.isFrozen == true && !existing.isCompleted) {
+            dao.upsertLog(existing.copy(isFrozen = false, updatedAtMillis = System.currentTimeMillis()))
+            DayMarkWidgetUpdater.updateAll(context)
+            return false to "Streak Freeze removed"
+        }
+        if (existing?.isCompleted == true) {
+            return false to "Already completed — no freeze needed"
+        }
+        val allLogs = dao.getAllLogsSync()
+        val avail = HabitStreakEngine.availableFreezes(habit, allLogs)
+        if (avail <= 0) {
+            return false to "No Streak Freezes left (earn +1 every 7 check-ins)"
+        }
+        val updated = existing?.copy(
+            isFrozen = true,
+            isCompleted = false,
+            updatedAtMillis = System.currentTimeMillis()
+        ) ?: HabitLogEntity(
+            habitId = habit.id,
+            epochDay = epochDay,
+            isCompleted = false,
+            isFrozen = true
+        )
+        dao.upsertLog(updated)
+        DayMarkWidgetUpdater.updateAll(context)
+        return true to "Day frozen — streak protected ❄️"
+    }
+
+    /**
+     * Logs a focus timer session for [habit] on [date].
+     * Returns true if the habit newly became completed.
+     */
+    suspend fun logTimerSession(
+        habit: HabitEntity,
+        date: LocalDate,
+        elapsedSeconds: Int,
+        markComplete: Boolean = true
+    ): Boolean {
+        val epochDay = date.toEpochDay()
+        val existing = dao.getLog(habit.id, epochDay)
+        val wasCompleted = existing?.isCompleted == true
+        val totalSeconds = (existing?.timerSecondsSpent ?: 0) + elapsedSeconds.coerceAtLeast(0)
+        val targetSeconds = habit.timerTargetMinutes.coerceAtLeast(1) * 60
+        val shouldComplete = markComplete ||
+            (habit.trackingTypeEnum() == TrackingType.TIMER && totalSeconds >= targetSeconds) ||
+            wasCompleted
+
+        val updated = HabitLogEntity(
+            habitId = habit.id,
+            epochDay = epochDay,
+            completedCount = if (shouldComplete && habit.trackingTypeEnum() == TrackingType.COUNT) {
+                maxOf(existing?.completedCount ?: 0, habit.targetCount)
+            } else if (shouldComplete) {
+                maxOf(existing?.completedCount ?: 0, 1)
+            } else {
+                existing?.completedCount ?: 0
+            },
+            isCompleted = shouldComplete,
+            completedChecklistJson = existing?.completedChecklistJson ?: "[]",
+            note = existing?.note ?: "",
+            isFrozen = false,
+            timerSecondsSpent = totalSeconds,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        dao.upsertLog(updated)
+        DayMarkWidgetUpdater.updateAll(context)
+        return !wasCompleted && updated.isCompleted
+    }
+
+    /**
+     * Resets the live clean-time counter on a Quit habit and optionally logs a trigger reflection note.
+     */
+    suspend fun resetQuitHabit(
+        habit: HabitEntity,
+        triggerNote: String,
+        today: LocalDate = LocalDate.now()
+    ) {
+        dao.updateHabit(habit.copy(quitStartEpochMillis = System.currentTimeMillis()))
+        val epochDay = today.toEpochDay()
+        val existing = dao.getLog(habit.id, epochDay)
+        val encodedNote = if (triggerNote.isNotBlank()) {
+            HabitStreakEngine.encodeNoteTitleAndBody("Relapse Reflection", triggerNote.trim())
+        } else {
+            existing?.note ?: ""
+        }
+        val updated = HabitLogEntity(
+            habitId = habit.id,
+            epochDay = epochDay,
+            completedCount = 0,
+            isCompleted = false,
+            completedChecklistJson = existing?.completedChecklistJson ?: "[]",
+            note = encodedNote,
+            isFrozen = false,
+            timerSecondsSpent = existing?.timerSecondsSpent ?: 0,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        dao.upsertLog(updated)
+        DayMarkWidgetUpdater.updateAll(context)
     }
 
     suspend fun saveNote(habitId: Long, date: LocalDate, note: String) {

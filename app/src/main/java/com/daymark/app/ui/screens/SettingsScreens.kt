@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Reorder
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material.icons.rounded.WbTwilight
@@ -921,7 +923,10 @@ fun GeneralSettingsScreen(
     onWeekStartChange: (Int) -> Unit,
     onShowNoteChange: (Boolean) -> Unit,
     onConfettiChange: (Boolean) -> Unit,
-    onSoundChange: (Boolean) -> Unit
+    onSoundChange: (Boolean) -> Unit,
+    onHapticsChange: (Boolean) -> Unit,
+    onStreakSaverChange: (Boolean) -> Unit,
+    onStreakSaverTimeChange: (Int, Int) -> Unit
 ) {
     val colors = LocalDayMarkColors.current
     BackHandler { onBack() }
@@ -931,6 +936,7 @@ fun GeneralSettingsScreen(
         6 -> "Saturday"
         else -> "Monday"
     }
+    val saverTimeLabel = String.format(java.util.Locale.US, "%02d:%02d", settings.streakSaverHour, settings.streakSaverMinute)
 
     Column(
         modifier = Modifier
@@ -950,7 +956,11 @@ fun GeneralSettingsScreen(
             Text("General Settings", fontSize = 22.sp, fontWeight = FontWeight.Normal, color = colors.textPrimary)
         }
 
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+        ) {
             GeneralBadgeRow(
                 icon = Icons.Rounded.Language,
                 label = "Language",
@@ -977,6 +987,29 @@ fun GeneralSettingsScreen(
             GeneralSwitchRow(Icons.Rounded.Celebration, "Confetti Animation", settings.confettiEnabled, onConfettiChange)
             HorizontalDivider(color = Color(0xFF141414))
             GeneralSwitchRow(Icons.AutoMirrored.Rounded.VolumeUp, "Achievement Sound", settings.soundEnabled, onSoundChange)
+            HorizontalDivider(color = Color(0xFF141414))
+            GeneralSwitchRow(Icons.Rounded.Vibration, "Haptic Feedback", settings.hapticsEnabled, onHapticsChange)
+            HorizontalDivider(color = Color(0xFF141414))
+            GeneralSwitchRow(Icons.Rounded.NotificationsActive, "Streak Saver Alert", settings.streakSaverEnabled, onStreakSaverChange)
+            if (settings.streakSaverEnabled) {
+                HorizontalDivider(color = Color(0xFF141414))
+                GeneralBadgeRow(
+                    icon = Icons.Rounded.LocalFireDepartment,
+                    label = "Streak Saver Time",
+                    badgeText = saverTimeLabel,
+                    onClick = {
+                        val nextHour = when (settings.streakSaverHour) {
+                            19 -> 20
+                            20 -> 21
+                            21 -> 22
+                            22 -> 23
+                            else -> 19
+                        }
+                        onStreakSaverTimeChange(nextHour, 0)
+                    }
+                )
+            }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

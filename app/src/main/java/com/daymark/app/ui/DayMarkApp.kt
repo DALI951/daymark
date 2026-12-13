@@ -46,10 +46,12 @@ import com.daymark.app.ui.screens.AddEditHabitScreen
 import com.daymark.app.ui.screens.AppLockSettingsScreen
 import com.daymark.app.ui.screens.ArchiveScreen
 import com.daymark.app.ui.screens.CategoriesScreen
+import com.daymark.app.ui.screens.FocusTimerScreen
 import com.daymark.app.ui.screens.GeneralSettingsScreen
 import com.daymark.app.ui.screens.HabitAnalyticsScreen
 import com.daymark.app.ui.screens.HabitDetailScreen
 import com.daymark.app.ui.screens.HabitScoreScreen
+import com.daymark.app.ui.screens.HabitTemplatesSheet
 import com.daymark.app.ui.screens.HabitsDashboardScreen
 import com.daymark.app.ui.screens.LayoutBottomSheet
 import com.daymark.app.ui.screens.NoteEditorScreen
@@ -71,6 +73,7 @@ private sealed interface ScreenRoute {
     data class AddEditHabit(val habitId: Long? = null) : ScreenRoute
     data class HabitDetail(val habitId: Long) : ScreenRoute
     data class HabitAnalytics(val habitId: Long) : ScreenRoute
+    data class FocusTimer(val habitId: Long, val epochDay: Long) : ScreenRoute
     data class NoteEditor(val habitId: Long, val epochDay: Long) : ScreenRoute
     data object HabitScore : ScreenRoute
     data object ShareProgress : ScreenRoute
@@ -107,6 +110,7 @@ fun DayMarkApp(
     var showThemeSheet by remember { mutableStateOf(false) }
     var showLayoutSheet by remember { mutableStateOf(false) }
     var showWidgetsSheet by remember { mutableStateOf(false) }
+    var showTemplatesSheet by remember { mutableStateOf(false) }
 
     fun navigateTo(route: ScreenRoute) {
         backStack = backStack + route
@@ -139,11 +143,12 @@ fun DayMarkApp(
         val colors = LocalDayMarkColors.current
 
         BackHandler(
-            enabled = showThemeSheet || showLayoutSheet || showWidgetsSheet || showUpdateModal ||
+            enabled = showThemeSheet || showLayoutSheet || showWidgetsSheet || showTemplatesSheet || showUpdateModal ||
                 backStack.size > 1 || activeTab != 0
         ) {
             when {
                 showUpdateModal -> viewModel.dismissUpdateModal()
+                showTemplatesSheet -> showTemplatesSheet = false
                 showThemeSheet -> showThemeSheet = false
                 showLayoutSheet -> showLayoutSheet = false
                 showWidgetsSheet -> showWidgetsSheet = false
@@ -189,15 +194,22 @@ fun DayMarkApp(
                                         onToggleHabit = { habit, date -> viewModel.toggleHabit(habit, date) },
                                         onSetHabitCount = { habit, date, c -> viewModel.setHabitCount(habit, date, c) },
                                         onToggleChecklistItem = { h, date, idx -> viewModel.toggleChecklistItem(h, date, idx) },
+                                        onToggleFreeze = { habit, date -> viewModel.toggleFreeze(habit, date) },
+                                        onOpenFocusTimer = { id, date ->
+                                            navigateTo(ScreenRoute.FocusTimer(id, date.toEpochDay()))
+                                        },
                                         onOpenNoteEditor = { id, date ->
                                             navigateTo(ScreenRoute.NoteEditor(id, date.toEpochDay()))
                                         },
                                         onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) },
+                                        onEditHabit = { navigateTo(ScreenRoute.AddEditHabit(it)) },
+                                        onArchiveHabit = { viewModel.archiveHabit(it, true) },
                                         onOpenHabitScore = { navigateTo(ScreenRoute.HabitScore) },
                                         onSelectCategory = { viewModel.selectCategoryFilter(it) },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) },
                                         onOpenAddHabit = { navigateTo(ScreenRoute.AddEditHabit(null)) },
+                                        onOpenTemplates = { showTemplatesSheet = true },
                                         onImportBackup = {
                                             onSuppressRelock()
                                             restoreBackupLauncher.launch(arrayOf("*/*"))
@@ -246,12 +258,17 @@ fun DayMarkApp(
                                             navigateBack()
                                         },
                                         onOpenAnalytics = { navigateTo(ScreenRoute.HabitAnalytics(detail.habit.id)) },
+                                        onOpenFocusTimer = { date ->
+                                            navigateTo(ScreenRoute.FocusTimer(detail.habit.id, date.toEpochDay()))
+                                        },
                                         onOpenNoteEditor = { date ->
                                             navigateTo(ScreenRoute.NoteEditor(detail.habit.id, date.toEpochDay()))
                                         },
                                         onToggleDate = { date -> viewModel.toggleHabit(detail.habit, date) },
+                                        onToggleFreezeDate = { date -> viewModel.toggleFreeze(detail.habit, date) },
                                         onSetCount = { date, c -> viewModel.setHabitCount(detail.habit, date, c) },
-                                        onToggleChecklistItem = { date, idx -> viewModel.toggleChecklistItem(detail.habit, date, idx) }
+                                        onToggleChecklistItem = { date, idx -> viewModel.toggleChecklistItem(detail.habit, date, idx) },
+                                        onResetQuitHabit = { note -> viewModel.resetQuitHabit(detail.habit, note) }
                                     )
                                 } else {
                                     LaunchedEffect(Unit) { navigateBack() }
@@ -265,6 +282,28 @@ fun DayMarkApp(
                                         item = detail,
                                         today = uiState.today,
                                         onBack = ::navigateBack
+                                    )
+                                } else {
+                                    LaunchedEffect(Unit) { navigateBack() }
+                                }
+                            }
+
+                            is ScreenRoute.FocusTimer -> {
+                                val detail = uiState.habits.firstOrNull { it.habit.id == route.habitId }
+                                if (detail != null) {
+                                    val date = LocalDate.ofEpochDay(route.epochDay)
+                                    val alreadySpent = detail.logs.firstOrNull { it.epochDay == route.epochDay }?.timerSecondsSpent ?: 0
+                                    FocusTimerScreen(
+                                        habit = detail.habit,
+                                        date = date,
+                                        alreadySpentSeconds = alreadySpent,
+                                        hapticsEnabled = uiState.settings.hapticsEnabled,
+                                        onBack = ::navigateBack,
+                                        onCompleteSession = { secs, markComplete ->
+                                            viewModel.logTimerSession(detail.habit, date, secs, markComplete) {
+                                                navigateBack()
+                                            }
+                                        }
                                     )
                                 } else {
                                     LaunchedEffect(Unit) { navigateBack() }
@@ -362,7 +401,10 @@ fun DayMarkApp(
                                     onWeekStartChange = viewModel::setWeekStartDay,
                                     onShowNoteChange = viewModel::setShowAddNoteButton,
                                     onConfettiChange = viewModel::setConfettiEnabled,
-                                    onSoundChange = viewModel::setSoundEnabled
+                                    onSoundChange = viewModel::setSoundEnabled,
+                                    onHapticsChange = viewModel::setHapticsEnabled,
+                                    onStreakSaverChange = viewModel::setStreakSaverEnabled,
+                                    onStreakSaverTimeChange = viewModel::setStreakSaverTime
                                 )
                             }
 
@@ -427,6 +469,16 @@ fun DayMarkApp(
                 WidgetsGalleryBottomSheet(
                     onDismiss = { showWidgetsSheet = false },
                     onStatusMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                )
+            }
+            if (showTemplatesSheet) {
+                HabitTemplatesSheet(
+                    actionLabel = "Add",
+                    onSelectTemplate = { tpl ->
+                        viewModel.addHabitFromTemplate(tpl)
+                        showTemplatesSheet = false
+                    },
+                    onDismiss = { showTemplatesSheet = false }
                 )
             }
 

@@ -1,7 +1,7 @@
 ## New Features
-- 1:1 visual redesign of Home across Grid View (23x7 heatmap + scrollable circular progress day ribbon), List View (pinned Habits matrix with scrollable day columns), and Agenda View (compact single-row cards)
-- Added Filter (All / Due) and Habit Score screen with 3-segment Overall Score speedometer gauge and per-habit mini gauges
-- Rebuilt Habit Detail with collapsible tinted hero header, per-habit vertical timeline, Achievements sheet (9 streak badges), interactive Monthly Calendar sheet, and full unlocked per-habit Analytics (6 KPI tiles, Score trend chart, Completion chart)
-- Added sleek Count check-in bottom sheet and full-screen habit-tinted Note editor
-- Upgraded Add Habit with inline 2-row 74-color picker and full-height searchable categorized Icon Picker
-- Disabled Android Auto-Backup so fresh installs always start 100% clean with zero predefined data
+- Fixed weekly, monthly, and flexible-period habits so they only appear on their scheduled days across Home, progress rings, and the Today widget (with an optional All tab to browse resting habits)
+- Added full-screen AMOLED Focus Timer (Countdown & Stopwatch) with breathing glow, duration presets, screen-awake lock, and automatic session logging
+- Added Streak Freeze shields (earn +1 every 7 check-ins) to protect streaks and Habit Score on sick or rest days
+- Upgraded Habit Score with Smart Insights: Perfect Day counter, 7-Day Momentum delta, Weekly Rhythm breakdown, and automatic Habit Power Pair correlation discovery
+- Added Live Clean-Time Counter and Relapse Reflection logger for Quit Habits
+- Added Full 365-Day Year-in-Pixels heatmap in Habit Analytics, opt-in Habit Templates library, Routine time-of-day filters, Atomic Habits Cue triggers, long-press Quick Action sheet, haptic feedback, and evening Streak Saver alerts

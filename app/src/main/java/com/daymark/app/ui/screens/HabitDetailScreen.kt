@@ -2,9 +2,12 @@ package com.daymark.app.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +26,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -42,22 +48,30 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,11 +86,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.daymark.app.data.model.HabitEntity
+import com.daymark.app.data.model.HabitLogEntity
+import com.daymark.app.data.model.HabitType
 import com.daymark.app.data.model.TrackingType
 import com.daymark.app.domain.HabitStreakEngine
 import com.daymark.app.domain.TimelineEvent
@@ -89,6 +107,7 @@ import com.daymark.app.ui.theme.HabitIcons
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import com.daymark.app.ui.theme.contrastContentColor
 import com.daymark.app.ui.theme.habitTintedDarkBg
+import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -96,15 +115,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * Exact Habit Detail screen matching uploaded screenshots (push-ups & wake up to fajr):
- * - Collapsible habit-tinted dark top backdrop (no Crown; clean < back and 3-dot menu)
- * - Centered rounded-square icon, title, Completed/Pending pill
- * - (i) Everyday > pill + 3 square buttons: Achievements (Trophy), Analytics (Chart), Calendar
- * - 3 KPI tiles: Current Streak | Best Streak | Score
- * - Note button + Full-width bright habit-colored Done / Count CTA button
- * - Pure black bottom half with per-habit vertical Timeline (medals, counts, notes, streaks, Task Started)
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HabitDetailScreen(
@@ -116,14 +126,18 @@ fun HabitDetailScreen(
     onArchive: () -> Unit,
     onDelete: () -> Unit,
     onOpenAnalytics: () -> Unit,
+    onOpenFocusTimer: (LocalDate) -> Unit,
     onOpenNoteEditor: (LocalDate) -> Unit,
     onToggleDate: (LocalDate) -> Unit,
+    onToggleFreezeDate: (LocalDate) -> Unit,
     onSetCount: (LocalDate, Int) -> Unit,
-    onToggleChecklistItem: (LocalDate, Int) -> Unit
+    onToggleChecklistItem: (LocalDate, Int) -> Unit,
+    onResetQuitHabit: (String) -> Unit
 ) {
     val colors = LocalDayMarkColors.current
     val habit = item.habit
     val habitColor = Color(habit.colorHex)
+    val freezeCyan = Color(0xFF4FC3F7)
     val tintedBg = habitTintedDarkBg(habitColor, alpha = 0.18f)
 
     val listState = rememberLazyListState()
@@ -133,6 +147,7 @@ fun HabitDetailScreen(
 
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showRelapseDialog by remember { mutableStateOf(false) }
     var showAchievementsSheet by remember { mutableStateOf(false) }
     var showCalendarSheet by remember { mutableStateOf(false) }
     var countSheetDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -141,6 +156,7 @@ fun HabitDetailScreen(
     BackHandler {
         when {
             showDeleteConfirm -> showDeleteConfirm = false
+            showRelapseDialog -> showRelapseDialog = false
             showAchievementsSheet -> showAchievementsSheet = false
             showCalendarSheet -> showCalendarSheet = false
             countSheetDate != null -> countSheetDate = null
@@ -153,6 +169,8 @@ fun HabitDetailScreen(
         item.logs.firstOrNull { it.epochDay == today.toEpochDay() }
     }
     val completedToday = todayLog?.isCompleted == true
+    val frozenToday = todayLog?.isFrozen == true && !completedToday
+    val scheduledToday = HabitStreakEngine.isScheduledOn(habit, today)
 
     val habitTimeline = remember(habit, item.logs, today) {
         HabitStreakEngine.buildTimelineEvents(
@@ -167,11 +185,16 @@ fun HabitDetailScreen(
     }
 
     fun triggerActionForDate(date: LocalDate) {
+        val logOnDate = item.logs.firstOrNull { it.epochDay == date.toEpochDay() }
         when (habit.trackingTypeEnum()) {
             TrackingType.COUNT -> countSheetDate = date
             TrackingType.CHECKLIST -> {
                 if (habit.checklistItems().isNotEmpty()) checklistSheetDate = date
                 else onToggleDate(date)
+            }
+            TrackingType.TIMER -> {
+                if (logOnDate?.isCompleted == true) onToggleDate(date)
+                else onOpenFocusTimer(date)
             }
             TrackingType.TICK -> onToggleDate(date)
         }
@@ -187,7 +210,6 @@ fun HabitDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 48.dp)
         ) {
-            // Hero tinted top section
             item(key = "hero") {
                 Column(
                     modifier = Modifier
@@ -196,7 +218,6 @@ fun HabitDetailScreen(
                         .padding(top = 64.dp, bottom = 18.dp, start = 16.dp, end = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Centered 58dp rounded-square icon
                     Box(
                         modifier = Modifier
                             .size(58.dp)
@@ -224,23 +245,54 @@ fun HabitDetailScreen(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Completed / Pending status pill
+                    val statusText = when {
+                        completedToday -> "Completed"
+                        frozenToday -> "Streak Frozen ❄️"
+                        !scheduledToday -> "Rest Day · ${HabitStreakEngine.nextScheduledLabel(habit, today)}"
+                        else -> "Pending"
+                    }
+                    val statusBg = when {
+                        frozenToday -> freezeCyan.copy(alpha = 0.22f)
+                        completedToday -> habitColor.copy(alpha = 0.24f)
+                        else -> habitColor.copy(alpha = 0.12f)
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
-                            .background(habitColor.copy(alpha = if (completedToday) 0.24f else 0.12f))
+                            .background(statusBg)
                             .padding(horizontal = 16.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = if (completedToday) "Completed" else "Pending",
+                            text = statusText,
                             fontSize = 13.sp,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = if (frozenToday) freezeCyan else Color.White.copy(alpha = 0.85f)
                         )
                     }
 
-                    Spacer(Modifier.height(22.dp))
+                    if (habit.cueTrigger.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Cue: ${habit.cueTrigger}",
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.62f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
 
-                    // Row: (i) Everyday > pill on left | Trophy, Chart, Calendar square buttons on right
+                    // Live Quit-Habit Sobriety / Clean-Time Counter Card
+                    if (habit.habitTypeEnum() == HabitType.QUIT) {
+                        Spacer(Modifier.height(14.dp))
+                        QuitCleanTimeCard(
+                            quitStartEpochMillis = habit.quitStartEpochMillis,
+                            createdDateEpochDay = habit.createdDateEpochDay,
+                            accentColor = habitColor,
+                            onRelapseClick = { showRelapseDialog = true }
+                        )
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    // Row: (i) Schedule > pill on left | Trophy, Chart, Calendar square buttons on right
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -308,30 +360,40 @@ fun HabitDetailScreen(
 
                     Spacer(Modifier.height(12.dp))
 
-                    // Note action button (opens full-screen tinted Note editor)
+                    // 3 functional hero pills: Note | Focus | Freeze (N)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.07f))
-                            .clickable { onOpenNoteEditor(today) }
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.NoteAdd,
-                            contentDescription = "Note",
+                        HeroActionPill(
+                            icon = Icons.AutoMirrored.Rounded.NoteAdd,
+                            label = "Note",
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            bg = Color.White.copy(alpha = 0.07f),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenNoteEditor(today) }
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Note", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        HeroActionPill(
+                            icon = Icons.Rounded.Timer,
+                            label = "Focus",
+                            tint = Color.White,
+                            bg = Color.White.copy(alpha = 0.07f),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenFocusTimer(today) }
+                        )
+                        HeroActionPill(
+                            icon = Icons.Rounded.AcUnit,
+                            label = if (frozenToday) "Unfreeze" else "Freeze (${item.stats.availableFreezes})",
+                            tint = if (frozenToday) freezeCyan else Color.White,
+                            bg = if (frozenToday) freezeCyan.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onToggleFreezeDate(today) }
+                        )
                     }
 
                     Spacer(Modifier.height(12.dp))
 
-                    // Full-width bright habit-colored Done / Count CTA button
+                    // Full-width bright habit-colored Done / Count / Timer CTA button
                     val ctaLabel = when (habit.trackingTypeEnum()) {
                         TrackingType.COUNT -> {
                             val c = todayLog?.completedCount ?: 0
@@ -342,6 +404,11 @@ fun HabitDetailScreen(
                             val c = todayLog?.completedChecklistIndices()?.size ?: 0
                             "$c/${habit.checklistItems().size} Done"
                         }
+                        TrackingType.TIMER -> {
+                            val spentMin = (todayLog?.timerSecondsSpent ?: 0) / 60
+                            if (completedToday) "Done (${maxOf(spentMin, habit.timerTargetMinutes)}m)"
+                            else "Start ${habit.timerTargetMinutes}m Focus"
+                        }
                         TrackingType.TICK -> if (completedToday) "Done" else "Mark as Done"
                     }
 
@@ -350,13 +417,17 @@ fun HabitDetailScreen(
                             .fillMaxWidth()
                             .height(50.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (completedToday || habit.trackingTypeEnum() == TrackingType.COUNT) habitColor else habitColor.copy(alpha = 0.85f))
+                            .background(if (completedToday || habit.trackingTypeEnum() == TrackingType.COUNT) habitColor else habitColor.copy(alpha = 0.88f))
                             .clickable { triggerActionForDate(today) },
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
+                            imageVector = if (habit.trackingTypeEnum() == TrackingType.TIMER && !completedToday) {
+                                Icons.Rounded.PlayArrow
+                            } else {
+                                Icons.Rounded.CheckCircle
+                            },
                             contentDescription = null,
                             tint = contrastContentColor(habitColor),
                             modifier = Modifier.size(20.dp)
@@ -408,7 +479,7 @@ fun HabitDetailScreen(
             }
         }
 
-        // Sticky Top Bar (transparent over hero, solid tinted when scrolled down)
+        // Sticky Top Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -492,7 +563,6 @@ fun HabitDetailScreen(
         }
     }
 
-    // Achievements Bottom Sheet (exact 9 streak badges matching uploaded Achievements screenshot)
     if (showAchievementsSheet) {
         AchievementsBottomSheet(
             bestStreak = item.stats.bestStreak,
@@ -500,14 +570,15 @@ fun HabitDetailScreen(
         )
     }
 
-    // Calendar Bottom Sheet (exact Monthly Calendar matching uploaded Calendar screenshot)
     if (showCalendarSheet) {
         HabitCalendarBottomSheet(
+            habit = habit,
             habitColor = habitColor,
             logs = item.logs,
             today = today,
             weekStartDayIso = weekStartDayIso,
             onTapDate = { d -> triggerActionForDate(d) },
+            onLongPressDate = { d -> onToggleFreezeDate(d) },
             onDismiss = { showCalendarSheet = false }
         )
     }
@@ -533,6 +604,18 @@ fun HabitDetailScreen(
         )
     }
 
+    if (showRelapseDialog) {
+        RelapseReflectionDialog(
+            habitTitle = habit.title,
+            accentColor = habitColor,
+            onDismiss = { showRelapseDialog = false },
+            onConfirmReset = { note ->
+                showRelapseDialog = false
+                onResetQuitHabit(note)
+            }
+        )
+    }
+
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
@@ -549,6 +632,165 @@ fun HabitDetailScreen(
                     Text("Cancel", color = colors.textSecondary)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun QuitCleanTimeCard(
+    quitStartEpochMillis: Long,
+    createdDateEpochDay: Long,
+    accentColor: Color,
+    onRelapseClick: () -> Unit
+) {
+    val startMs = remember(quitStartEpochMillis, createdDateEpochDay) {
+        if (quitStartEpochMillis > 0L) quitStartEpochMillis
+        else createdDateEpochDay * 86_400_000L
+    }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startMs) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+
+    val diffSec = ((nowMs - startMs) / 1000L).coerceAtLeast(0L)
+    val days = diffSec / 86400L
+    val hours = (diffSec % 86400L) / 3600L
+    val minutes = (diffSec % 3600L) / 60L
+    val seconds = diffSec % 60L
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black.copy(alpha = 0.32f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.Shield,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = "CLEAN TIME",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    color = Color.White.copy(alpha = 0.55f)
+                )
+                Text(
+                    text = String.format(Locale.US, "%dd %02dh %02dm %02ds", days, hours, minutes, seconds),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color.White
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .clickable(onClick = onRelapseClick)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = Color(0xFFEF5350), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFEF5350))
+        }
+    }
+}
+
+@Composable
+private fun RelapseReflectionDialog(
+    habitTitle: String,
+    accentColor: Color,
+    onDismiss: () -> Unit,
+    onConfirmReset: (String) -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    var triggerNote by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = { Text("Reset Clean Timer?", color = colors.textPrimary) },
+        text = {
+            Column {
+                Text(
+                    text = "Setbacks are data, not defeat. Your Best Streak stays saved. Optionally note what triggered \"$habitTitle\" so you spot the pattern next time:",
+                    fontSize = 13.sp,
+                    color = colors.textSecondary
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = triggerNote,
+                    onValueChange = { triggerNote = it },
+                    placeholder = { Text("Trigger or reflection (optional)", color = colors.textMuted) },
+                    minLines = 2,
+                    maxLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = accentColor,
+                        unfocusedBorderColor = colors.border,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirmReset(triggerNote) },
+                colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = Color.White)
+            ) {
+                Text("Reset Timer", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Keep Going", color = colors.textSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun HeroActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    bg: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 11.dp, horizontal = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -593,16 +835,20 @@ private fun HabitDetailTimelineRow(
 ) {
     val colors = LocalDayMarkColors.current
     val habitColor = Color(event.habitColorHex)
+    val freezeCyan = Color(0xFF4FC3F7)
     val pillBg = when (event.kind) {
         TimelineEventKind.TASK_STARTED, TimelineEventKind.COUNT_LOGGED, TimelineEventKind.NOTE_LOGGED -> Color(0xFF111111)
+        TimelineEventKind.STREAK_FROZEN -> freezeCyan.copy(alpha = 0.14f)
         else -> habitColor.copy(alpha = 0.14f)
     }
     val textColor = when (event.kind) {
         TimelineEventKind.TASK_STARTED, TimelineEventKind.COUNT_LOGGED, TimelineEventKind.NOTE_LOGGED -> Color.White
+        TimelineEventKind.STREAK_FROZEN -> freezeCyan
         else -> habitColor
     }
     val dateLabel = when (event.kind) {
-        TimelineEventKind.COUNT_LOGGED, TimelineEventKind.NOTE_LOGGED -> HabitStreakEngine.formatMediumDate(event.date)
+        TimelineEventKind.COUNT_LOGGED, TimelineEventKind.NOTE_LOGGED, TimelineEventKind.STREAK_FROZEN ->
+            HabitStreakEngine.formatMediumDate(event.date)
         else -> HabitStreakEngine.formatShortDate(event.date)
     }
 
@@ -625,13 +871,13 @@ private fun HabitDetailTimelineRow(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(habitColor),
+                    .background(if (event.kind == TimelineEventKind.STREAK_FROZEN) freezeCyan else habitColor),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = HabitIcons.resolve(event.habitIconKey),
+                    imageVector = if (event.kind == TimelineEventKind.STREAK_FROZEN) Icons.Rounded.AcUnit else HabitIcons.resolve(event.habitIconKey),
                     contentDescription = null,
-                    tint = contrastContentColor(habitColor),
+                    tint = if (event.kind == TimelineEventKind.STREAK_FROZEN) Color.Black else contrastContentColor(habitColor),
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -655,7 +901,8 @@ private fun HabitDetailTimelineRow(
                     ) {
                         Icon(Icons.Rounded.Check, null, tint = contrastContentColor(habitColor), modifier = Modifier.size(14.dp))
                     }
-                    TimelineEventKind.NOTE_LOGGED -> Icon(Icons.Rounded.NoteAdd, null, tint = habitColor, modifier = Modifier.size(22.dp))
+                    TimelineEventKind.STREAK_FROZEN -> Icon(Icons.Rounded.AcUnit, null, tint = freezeCyan, modifier = Modifier.size(22.dp))
+                    TimelineEventKind.NOTE_LOGGED -> Icon(Icons.AutoMirrored.Rounded.NoteAdd, null, tint = habitColor, modifier = Modifier.size(22.dp))
                     TimelineEventKind.ONGOING_STREAK, TimelineEventKind.STREAK_ENDED -> Icon(
                         Icons.Rounded.LocalFireDepartment, null, tint = habitColor, modifier = Modifier.size(23.dp)
                     )
@@ -688,10 +935,6 @@ private fun HabitDetailTimelineRow(
     }
 }
 
-/**
- * Exact Achievements Bottom Sheet matching uploaded Achievements screenshot:
- * 9 milestones in 2 rows: (1, 7, 14, 30) and (50, 100, 200, 365, 730) days.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AchievementsBottomSheet(
@@ -788,21 +1031,22 @@ private fun AchievementMedalItem(days: Int, unlocked: Boolean, tint: Color) {
     }
 }
 
-/**
- * Exact Monthly Calendar Bottom Sheet matching uploaded Calendar screenshot.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun HabitCalendarBottomSheet(
+    habit: HabitEntity,
     habitColor: Color,
-    logs: List<com.daymark.app.data.model.HabitLogEntity>,
+    logs: List<HabitLogEntity>,
     today: LocalDate,
     weekStartDayIso: Int,
     onTapDate: (LocalDate) -> Unit,
+    onLongPressDate: (LocalDate) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val freezeCyan = Color(0xFF4FC3F7)
     var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
     val doneEpochs = remember(logs) { logs.filter { it.isCompleted }.map { it.epochDay }.toSet() }
+    val frozenEpochs = remember(logs) { logs.filter { it.isFrozen && !it.isCompleted }.map { it.epochDay }.toSet() }
     val startDow = DayOfWeek.of(weekStartDayIso.coerceIn(1, 7))
     val dayHeaders = remember(startDow) {
         (0..6).map { startDow.plus(it.toLong()).name.take(3).lowercase().replaceFirstChar { c -> c.uppercase() } }
@@ -865,46 +1109,65 @@ private fun HabitCalendarBottomSheet(
                         val inMonth = date.month == currentMonth.month
                         val isFuture = date.isAfter(today)
                         val isDone = date.toEpochDay() in doneEpochs
+                        val isFrozen = date.toEpochDay() in frozenEpochs
+                        val isSched = HabitStreakEngine.isScheduledOn(habit, date)
 
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDone) habitColor.copy(alpha = 0.16f) else Color.Transparent)
-                                .then(
-                                    if (isDone) Modifier.border(1.8.dp, habitColor, RoundedCornerShape(12.dp))
-                                    else Modifier
+                                .background(
+                                    when {
+                                        isDone -> habitColor.copy(alpha = 0.16f)
+                                        isFrozen -> freezeCyan.copy(alpha = 0.18f)
+                                        else -> Color.Transparent
+                                    }
                                 )
-                                .clickable(enabled = !isFuture) { onTapDate(date) },
+                                .then(
+                                    when {
+                                        isDone -> Modifier.border(1.8.dp, habitColor, RoundedCornerShape(12.dp))
+                                        isFrozen -> Modifier.border(1.8.dp, freezeCyan, RoundedCornerShape(12.dp))
+                                        else -> Modifier
+                                    }
+                                )
+                                .combinedClickable(
+                                    enabled = !isFuture,
+                                    onClick = { onTapDate(date) },
+                                    onLongClick = { onLongPressDate(date) }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = date.dayOfMonth.toString(),
                                 fontSize = 15.sp,
-                                fontWeight = if (isDone) FontWeight.Bold else FontWeight.Normal,
+                                fontWeight = if (isDone || isFrozen) FontWeight.Bold else FontWeight.Normal,
                                 color = when {
                                     isDone -> Color.White
+                                    isFrozen -> freezeCyan
                                     !inMonth -> Color(0xFF333333)
-                                    isFuture -> Color(0xFF555555)
-                                    else -> Color(0xFF9E9E9E)
+                                    isFuture -> Color(0xFF444444)
+                                    !isSched -> Color(0xFF555555)
+                                    else -> Color(0xFFB5B5B5)
                                 }
                             )
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Tap any day to check in · Long-press a day to freeze ❄️",
+                fontSize = 12.sp,
+                color = Color(0xFF6E6E73),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
 
-/**
- * Exact Per-Habit Analytics Screen matching the uploaded Analytics screenshot — 100% UNLOCKED & FREE!
- * - 6 stat tiles in 2x3 grid: Current Streak, Best Streak, Completions, Completion Rate, Total Days, Score
- * - "Score" line chart card with Day/Week/Month selector
- * - "Completion" bar chart card with < > navigation
- */
 @Composable
 fun HabitAnalyticsScreen(
     item: HabitWithDetails,
@@ -914,7 +1177,7 @@ fun HabitAnalyticsScreen(
     val colors = LocalDayMarkColors.current
     val habit = item.habit
     val habitColor = Color(habit.colorHex)
-    var scoreRangeIndex by remember { mutableIntStateOf(0) } // 0=Day(14d), 1=Week(30d), 2=Month(90d)
+    var scoreRangeIndex by remember { mutableIntStateOf(0) }
     var barMonth by remember { mutableStateOf(YearMonth.from(today)) }
 
     BackHandler { onBack() }
@@ -927,6 +1190,7 @@ fun HabitAnalyticsScreen(
     val scoreHistory = remember(habit, item.logs, today, rangeDays) {
         HabitStreakEngine.computeHabitScoreHistory(habit, item.logs, today, daysBack = rangeDays)
     }
+    val totalFocusMins = remember(item.logs) { item.logs.sumOf { it.timerSecondsSpent } / 60 }
 
     Column(
         modifier = Modifier
@@ -950,7 +1214,6 @@ fun HabitAnalyticsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 2x3 Stat Cards matching blurred Analytics screenshot
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     AnalyticsStatBox("${item.stats.currentStreak}", "Current Streak", Modifier.weight(1f))
@@ -967,6 +1230,14 @@ fun HabitAnalyticsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     AnalyticsStatBox("${item.stats.totalDaysTracked}", "Total Days", Modifier.weight(1f))
                     AnalyticsStatBox("${item.stats.habitScorePercent.roundToInt()}%", "Score", Modifier.weight(1f))
+                }
+            }
+            if (totalFocusMins > 0 || item.stats.usedFreezes > 0) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        AnalyticsStatBox("${totalFocusMins}m", "Focus Logged", Modifier.weight(1f))
+                        AnalyticsStatBox("${item.stats.usedFreezes}", "Freezes Used", Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -1018,7 +1289,6 @@ fun HabitAnalyticsScreen(
                             val chartW = (size.width - padL - padR).coerceAtLeast(1f)
                             val chartH = (size.height - padT - padB).coerceAtLeast(1f)
 
-                            // Horizontal grid lines
                             for (g in 0..4) {
                                 val y = padT + chartH * (g / 4f)
                                 drawLine(Color(0xFF1F1F1F), Offset(padL, y), Offset(size.width - padR, y), strokeWidth = 1f)
@@ -1122,7 +1392,120 @@ fun HabitAnalyticsScreen(
                 }
             }
 
+            // Full 365-Day Year-in-Pixels Heatmap
+            item {
+                Spacer(Modifier.height(4.dp))
+                Text("Year in Pixels (365 Days)", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Spacer(Modifier.height(10.dp))
+                YearInPixelsCard(
+                    habit = habit,
+                    logs = item.logs,
+                    today = today
+                )
+            }
+
             item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun YearInPixelsCard(
+    habit: HabitEntity,
+    logs: List<HabitLogEntity>,
+    today: LocalDate
+) {
+    val colors = LocalDayMarkColors.current
+    val habitColor = Color(habit.colorHex)
+    val freezeCyan = Color(0xFF4FC3F7)
+    val logMap = remember(logs) { logs.associateBy { it.epochDay } }
+    val weeks = 53
+    val totalDays = weeks * 7
+    val startDate = remember(today) {
+        val sundayOffset = today.dayOfWeek.value % 7
+        val endOfWeek = today.plusDays((6 - sundayOffset).toLong())
+        endOfWeek.minusDays((totalDays - 1).toLong())
+    }
+    val scroll = rememberScrollState()
+    LaunchedEffect(Unit) {
+        scroll.scrollTo(scroll.maxValue)
+    }
+
+    val doneThisYear = remember(logs, today) {
+        val cutoff = today.minusDays(364).toEpochDay()
+        logs.count { it.isCompleted && it.epochDay in cutoff..today.toEpochDay() }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$doneThisYear completions in last 365 days",
+                    fontSize = 12.sp,
+                    color = colors.textSecondary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(habitColor))
+                    Text("Done", fontSize = 10.sp, color = colors.textMuted)
+                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(freezeCyan))
+                    Text("Frozen", fontSize = 10.sp, color = colors.textMuted)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(modifier = Modifier.horizontalScroll(scroll)) {
+                val cellDp = 11.dp
+                val gapDp = 3.dp
+                val canvasW = (cellDp + gapDp) * weeks
+                val canvasH = (cellDp + gapDp) * 7
+                Column {
+                    Canvas(modifier = Modifier.width(canvasW).height(canvasH)) {
+                        val cellPx = cellDp.toPx()
+                        val gapPx = gapDp.toPx()
+                        val cr = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
+                        for (col in 0 until weeks) {
+                            for (row in 0 until 7) {
+                                val date = startDate.plusDays((col * 7 + row).toLong())
+                                if (date.isAfter(today)) continue
+                                val log = logMap[date.toEpochDay()]
+                                val sched = HabitStreakEngine.isScheduledOn(habit, date)
+                                val c = when {
+                                    log?.isCompleted == true -> habitColor
+                                    log?.isFrozen == true -> freezeCyan
+                                    (log?.completedCount ?: 0) > 0 -> habitColor.copy(alpha = 0.5f)
+                                    sched -> habitColor.copy(alpha = 0.14f)
+                                    else -> habitColor.copy(alpha = 0.045f)
+                                }
+                                drawRoundRect(
+                                    color = c,
+                                    topLeft = Offset(col * (cellPx + gapPx), row * (cellPx + gapPx)),
+                                    size = Size(cellPx, cellPx),
+                                    cornerRadius = cr
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.width(canvasW),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val months = listOf(0, 8, 17, 26, 35, 44, 52).map { col ->
+                            startDate.plusDays((col * 7).toLong()).format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH))
+                        }
+                        months.forEach { m ->
+                            Text(m, fontSize = 10.sp, color = colors.textMuted)
+                        }
+                    }
+                }
+            }
         }
     }
 }

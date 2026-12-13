@@ -42,7 +42,11 @@ data class HabitEntity(
     val showStreaksOnTimeline: Boolean = true,
     val sortOrder: Int = 0,
     val isArchived: Boolean = false,
-    val createdDateEpochDay: Long = LocalDate.now().toEpochDay()
+    val createdDateEpochDay: Long = LocalDate.now().toEpochDay(),
+    val timeOfDay: String = TimeOfDay.ANYTIME.name,
+    val cueTrigger: String = "",
+    val timerTargetMinutes: Int = 15,
+    val quitStartEpochMillis: Long = 0L
 ) {
     fun habitTypeEnum(): HabitType =
         HabitType.entries.firstOrNull { it.name == type } ?: HabitType.BUILD
@@ -55,6 +59,9 @@ data class HabitEntity(
 
     fun trackingTypeEnum(): TrackingType =
         TrackingType.entries.firstOrNull { it.name == trackingType } ?: TrackingType.TICK
+
+    fun timeOfDayEnum(): TimeOfDay =
+        TimeOfDay.entries.firstOrNull { it.name == timeOfDay } ?: TimeOfDay.ANYTIME
 
     fun selectedDays(): Set<Int> =
         frequencyDaysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
@@ -81,7 +88,9 @@ data class HabitLogEntity(
     val isCompleted: Boolean = false,
     val completedChecklistJson: String = "[]",
     val note: String = "",
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    val isFrozen: Boolean = false,
+    val timerSecondsSpent: Int = 0
 ) {
     fun completedChecklistIndices(): Set<Int> = runCatching {
         Json.decodeFromString<List<Int>>(completedChecklistJson).toSet()

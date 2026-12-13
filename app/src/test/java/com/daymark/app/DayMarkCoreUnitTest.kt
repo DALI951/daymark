@@ -5,14 +5,19 @@ import com.daymark.app.data.model.CategoryEntity
 import com.daymark.app.data.model.FrequencyType
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
+import com.daymark.app.data.model.PeriodUnit
+import com.daymark.app.data.model.TimeOfDay
+import com.daymark.app.data.model.TrackingType
 import com.daymark.app.domain.HabitStreakEngine
 import com.daymark.app.domain.TimelineEventKind
 import com.daymark.app.security.AppLockManager
 import com.daymark.app.update.ReleaseNotesParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 class DayMarkCoreUnitTest {
@@ -72,6 +77,118 @@ class DayMarkCoreUnitTest {
     }
 
     @Test
+    fun weeklyHabitOnlyVisibleOnScheduledDay() {
+        // 2026-12-04 is Friday (5), 2026-12-01 is Tuesday (2)
+        val tuesday = LocalDate.of(2026, 12, 1)
+        val wednesday = LocalDate.of(2026, 12, 2)
+        val thursday = LocalDate.of(2026, 12, 3)
+        val friday = LocalDate.of(2026, 12, 4)
+        val saturday = LocalDate.of(2026, 12, 5)
+        val fridayHabit = HabitEntity(
+            id = 10L,
+            title = "Friday Review",
+            frequencyType = FrequencyType.SPECIFIC_DAYS_OF_WEEK.name,
+            frequencyDaysCsv = "5" // Friday only
+        )
+
+        assertFalse(HabitStreakEngine.isVisibleForDay(fridayHabit, emptyList(), tuesday))
+        assertFalse(HabitStreakEngine.isVisibleForDay(fridayHabit, emptyList(), wednesday))
+        assertFalse(HabitStreakEngine.isVisibleForDay(fridayHabit, emptyList(), thursday))
+        assertTrue(HabitStreakEngine.isVisibleForDay(fridayHabit, emptyList(), friday))
+        assertFalse(HabitStreakEngine.isVisibleForDay(fridayHabit, emptyList(), saturday))
+
+        assertFalse(HabitStreakEngine.isDueOn(fridayHabit, emptyList(), tuesday))
+        assertTrue(HabitStreakEngine.isDueOn(fridayHabit, emptyList(), friday))
+        assertEquals(friday, HabitStreakEngine.nextScheduledDate(fridayHabit, tuesday))
+        assertEquals("Next: Fri", HabitStreakEngine.nextScheduledLabel(fridayHabit, tuesday))
+        assertEquals("Next: Tomorrow", HabitStreakEngine.nextScheduledLabel(fridayHabit, thursday))
+    }
+
+    @Test
+    fun someDaysPerPeriodHidesOnceWeeklyQuotaMet() {
+        // Week starting Monday 2026-11-30
+        val mon = LocalDate.of(2026, 11, 30)
+        val tue = LocalDate.of(2026, 12, 1)
+        val wed = LocalDate.of(2026, 12, 2)
+        val thu = LocalDate.of(2026, 12, 3)
+        val habit = HabitEntity(
+            id = 11L,
+            title = "Gym 3x",
+            frequencyType = FrequencyType.SOME_DAYS_PER_PERIOD.name,
+            targetDaysPerPeriod = 3,
+            periodUnit = PeriodUnit.WEEK.name
+        )
+        val twoLogs = listOf(
+            HabitLogEntity(11L, mon.toEpochDay(), 1, true),
+            HabitLogEntity(11L, tue.toEpochDay(), 1, true)
+        )
+        assertTrue(HabitStreakEngine.isDueOn(habit, twoLogs, wed, weekStartDay = 1))
+        assertTrue(HabitStreakEngine.isVisibleForDay(habit, twoLogs, wed, weekStartDay = 1))
+
+        val threeLogs = twoLogs + HabitLogEntity(11L, wed.toEpochDay(), 1, true)
+        assertTrue(HabitStreakEngine.isPeriodGoalMet(habit, threeLogs, thu, weekStartDay = 1))
+        assertFalse(HabitStreakEngine.isDueOn(habit, threeLogs, thu, weekStartDay = 1))
+        assertFalse(HabitStreakEngine.isVisibleForDay(habit, threeLogs, thu, weekStartDay = 1))
+        // Still visible on Wednesday where it was completed
+        assertTrue(HabitStreakEngine.isVisibleForDay(habit, threeLogs, wed, weekStartDay = 1))
+    }
+
+    @Test
+    fun streakFreezeProtectsStreakAndHabitScore() {
+        val today = LocalDate.of(2026, 12, 5)
+        val habit = HabitEntity(
+            id = 20L,
+            title = "Daily Study",
+            frequencyType = FrequencyType.EVERYDAY.name,
+            createdDateEpochDay = today.minusDays(4).toEpochDay()
+        )
+        // Done on day -4, -3, -2; FROZEN on day -1; Done today -> streak must stay 4!
+        val logsWithFreeze = listOf(
+            HabitLogEntity(20L, today.minusDays(4).toEpochDay(), 1, true),
+            HabitLogEntity(20L, today.minusDays(3).toEpochDay(), 1, true),
+            HabitLogEntity(20L, today.minusDays(2).toEpochDay(), 1, true),
+            HabitLogEntity(20L, today.minusDays(1).toEpochDay(), 0, false, isFrozen = true),
+            HabitLogEntity(20L, today.toEpochDay(), 1, true)
+        )
+        val statsFrozen = HabitStreakEngine.computeStats(habit, logsWithFreeze, today)
+        assertEquals(4, statsFrozen.currentStreak)
+        assertEquals(4, statsFrozen.bestStreak)
+        assertEquals(100, statsFrozen.completionRatePercent)
+        assertEquals(1, statsFrozen.usedFreezes)
+        assertEquals(1, statsFrozen.availableFreezes) // 2 base + 0 earned - 1 used
+
+        // Without freeze, day -1 breaks the streak down to 1 and lowers score
+        val logsMissed = logsWithFreeze.filterNot { it.isFrozen }
+        val statsMissed = HabitStreakEngine.computeStats(habit, logsMissed, today)
+        assertEquals(1, statsMissed.currentStreak)
+        assertTrue(statsFrozen.habitScorePercent > statsMissed.habitScorePercent)
+    }
+
+    @Test
+    fun smartInsightsComputesPerfectDaysMomentumAndCorrelations() {
+        val today = LocalDate.of(2026, 12, 20)
+        val start = today.minusDays(19)
+        val h1 = HabitEntity(1L, "Wake Early", createdDateEpochDay = start.toEpochDay())
+        val h2 = HabitEntity(2L, "Workout", createdDateEpochDay = start.toEpochDay())
+        val logs = mutableListOf<HabitLogEntity>()
+        // Complete both on last 10 days (100% correlation + strong positive momentum vs prior days)
+        for (i in 0 until 10) {
+            val d = today.minusDays(i.toLong()).toEpochDay()
+            logs += HabitLogEntity(1L, d, 1, true, timerSecondsSpent = 600)
+            logs += HabitLogEntity(2L, d, 1, true)
+        }
+        val insights = HabitStreakEngine.computeSmartInsights(listOf(h1, h2), logs, today)
+        assertEquals(10, insights.perfectDaysLast30)
+        assertEquals(10, insights.currentPerfectStreak)
+        assertEquals(100, insights.last7RatePercent)
+        assertTrue(insights.momentumDeltaPercent > 0)
+        assertEquals(100, insights.totalFocusMinutes)
+        assertNotNull(insights.bestWeekday)
+        assertTrue(insights.topCorrelations.isNotEmpty())
+        assertEquals(100, insights.topCorrelations.first().conditionalRatePercent)
+    }
+
+    @Test
     fun releaseNotesParserExtractsOnlyCleanFeatureBullets() {
         val markdown = """
             ## New Features
@@ -99,20 +216,57 @@ class DayMarkCoreUnitTest {
     }
 
     @Test
-    fun backupJsonAndCsvRoundTrip() {
+    fun backupJsonAndCsvRoundTripPreservesV2AndReadsV1() {
         val cats = listOf(CategoryEntity(1L, "Health", 0xFFFFD600L, "dumbbell", 0))
-        val habits = listOf(HabitEntity(1L, "Read, Daily", "20 pages", 0xFF29B6F6L, "book", categoryId = 1L))
-        val logs = listOf(HabitLogEntity(1L, LocalDate.of(2026, 12, 1).toEpochDay(), 1, true, note = "Great session"))
+        val habits = listOf(
+            HabitEntity(
+                id = 1L,
+                title = "Read, Daily",
+                description = "20 pages",
+                colorHex = 0xFF29B6F6L,
+                iconKey = "book",
+                trackingType = TrackingType.TIMER.name,
+                categoryId = 1L,
+                timeOfDay = TimeOfDay.EVENING.name,
+                cueTrigger = "Before bed",
+                timerTargetMinutes = 25
+            )
+        )
+        val logs = listOf(
+            HabitLogEntity(
+                habitId = 1L,
+                epochDay = LocalDate.of(2026, 12, 1).toEpochDay(),
+                completedCount = 1,
+                isCompleted = true,
+                note = "Great session",
+                isFrozen = false,
+                timerSecondsSpent = 1500
+            )
+        )
 
         val json = BackupExportManager.serializeToJson(cats, habits, logs)
         val (restoredCats, restoredHabits, restoredLogs) = BackupExportManager.parseFromJson(json)
         assertEquals(1, restoredCats.size)
         assertEquals("Read, Daily", restoredHabits.first().title)
+        assertEquals(TimeOfDay.EVENING.name, restoredHabits.first().timeOfDay)
+        assertEquals("Before bed", restoredHabits.first().cueTrigger)
+        assertEquals(25, restoredHabits.first().timerTargetMinutes)
         assertEquals("Great session", restoredLogs.first().note)
+        assertEquals(1500, restoredLogs.first().timerSecondsSpent)
+
+        // Ensure legacy v1 JSON without v2 fields still imports seamlessly
+        val legacyV1Json = """
+            {"schemaVersion":1,"appName":"DayMark","categories":[],"habits":[{"id":5,"title":"Legacy","colorHex":4294956544,"iconKey":"sun","type":"BUILD","frequencyType":"EVERYDAY","trackingType":"TICK","createdDateEpochDay":20780}],"logs":[{"habitId":5,"epochDay":20780,"completedCount":1,"isCompleted":true}]}
+        """.trimIndent()
+        val (_, v1Habits, v1Logs) = BackupExportManager.parseFromJson(legacyV1Json)
+        assertEquals("Legacy", v1Habits.first().title)
+        assertEquals(TimeOfDay.ANYTIME, v1Habits.first().timeOfDayEnum())
+        assertFalse(v1Logs.first().isFrozen)
 
         val csv = BackupExportManager.generateCsv(habits, logs, cats)
         assertTrue(csv.contains("\"Read, Daily\""))
         assertTrue(csv.contains("Great session"))
+        assertTrue(csv.contains("1500"))
     }
 
     @Test

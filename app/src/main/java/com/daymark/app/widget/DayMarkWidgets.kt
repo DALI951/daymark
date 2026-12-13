@@ -175,6 +175,9 @@ class MonthHabitWidget : GlanceAppWidget() {
         val doneDays = habit?.let { h ->
             logs.filter { it.habitId == h.id && it.isCompleted }.map { it.epochDay }.toSet()
         }.orEmpty()
+        val frozenDays = habit?.let { h ->
+            logs.filter { it.habitId == h.id && it.isFrozen && !it.isCompleted }.map { it.epochDay }.toSet()
+        }.orEmpty()
 
         provideContent {
             val accent = habit?.let { Color(it.colorHex) } ?: Color(0xFFFFD600)
@@ -216,10 +219,14 @@ class MonthHabitWidget : GlanceAppWidget() {
                             if (dNum <= days) {
                                 val date = ym.atDay(dNum)
                                 val done = date.toEpochDay() in doneDays
+                                val frozen = date.toEpochDay() in frozenDays
+                                val scheduled = habit == null || HabitStreakEngine.isScheduledOn(habit, date)
                                 val cellColor = when {
                                     done -> accent
+                                    frozen -> Color(0xFF4FC3F7)
                                     date.isAfter(today) -> Color(0xFF1C1C1C)
-                                    else -> accent.copy(alpha = 0.2f)
+                                    scheduled -> accent.copy(alpha = 0.2f)
+                                    else -> accent.copy(alpha = 0.06f)
                                 }
                                 Box(
                                     modifier = GlanceModifier
@@ -253,6 +260,9 @@ class StreakHabitWidget : GlanceAppWidget() {
         val stats = habit?.let { HabitStreakEngine.computeStats(it, logs, today) }
         val doneDays = habit?.let { h ->
             logs.filter { it.habitId == h.id && it.isCompleted }.map { it.epochDay }.toSet()
+        }.orEmpty()
+        val frozenDays = habit?.let { h ->
+            logs.filter { it.habitId == h.id && it.isFrozen && !it.isCompleted }.map { it.epochDay }.toSet()
         }.orEmpty()
 
         provideContent {
@@ -293,10 +303,14 @@ class StreakHabitWidget : GlanceAppWidget() {
                         for (c in 0 until weeks) {
                             val d = start.plusDays((c * 7 + r).toLong())
                             val done = d.toEpochDay() in doneDays
+                            val frozen = d.toEpochDay() in frozenDays
+                            val scheduled = habit == null || HabitStreakEngine.isScheduledOn(habit, d)
                             val col = when {
                                 done -> accent
+                                frozen -> Color(0xFF4FC3F7)
                                 d.isAfter(today) -> Color(0xFF1A1A1A)
-                                else -> accent.copy(alpha = 0.18f)
+                                scheduled -> accent.copy(alpha = 0.18f)
+                                else -> accent.copy(alpha = 0.05f)
                             }
                             Box(
                                 modifier = GlanceModifier
@@ -320,9 +334,10 @@ class StreakHabitWidgetReceiver : GlanceAppWidgetReceiver() {
 // 4. Today List Widget (4x3)
 class ListHabitWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val (habits, logs) = loadWidgetSnapshot(context)
+        val (allHabits, logs) = loadWidgetSnapshot(context)
         val today = LocalDate.now()
         val todayEpoch = today.toEpochDay()
+        val habits = allHabits.filter { HabitStreakEngine.isVisibleForDay(it, logs, today) }
         val doneHabitIds = logs.filter { it.epochDay == todayEpoch && it.isCompleted }.map { it.habitId }.toSet()
 
         provideContent {
@@ -352,7 +367,11 @@ class ListHabitWidget : GlanceAppWidget() {
                 Spacer(GlanceModifier.height(8.dp))
                 if (habits.isEmpty()) {
                     Text(
-                        text = "No habits yet — tap to open DayMark",
+                        text = if (allHabits.isEmpty()) {
+                            "No habits yet — tap to open DayMark"
+                        } else {
+                            "Rest day — nothing scheduled today ✓"
+                        },
                         style = TextStyle(color = ColorProvider(Color(0xFF8E8E93)), fontSize = 13.sp),
                         modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>())
                     )

@@ -19,7 +19,9 @@ import com.daymark.app.data.prefs.UserSettings
 import com.daymark.app.domain.HabitStats
 import com.daymark.app.domain.HabitStreakEngine
 import com.daymark.app.domain.TimelineEvent
+import com.daymark.app.reminders.HabitReminderScheduler
 import com.daymark.app.security.AppLockManager
+import com.daymark.app.ui.screens.HabitTemplate
 import com.daymark.app.update.AppUpdateManager
 import com.daymark.app.update.UpdateCheckState
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -222,6 +224,45 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun toggleFreeze(habit: HabitEntity, date: LocalDate) {
+        viewModelScope.launch {
+            val (_, msg) = repository.toggleFreeze(habit, date)
+            notifyUser(msg)
+        }
+    }
+
+    fun logTimerSession(
+        habit: HabitEntity,
+        date: LocalDate,
+        elapsedSeconds: Int,
+        markComplete: Boolean = true,
+        onDone: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val becameCompleted = repository.logTimerSession(habit, date, elapsedSeconds, markComplete)
+            if (becameCompleted) {
+                triggerCelebration()
+            }
+            val mins = (elapsedSeconds / 60).coerceAtLeast(1)
+            notifyUser("Logged ${mins}m focus session!")
+            onDone()
+        }
+    }
+
+    fun resetQuitHabit(habit: HabitEntity, triggerNote: String) {
+        viewModelScope.launch {
+            repository.resetQuitHabit(habit, triggerNote, uiState.value.today)
+            notifyUser("Clean timer reset — fresh start!")
+        }
+    }
+
+    fun addHabitFromTemplate(template: HabitTemplate) {
+        viewModelScope.launch {
+            repository.saveHabit(template.toHabitEntity())
+            notifyUser("Added \"${template.title}\"")
+        }
+    }
+
     fun saveHabitNote(habitId: Long, date: LocalDate, note: String) {
         viewModelScope.launch {
             repository.saveNote(habitId, date, note)
@@ -287,6 +328,25 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun setShowAddNoteButton(enabled: Boolean) = viewModelScope.launch { prefs.setShowAddNoteButton(enabled) }
     fun setConfettiEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setConfettiEnabled(enabled) }
     fun setSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setSoundEnabled(enabled) }
+    fun setHapticsEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setHapticsEnabled(enabled) }
+    fun setStreakSaverEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefs.setStreakSaverEnabled(enabled)
+        val s = prefs.currentSettings()
+        if (enabled) {
+            HabitReminderScheduler.scheduleStreakSaver(app, s.streakSaverHour, s.streakSaverMinute)
+            notifyUser("Streak Saver alert scheduled for %02d:%02d".format(s.streakSaverHour, s.streakSaverMinute))
+        } else {
+            HabitReminderScheduler.cancelStreakSaver(app)
+            notifyUser("Streak Saver alert turned off")
+        }
+    }
+    fun setStreakSaverTime(hour: Int, minute: Int) = viewModelScope.launch {
+        prefs.setStreakSaverTime(hour, minute)
+        val s = prefs.currentSettings()
+        if (s.streakSaverEnabled) {
+            HabitReminderScheduler.scheduleStreakSaver(app, hour, minute)
+        }
+    }
 
     // App Lock Settings
     fun setAppLockEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setAppLockEnabled(enabled) }

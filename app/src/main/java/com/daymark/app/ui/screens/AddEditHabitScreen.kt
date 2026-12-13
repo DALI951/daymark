@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
@@ -70,6 +71,7 @@ import com.daymark.app.data.model.FrequencyType
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitType
 import com.daymark.app.data.model.PeriodUnit
+import com.daymark.app.data.model.TimeOfDay
 import com.daymark.app.data.model.TrackingType
 import com.daymark.app.ui.components.DayMarkSwitch
 import com.daymark.app.ui.theme.DayMarkPalette
@@ -113,6 +115,9 @@ fun AddEditHabitScreen(
     var trackingType by remember(existingHabit) { mutableStateOf(existingHabit?.trackingTypeEnum() ?: TrackingType.TICK) }
     var targetCount by remember(existingHabit) { mutableStateOf((existingHabit?.targetCount ?: 5).toString()) }
     var countUnit by remember(existingHabit) { mutableStateOf(existingHabit?.countUnit.orEmpty()) }
+    var timerTargetMinutes by remember(existingHabit) { mutableIntStateOf(existingHabit?.timerTargetMinutes ?: 15) }
+    var timeOfDay by remember(existingHabit) { mutableStateOf(existingHabit?.timeOfDayEnum() ?: TimeOfDay.ANYTIME) }
+    var cueTrigger by remember(existingHabit) { mutableStateOf(existingHabit?.cueTrigger.orEmpty()) }
     val checklistItems = remember(existingHabit) {
         mutableStateListOf<String>().apply {
             val existing = existingHabit?.checklistItems().orEmpty()
@@ -130,11 +135,38 @@ fun AddEditHabitScreen(
     var showInlineColorPicker by remember { mutableStateOf(false) }
     var showIconSheet by remember { mutableStateOf(false) }
     var showCategorySheet by remember { mutableStateOf(false) }
+    var showTemplatesSheet by remember { mutableStateOf(false) }
 
     val selectedColor = Color(colorHex)
 
+    fun applyTemplate(tpl: HabitTemplate) {
+        title = tpl.title
+        description = tpl.description
+        colorHex = tpl.colorHex
+        iconKey = tpl.iconKey
+        habitType = tpl.habitType
+        frequencyType = tpl.frequencyType
+        if (tpl.frequencyType == FrequencyType.SPECIFIC_DAYS_OF_WEEK && tpl.frequencyDaysCsv.isNotBlank()) {
+            selectedWeekDays = tpl.frequencyDaysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        }
+        targetDaysPerPeriod = tpl.targetDaysPerPeriod
+        periodUnit = tpl.periodUnit
+        trackingType = tpl.trackingType
+        targetCount = tpl.targetCount.toString()
+        countUnit = tpl.countUnit
+        timerTargetMinutes = tpl.timerTargetMinutes
+        timeOfDay = tpl.timeOfDay
+        cueTrigger = tpl.cueTrigger
+        if (tpl.checklistItems.isNotEmpty()) {
+            checklistItems.clear()
+            checklistItems.addAll(tpl.checklistItems)
+        }
+        titleError = false
+    }
+
     BackHandler {
         when {
+            showTemplatesSheet -> showTemplatesSheet = false
             showIconSheet -> showIconSheet = false
             showCategorySheet -> showCategorySheet = false
             else -> onBack()
@@ -151,6 +183,11 @@ fun AddEditHabitScreen(
             FrequencyType.SPECIFIC_DAYS_OF_WEEK -> selectedWeekDays.sorted().joinToString(",")
             FrequencyType.SPECIFIC_DAYS_OF_MONTH -> selectedMonthDays.sorted().joinToString(",")
             else -> ""
+        }
+        val quitStart = when {
+            habitType != HabitType.QUIT -> 0L
+            (existingHabit?.quitStartEpochMillis ?: 0L) > 0L -> existingHabit!!.quitStartEpochMillis
+            else -> System.currentTimeMillis()
         }
         val entity = (existingHabit ?: HabitEntity(title = cleanTitle)).copy(
             title = cleanTitle,
@@ -170,7 +207,11 @@ fun AddEditHabitScreen(
             reminderHour = reminderHour,
             reminderMinute = reminderMinute,
             categoryId = selectedCategoryId,
-            showStreaksOnTimeline = showStreaksOnTimeline
+            showStreaksOnTimeline = showStreaksOnTimeline,
+            timeOfDay = timeOfDay.name,
+            cueTrigger = cueTrigger.trim(),
+            timerTargetMinutes = timerTargetMinutes.coerceIn(1, 180),
+            quitStartEpochMillis = quitStart
         )
         onSave(entity)
     }
@@ -196,6 +237,21 @@ fun AddEditHabitScreen(
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
             )
+            if (existingHabit == null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface)
+                        .clickable { showTemplatesSheet = true }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = "Templates", tint = selectedColor, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Templates", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -589,6 +645,66 @@ fun AddEditHabitScreen(
                             modifier = Modifier.weight(1.3f)
                         )
                     }
+                } else if (trackingType == TrackingType.TIMER) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Focus Goal", color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { if (timerTargetMinutes > 1) timerTargetMinutes = (timerTargetMinutes - 5).coerceAtLeast(1) },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceElevated)
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Decrease", tint = colors.textPrimary)
+                            }
+                            Text(
+                                text = "$timerTargetMinutes min",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
+                            IconButton(
+                                onClick = { timerTargetMinutes = (timerTargetMinutes + 5).coerceAtMost(180) },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceElevated)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Increase", tint = colors.textPrimary)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(5, 10, 15, 25, 45).forEach { preset ->
+                            val picked = timerTargetMinutes == preset
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (picked) selectedColor else colors.surfaceElevated)
+                                    .clickable { timerTargetMinutes = preset }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${preset}m",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (picked) contrastContentColor(selectedColor) else colors.textSecondary
+                                )
+                            }
+                        }
+                    }
                 } else if (trackingType == TrackingType.CHECKLIST) {
                     Spacer(Modifier.height(12.dp))
                     checklistItems.forEachIndexed { idx, item ->
@@ -639,6 +755,48 @@ fun AddEditHabitScreen(
                         }
                     }
                 }
+            }
+
+            // Routine (Time of Day) & Atomic Habits Cue Stacking Card
+            FormSectionCard(title = "Routine & Cue (Optional)") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    TimeOfDay.entries.forEach { slot ->
+                        val active = timeOfDay == slot
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) selectedColor.copy(alpha = 0.28f) else colors.surfaceElevated)
+                                .clickable { timeOfDay = slot }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = slot.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) colors.textPrimary else colors.textSecondary
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = cueTrigger,
+                    onValueChange = { cueTrigger = it },
+                    placeholder = { Text("Habit Cue (e.g. After morning coffee)", color = colors.textSecondary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceElevated,
+                        unfocusedContainerColor = colors.surfaceElevated,
+                        focusedBorderColor = selectedColor,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // Set Reminder toggle card
@@ -736,6 +894,17 @@ fun AddEditHabitScreen(
 
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showTemplatesSheet) {
+        HabitTemplatesSheet(
+            actionLabel = "Use",
+            onSelectTemplate = { tpl ->
+                applyTemplate(tpl)
+                showTemplatesSheet = false
+            },
+            onDismiss = { showTemplatesSheet = false }
+        )
     }
 
     // Full-height searchable 6-column categorized Icon Picker matching uploaded Icons screenshot

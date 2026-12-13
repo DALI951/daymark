@@ -26,11 +26,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -314,7 +320,9 @@ fun HabitHeatmapGrid(
         val totalGridW = cellSize * weeks + gap * (weeks - 1)
         val offsetX = (size.width - totalGridW) / 2f
         val cr = CornerRadius(2.4.dp.toPx(), 2.4.dp.toPx())
-        val emptyColor = if (colors.isDark) habitColor.copy(alpha = 0.14f) else habitColor.copy(alpha = 0.17f)
+        val emptyScheduledColor = if (colors.isDark) habitColor.copy(alpha = 0.15f) else habitColor.copy(alpha = 0.18f)
+        val restDayColor = if (colors.isDark) habitColor.copy(alpha = 0.045f) else habitColor.copy(alpha = 0.06f)
+        val freezeColor = Color(0xFF4FC3F7)
 
         for (col in 0 until weeks) {
             for (row in 0 until 7) {
@@ -324,10 +332,13 @@ fun HabitHeatmapGrid(
                 val x = offsetX + col * (cellSize + gap)
                 val y = row * (cellSize + gap)
                 val log = logMap[date.toEpochDay()]
+                val scheduled = HabitStreakEngine.isScheduledOn(habit, date)
                 val cellColor = when {
                     log?.isCompleted == true -> habitColor
-                    (log?.completedCount ?: 0) > 0 -> habitColor.copy(alpha = 0.52f)
-                    else -> emptyColor
+                    log?.isFrozen == true -> freezeColor
+                    (log?.completedCount ?: 0) > 0 || (log?.timerSecondsSpent ?: 0) > 0 -> habitColor.copy(alpha = 0.52f)
+                    scheduled -> emptyScheduledColor
+                    else -> restDayColor
                 }
                 drawRoundRect(
                     color = cellColor,
@@ -813,6 +824,149 @@ fun ChecklistCheckInDialog(
             }
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HabitQuickActionSheet(
+    habit: HabitEntity,
+    date: LocalDate,
+    isCompleted: Boolean,
+    isFrozen: Boolean,
+    availableFreezes: Int,
+    onToggleComplete: () -> Unit,
+    onStartFocusTimer: () -> Unit,
+    onAddNote: () -> Unit,
+    onToggleFreeze: () -> Unit,
+    onEdit: () -> Unit,
+    onArchive: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    val habitColor = Color(habit.colorHex)
+    val freezeCyan = Color(0xFF4FC3F7)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = if (colors.isDark) Color(0xFF0E0E0E) else colors.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(habitColor.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = HabitIcons.resolve(habit.iconKey),
+                        contentDescription = null,
+                        tint = habitColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = habit.title,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = HabitStreakEngine.formatOrdinalDayMonth(date),
+                        fontSize = 13.sp,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            QuickActionRow(
+                icon = Icons.Rounded.CheckCircle,
+                tint = habitColor,
+                title = if (isCompleted) "Undo Check-in" else "Mark Complete",
+                subtitle = if (isCompleted) "Clear completion for this day" else "Log habit as done",
+                onClick = { onToggleComplete(); onDismiss() }
+            )
+            QuickActionRow(
+                icon = Icons.Rounded.Timer,
+                tint = colors.accent,
+                title = "Focus Timer",
+                subtitle = "Launch distraction-free ${habit.timerTargetMinutes}m session",
+                onClick = { onDismiss(); onStartFocusTimer() }
+            )
+            QuickActionRow(
+                icon = Icons.Rounded.AcUnit,
+                tint = freezeCyan,
+                title = if (isFrozen) "Remove Streak Freeze" else "Freeze Day ($availableFreezes left)",
+                subtitle = if (isFrozen) "Restore normal day status" else "Protect streak on a sick or rest day",
+                onClick = { onToggleFreeze(); onDismiss() }
+            )
+            QuickActionRow(
+                icon = Icons.AutoMirrored.Rounded.NoteAdd,
+                tint = colors.textPrimary,
+                title = "Add / Edit Note",
+                subtitle = "Write a quick journal note for this day",
+                onClick = { onDismiss(); onAddNote() }
+            )
+            QuickActionRow(
+                icon = Icons.Rounded.Edit,
+                tint = colors.textSecondary,
+                title = "Edit Habit",
+                subtitle = "Change schedule, cue, icon, or goal",
+                onClick = { onDismiss(); onEdit() }
+            )
+            QuickActionRow(
+                icon = Icons.Rounded.Archive,
+                tint = colors.danger,
+                title = "Archive Habit",
+                subtitle = "Hide from dashboard while keeping history",
+                onClick = { onArchive(); onDismiss() }
+            )
+            Spacer(Modifier.height(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuickActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(tint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            Text(subtitle, fontSize = 12.sp, color = colors.textSecondary)
+        }
+    }
 }
 
 @Composable

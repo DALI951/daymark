@@ -53,7 +53,11 @@ data class BackupHabit(
     val showStreaksOnTimeline: Boolean = true,
     val sortOrder: Int = 0,
     val isArchived: Boolean = false,
-    val createdDateEpochDay: Long
+    val createdDateEpochDay: Long,
+    val timeOfDay: String = "ANYTIME",
+    val cueTrigger: String = "",
+    val timerTargetMinutes: Int = 15,
+    val quitStartEpochMillis: Long = 0L
 )
 
 @Serializable
@@ -64,12 +68,14 @@ data class BackupLog(
     val isCompleted: Boolean,
     val completedChecklistJson: String = "[]",
     val note: String = "",
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    val isFrozen: Boolean = false,
+    val timerSecondsSpent: Int = 0
 )
 
 @Serializable
 data class DayMarkBackupPayload(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val appName: String = "DayMark",
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val categories: List<BackupCategory> = emptyList(),
@@ -115,7 +121,11 @@ object BackupExportManager {
                     showStreaksOnTimeline = it.showStreaksOnTimeline,
                     sortOrder = it.sortOrder,
                     isArchived = it.isArchived,
-                    createdDateEpochDay = it.createdDateEpochDay
+                    createdDateEpochDay = it.createdDateEpochDay,
+                    timeOfDay = it.timeOfDay,
+                    cueTrigger = it.cueTrigger,
+                    timerTargetMinutes = it.timerTargetMinutes,
+                    quitStartEpochMillis = it.quitStartEpochMillis
                 )
             },
             logs = logs.map {
@@ -126,7 +136,9 @@ object BackupExportManager {
                     isCompleted = it.isCompleted,
                     completedChecklistJson = it.completedChecklistJson,
                     note = it.note,
-                    updatedAtMillis = it.updatedAtMillis
+                    updatedAtMillis = it.updatedAtMillis,
+                    isFrozen = it.isFrozen,
+                    timerSecondsSpent = it.timerSecondsSpent
                 )
             }
         )
@@ -161,7 +173,11 @@ object BackupExportManager {
                 showStreaksOnTimeline = it.showStreaksOnTimeline,
                 sortOrder = it.sortOrder,
                 isArchived = it.isArchived,
-                createdDateEpochDay = it.createdDateEpochDay
+                createdDateEpochDay = it.createdDateEpochDay,
+                timeOfDay = it.timeOfDay,
+                cueTrigger = it.cueTrigger,
+                timerTargetMinutes = it.timerTargetMinutes,
+                quitStartEpochMillis = it.quitStartEpochMillis
             )
         }
         val logs = payload.logs.map {
@@ -172,7 +188,9 @@ object BackupExportManager {
                 isCompleted = it.isCompleted,
                 completedChecklistJson = it.completedChecklistJson,
                 note = it.note,
-                updatedAtMillis = it.updatedAtMillis
+                updatedAtMillis = it.updatedAtMillis,
+                isFrozen = it.isFrozen,
+                timerSecondsSpent = it.timerSecondsSpent
             )
         }
         return Triple(categories, habits, logs)
@@ -233,7 +251,7 @@ object BackupExportManager {
         val catById = categories.associateBy { it.id }
         val habitById = habits.associateBy { it.id }
         val sb = StringBuilder()
-        sb.appendLine("Date,Habit,Category,Type,Tracking,Completed,Count,Target,Note")
+        sb.appendLine("Date,Habit,Category,Type,Tracking,Completed,Frozen,Count,Target,TimerSeconds,Note")
         val sortedLogs = logs.sortedWith(compareByDescending<HabitLogEntity> { it.epochDay }.thenBy { it.habitId })
         for (log in sortedLogs) {
             val habit = habitById[log.habitId] ?: continue
@@ -247,8 +265,10 @@ object BackupExportManager {
                     habit.type,
                     habit.trackingType,
                     log.isCompleted.toString(),
+                    log.isFrozen.toString(),
                     log.completedCount.toString(),
                     habit.targetCount.toString(),
+                    log.timerSecondsSpent.toString(),
                     csvEscape(log.note)
                 ).joinToString(",")
             )

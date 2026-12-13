@@ -20,7 +20,21 @@ enum class PeriodUnit(val label: String) {
 enum class TrackingType(val label: String, val helperText: String) {
     TICK("Tick", "Tap once to mark the day done."),
     COUNT("Count", "Track a daily count toward your goal."),
+    TIMER("Timer", "Run a focus timer toward your daily duration."),
     CHECKLIST("Checklist", "Complete sub-tasks each day.")
+}
+
+enum class TimeOfDay(val label: String) {
+    ANYTIME("Anytime"),
+    MORNING("Morning"),
+    AFTERNOON("Afternoon"),
+    EVENING("Evening")
+}
+
+enum class HomeFilterMode {
+    SCHEDULED,
+    DUE,
+    ALL
 }
 
 enum class DashboardLayout(val title: String, val subtitle: String) {

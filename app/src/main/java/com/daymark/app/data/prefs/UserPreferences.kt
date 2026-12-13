@@ -33,7 +33,11 @@ data class UserSettings(
     val pinSalt: String = "",
     val autoLockTimeout: AutoLockTimeout = AutoLockTimeout.IMMEDIATE,
     val lastBackgroundTimeMs: Long = 0L,
-    val seededInitialData: Boolean = false
+    val seededInitialData: Boolean = false,
+    val streakSaverEnabled: Boolean = false,
+    val streakSaverHour: Int = 21,
+    val streakSaverMinute: Int = 0,
+    val hapticsEnabled: Boolean = true
 ) {
     val hasPin: Boolean get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
 }
@@ -56,6 +60,10 @@ class UserPreferences(private val context: Context) {
         val AUTO_LOCK_TIMEOUT = stringPreferencesKey("auto_lock_timeout")
         val LAST_BG_TIME = longPreferencesKey("last_bg_time")
         val SEEDED_INITIAL = booleanPreferencesKey("seeded_initial")
+        val STREAK_SAVER_ENABLED = booleanPreferencesKey("streak_saver_enabled")
+        val STREAK_SAVER_HOUR = intPreferencesKey("streak_saver_hour")
+        val STREAK_SAVER_MINUTE = intPreferencesKey("streak_saver_minute")
+        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dayMarkDataStore.data.map { p ->
@@ -77,7 +85,11 @@ class UserPreferences(private val context: Context) {
             autoLockTimeout = AutoLockTimeout.entries.firstOrNull { it.name == p[Keys.AUTO_LOCK_TIMEOUT] }
                 ?: AutoLockTimeout.IMMEDIATE,
             lastBackgroundTimeMs = p[Keys.LAST_BG_TIME] ?: 0L,
-            seededInitialData = p[Keys.SEEDED_INITIAL] ?: false
+            seededInitialData = p[Keys.SEEDED_INITIAL] ?: false,
+            streakSaverEnabled = p[Keys.STREAK_SAVER_ENABLED] ?: false,
+            streakSaverHour = p[Keys.STREAK_SAVER_HOUR] ?: 21,
+            streakSaverMinute = p[Keys.STREAK_SAVER_MINUTE] ?: 0,
+            hapticsEnabled = p[Keys.HAPTICS_ENABLED] ?: true
         )
     }
 
@@ -147,5 +159,20 @@ class UserPreferences(private val context: Context) {
 
     suspend fun markInitialDataSeeded() {
         context.dayMarkDataStore.edit { it[Keys.SEEDED_INITIAL] = true }
+    }
+
+    suspend fun setStreakSaverEnabled(enabled: Boolean) {
+        context.dayMarkDataStore.edit { it[Keys.STREAK_SAVER_ENABLED] = enabled }
+    }
+
+    suspend fun setStreakSaverTime(hour: Int, minute: Int) {
+        context.dayMarkDataStore.edit {
+            it[Keys.STREAK_SAVER_HOUR] = hour.coerceIn(0, 23)
+            it[Keys.STREAK_SAVER_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        context.dayMarkDataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
     }
 }
