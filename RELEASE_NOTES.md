@@ -1,6 +1,7 @@
 ## New Features
-- Rebuilt notifications with exact AlarmManager scheduling (with boot, update, and timezone recovery) and automatic Android 13-16 notification permission requests so reminders fire reliably even in Doze mode
-- Added Smart Escalating Reminders: get reminded -60m, -45m, -30m, -15m, and -5m before your set time, right on time, and every 15 minutes after until you check off the habit
-- Added one-tap "Mark Done" and "Snooze 30m" action buttons directly inside notifications — checking off a habit immediately dismisses the alert and stops remaining nudges for the day
-- Upgraded notification channel to high-priority heads-up banners with sound, vibration, and a sharp status-bar checkmark icon
-- Added exact minute Time Picker, Notification Health checks (Permission, Exact Alarms, Background Battery), and an instant "Send Test Notification" button in General Settings and Add Habit
+- Added Accounts & Cloud Sync with Email/Password and Google Sign-In, one-time `@username` profile setup, and automatic upload of existing local habits (personal daily notes stay strictly private on-device)
+- Added Friends System: share your invite link or friend code, search by `@username`, and view friends' shared habits, streaks, and heatmaps
+- Added Per-Friend Privacy Controls: toggle exactly which habits each individual friend can see (new habits are private by default, with Share All / Hide All shortcuts)
+- Added Competitive Challenge Habits supporting all habit & tracking modes (Tick, Count, Timer, Checklist; Ongoing or Fixed Duration) with no Streak Freezes, daily speed-ranked points (1st = 10 pts, 2nd = 7 pts, 3rd = 5 pts, 4th+ = 2 pts), and live Top-3 podium Leaderboards
+- Added Women (warm, encouraging, emoji-rich) and Men (competitive tough-love banter) notification styles applied across every habit reminder, Streak Saver, and real-time friend/challenge alert
+- Connected DayMark to the live backend API and Web Admin Dashboard

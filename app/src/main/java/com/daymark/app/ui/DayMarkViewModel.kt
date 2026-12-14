@@ -15,7 +15,19 @@ import com.daymark.app.data.model.CategoryEntity
 import com.daymark.app.data.model.DashboardLayout
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
+import com.daymark.app.data.model.NotificationStyle
 import com.daymark.app.data.prefs.UserSettings
+import com.daymark.app.data.remote.ApiException
+import com.daymark.app.data.remote.ChallengeDetailResponse
+import com.daymark.app.data.remote.ChallengeProgressRequest
+import com.daymark.app.data.remote.ChallengeSummaryDto
+import com.daymark.app.data.remote.CreateChallengeRequest
+import com.daymark.app.data.remote.FriendItemDto
+import com.daymark.app.data.remote.FriendProfileResponse
+import com.daymark.app.data.remote.FriendRequestDto
+import com.daymark.app.data.remote.HabitPrivacyItemDto
+import com.daymark.app.data.remote.UserDto
+import com.daymark.app.data.remote.UserSearchHitDto
 import com.daymark.app.domain.HabitStats
 import com.daymark.app.domain.HabitStreakEngine
 import com.daymark.app.domain.TimelineEvent
@@ -24,6 +36,7 @@ import com.daymark.app.security.AppLockManager
 import com.daymark.app.ui.screens.HabitTemplate
 import com.daymark.app.update.AppUpdateManager
 import com.daymark.app.update.UpdateCheckState
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,12 +68,48 @@ data class DayMarkUiState(
     val selectedDate: LocalDate = LocalDate.now()
 )
 
+sealed interface AuthGateState {
+    data object Loading : AuthGateState
+    data class Unauthenticated(val suspended: Boolean = false) : AuthGateState
+    data class NeedsProfileSetup(val user: UserDto) : AuthGateState
+    data class Authenticated(val user: UserDto) : AuthGateState
+}
+
+data class SocialUiState(
+    val authLoading: Boolean = false,
+    val authError: String? = null,
+    val friendsLoading: Boolean = false,
+    val friends: List<FriendItemDto> = emptyList(),
+    val incomingRequests: List<FriendRequestDto> = emptyList(),
+    val outgoingRequests: List<FriendRequestDto> = emptyList(),
+    val searchResults: List<UserSearchHitDto> = emptyList(),
+    val friendProfileLoading: Boolean = false,
+    val activeFriendProfile: FriendProfileResponse? = null,
+    val activeFriendPrivacy: List<HabitPrivacyItemDto> = emptyList(),
+    val challengesLoading: Boolean = false,
+    val activeChallenges: List<ChallengeSummaryDto> = emptyList(),
+    val completedChallenges: List<ChallengeSummaryDto> = emptyList(),
+    val challengeInvites: List<ChallengeSummaryDto> = emptyList(),
+    val challengeDetailLoading: Boolean = false,
+    val activeChallengeDetail: ChallengeDetailResponse? = null,
+    val pendingInviteCode: String? = null
+)
+
 class DayMarkViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as DayMarkApplication
     private val repository = app.repository
     private val prefs = app.preferences
+    private val sessionStore = app.sessionStore
+    private val api = app.apiClient
+    private val syncManager = app.syncManager
     private val updateManager = AppUpdateManager(application)
+
+    private val _authGate = MutableStateFlow<AuthGateState>(AuthGateState.Loading)
+    val authGate: StateFlow<AuthGateState> = _authGate.asStateFlow()
+
+    private val _socialState = MutableStateFlow(SocialUiState())
+    val socialState: StateFlow<SocialUiState> = _socialState.asStateFlow()
 
     private val selectedCategoryId = MutableStateFlow<Long?>(null)
     private val todayFlow = MutableStateFlow(LocalDate.now())
@@ -132,8 +181,456 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                 _isLocked.value = true
             }
         }
+        viewModelScope.launch {
+            bootstrapSession()
+        }
         checkForUpdates(silent = true)
     }
+
+    private suspend fun bootstrapSession() {
+        val session = sessionStore.currentSession()
+        if (session == null) {
+            _authGate.value = AuthGateState.Unauthenticated(suspended = false)
+            return
+        }
+        val user = session.user
+        prefs.setNotificationStyle(user.styleEnum())
+        _authGate.value = if (user.profileCompleted) {
+            AuthGateState.Authenticated(user)
+        } else {
+            AuthGateState.NeedsProfileSetup(user)
+        }
+        // Refresh profile & sync in background; detect suspension immediately
+        runCatching { api.getMe() }
+            .onSuccess { fresh ->
+                sessionStore.updateUser(fresh)
+                prefs.setNotificationStyle(fresh.styleEnum())
+                _authGate.value = if (fresh.profileCompleted) {
+                    AuthGateState.Authenticated(fresh)
+                } else {
+                    AuthGateState.NeedsProfileSetup(fresh)
+                }
+                if (fresh.profileCompleted) {
+                    triggerBackgroundSync()
+                    registerFcmTokenIfAvailable()
+                }
+            }
+            .onFailure { handlePossibleSuspension(it) }
+    }
+
+    private fun handlePossibleSuspension(err: Throwable) {
+        if (err is ApiException && err.errorCode == "ACCOUNT_SUSPENDED") {
+            viewModelScope.launch {
+                sessionStore.clearSession()
+                _authGate.value = AuthGateState.Unauthenticated(suspended = true)
+                notifyUser("Your account has been suspended.", longToast = true)
+            }
+        }
+    }
+
+    fun setAuthError(msg: String?) {
+        _socialState.value = _socialState.value.copy(authError = msg)
+    }
+
+    fun loginWithEmail(email: String, password: String) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(authLoading = true, authError = null)
+            runCatching { api.login(email, password) }
+                .onSuccess { onAuthSuccess(it.accessToken, it.refreshToken, it.user) }
+                .onFailure { err ->
+                    val suspended = err is ApiException && err.errorCode == "ACCOUNT_SUSPENDED"
+                    if (suspended) _authGate.value = AuthGateState.Unauthenticated(suspended = true)
+                    _socialState.value = _socialState.value.copy(authLoading = false, authError = err.message ?: "Login failed")
+                }
+        }
+    }
+
+    fun registerWithEmail(email: String, password: String) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(authLoading = true, authError = null)
+            runCatching { api.register(email, password) }
+                .onSuccess { onAuthSuccess(it.accessToken, it.refreshToken, it.user) }
+                .onFailure { err ->
+                    _socialState.value = _socialState.value.copy(authLoading = false, authError = err.message ?: "Registration failed")
+                }
+        }
+    }
+
+    fun loginWithGoogleIdToken(idToken: String) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(authLoading = true, authError = null)
+            runCatching { api.loginWithGoogle(idToken) }
+                .onSuccess { onAuthSuccess(it.accessToken, it.refreshToken, it.user) }
+                .onFailure { err ->
+                    val suspended = err is ApiException && err.errorCode == "ACCOUNT_SUSPENDED"
+                    if (suspended) _authGate.value = AuthGateState.Unauthenticated(suspended = true)
+                    _socialState.value = _socialState.value.copy(authLoading = false, authError = err.message ?: "Google Sign-In failed")
+                }
+        }
+    }
+
+    private suspend fun onAuthSuccess(accessToken: String, refreshToken: String, user: UserDto) {
+        sessionStore.saveSession(accessToken, refreshToken, user)
+        prefs.setNotificationStyle(user.styleEnum())
+        _socialState.value = _socialState.value.copy(authLoading = false, authError = null)
+        _authGate.value = if (user.profileCompleted) {
+            AuthGateState.Authenticated(user)
+        } else {
+            AuthGateState.NeedsProfileSetup(user)
+        }
+        if (user.profileCompleted) {
+            triggerBackgroundSync()
+            registerFcmTokenIfAvailable()
+        }
+    }
+
+    fun completeProfileSetup(displayName: String, username: String, style: NotificationStyle) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(authLoading = true, authError = null)
+            runCatching { api.completeProfileSetup(displayName, username, style.name) }
+                .onSuccess { user ->
+                    sessionStore.updateUser(user)
+                    prefs.setNotificationStyle(user.styleEnum())
+                    _socialState.value = _socialState.value.copy(authLoading = false, authError = null)
+                    _authGate.value = AuthGateState.Authenticated(user)
+                    triggerBackgroundSync()
+                    registerFcmTokenIfAvailable()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(authLoading = false, authError = err.message ?: "Profile setup failed")
+                }
+        }
+    }
+
+    fun setNotificationStyle(style: NotificationStyle) {
+        viewModelScope.launch {
+            prefs.setNotificationStyle(style)
+            runCatching { api.updateProfile(notificationStyle = style.name) }
+                .onSuccess { updated ->
+                    sessionStore.updateUser(updated)
+                    if (_authGate.value is AuthGateState.Authenticated) {
+                        _authGate.value = AuthGateState.Authenticated(updated)
+                    }
+                    notifyUser("Notification style: ${style.label}")
+                }
+                .onFailure {
+                    handlePossibleSuspension(it)
+                    notifyUser("Updated locally (will sync when online)")
+                }
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            val refresh = sessionStore.currentSession()?.refreshToken.orEmpty()
+            if (refresh.isNotBlank()) {
+                api.logout(refresh)
+            }
+            sessionStore.clearSession()
+            _socialState.value = SocialUiState()
+            _authGate.value = AuthGateState.Unauthenticated(suspended = false)
+            notifyUser("Signed out")
+        }
+    }
+
+    fun triggerBackgroundSync(showToast: Boolean = false) {
+        viewModelScope.launch {
+            val res = syncManager.syncNow()
+            if (showToast) {
+                res.onSuccess { notifyUser("Synced with cloud ✓") }
+                    .onFailure {
+                        handlePossibleSuspension(it)
+                        notifyUser("Sync failed: ${it.message}")
+                    }
+            } else {
+                res.onFailure { handlePossibleSuspension(it) }
+            }
+        }
+    }
+
+    private fun registerFcmTokenIfAvailable() {
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (!token.isNullOrBlank()) {
+                    viewModelScope.launch {
+                        runCatching { api.registerDeviceToken(token) }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Friends & Per-Friend Privacy ---
+
+    fun handleInviteCode(code: String) {
+        val clean = code.trim()
+        if (clean.isNotEmpty()) {
+            _socialState.value = _socialState.value.copy(pendingInviteCode = clean)
+        }
+    }
+
+    fun dismissPendingInviteCode() {
+        _socialState.value = _socialState.value.copy(pendingInviteCode = null)
+    }
+
+    fun refreshFriends() {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(friendsLoading = true)
+            runCatching { api.getFriends() }
+                .onSuccess { resp ->
+                    _socialState.value = _socialState.value.copy(
+                        friendsLoading = false,
+                        friends = resp.friends,
+                        incomingRequests = resp.incomingRequests,
+                        outgoingRequests = resp.outgoingRequests
+                    )
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(friendsLoading = false)
+                }
+        }
+    }
+
+    fun searchUsers(query: String) {
+        if (query.length < 2) {
+            _socialState.value = _socialState.value.copy(searchResults = emptyList())
+            return
+        }
+        viewModelScope.launch {
+            runCatching { api.searchUsers(query) }
+                .onSuccess { list ->
+                    _socialState.value = _socialState.value.copy(searchResults = list)
+                }
+        }
+    }
+
+    fun sendFriendRequestByUserId(userId: Long) {
+        viewModelScope.launch {
+            runCatching { api.sendFriendRequest(targetUserId = userId) }
+                .onSuccess {
+                    notifyUser("Friend request sent!")
+                    _socialState.value = _socialState.value.copy(searchResults = emptyList())
+                    refreshFriends()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    notifyUser(err.message ?: "Could not send request")
+                }
+        }
+    }
+
+    fun sendFriendRequestByCodeOrUsername(input: String) {
+        val clean = input.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val isCode = clean.length == 8 && clean.all { it.isLetterOrDigit() } && !clean.startsWith("@")
+            val result = runCatching {
+                if (isCode) {
+                    runCatching { api.sendFriendRequest(friendCode = clean.uppercase()) }
+                        .getOrElse { api.sendFriendRequest(username = clean.removePrefix("@")) }
+                } else {
+                    api.sendFriendRequest(username = clean.removePrefix("@"))
+                }
+            }
+            result.onSuccess {
+                notifyUser("Friend request sent!")
+                _socialState.value = _socialState.value.copy(pendingInviteCode = null, searchResults = emptyList())
+                refreshFriends()
+            }.onFailure { err ->
+                handlePossibleSuspension(err)
+                notifyUser(err.message ?: "User not found")
+            }
+        }
+    }
+
+    fun acceptFriendRequest(requestId: Long) {
+        viewModelScope.launch {
+            runCatching { api.acceptFriendRequest(requestId) }
+                .onSuccess {
+                    notifyUser("Friend added!")
+                    refreshFriends()
+                }
+                .onFailure { handlePossibleSuspension(it); notifyUser(it.message ?: "Failed") }
+        }
+    }
+
+    fun declineFriendRequest(requestId: Long) {
+        viewModelScope.launch {
+            runCatching { api.declineFriendRequest(requestId) }
+                .onSuccess { refreshFriends() }
+                .onFailure { handlePossibleSuspension(it) }
+        }
+    }
+
+    fun loadFriendProfileAndPrivacy(friendUserId: Long) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(friendProfileLoading = true)
+            // Ensure local habits are pushed so privacy list is up-to-date
+            runCatching { syncManager.syncNow() }
+            val prof = runCatching { api.getFriendProfile(friendUserId) }.getOrNull()
+            val priv = runCatching { api.getFriendPrivacy(friendUserId) }.getOrDefault(emptyList())
+            _socialState.value = _socialState.value.copy(
+                friendProfileLoading = false,
+                activeFriendProfile = prof,
+                activeFriendPrivacy = priv
+            )
+        }
+    }
+
+    fun toggleFriendHabitVisibility(friendUserId: Long, habitId: Long, canView: Boolean) {
+        viewModelScope.launch {
+            runCatching { api.updateFriendPrivacy(friendUserId, habitId = habitId, canView = canView) }
+                .onSuccess { updated ->
+                    _socialState.value = _socialState.value.copy(activeFriendPrivacy = updated)
+                }
+                .onFailure { handlePossibleSuspension(it); notifyUser(it.message ?: "Update failed") }
+        }
+    }
+
+    fun setAllFriendHabitVisibility(friendUserId: Long, shareAll: Boolean) {
+        viewModelScope.launch {
+            runCatching { api.updateFriendPrivacy(friendUserId, setAll = shareAll) }
+                .onSuccess { updated ->
+                    _socialState.value = _socialState.value.copy(activeFriendPrivacy = updated)
+                    notifyUser(if (shareAll) "Shared all habits with friend" else "Hid all habits from friend")
+                }
+                .onFailure { handlePossibleSuspension(it); notifyUser(it.message ?: "Update failed") }
+        }
+    }
+
+    fun unfriend(friendUserId: Long, onDone: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { api.unfriend(friendUserId) }
+                .onSuccess {
+                    notifyUser("Friend removed")
+                    refreshFriends()
+                    onDone()
+                }
+                .onFailure { handlePossibleSuspension(it); notifyUser(it.message ?: "Failed") }
+        }
+    }
+
+    // --- Challenges & Leaderboards ---
+
+    fun refreshChallenges() {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengesLoading = true)
+            runCatching { api.getChallenges() }
+                .onSuccess { resp ->
+                    _socialState.value = _socialState.value.copy(
+                        challengesLoading = false,
+                        activeChallenges = resp.active,
+                        completedChallenges = resp.completed,
+                        challengeInvites = resp.invites
+                    )
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengesLoading = false)
+                }
+        }
+    }
+
+    fun createChallenge(req: CreateChallengeRequest, onCreated: (Long) -> Unit) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengesLoading = true)
+            runCatching { api.createChallenge(req) }
+                .onSuccess { det ->
+                    _socialState.value = _socialState.value.copy(
+                        challengesLoading = false,
+                        activeChallengeDetail = det
+                    )
+                    notifyUser("Challenge launched!")
+                    refreshChallenges()
+                    onCreated(det.challenge.id)
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengesLoading = false)
+                    notifyUser(err.message ?: "Failed to create challenge", longToast = true)
+                }
+        }
+    }
+
+    fun respondChallengeInvite(challengeId: Long, accept: Boolean) {
+        viewModelScope.launch {
+            runCatching { api.respondChallenge(challengeId, accept) }
+                .onSuccess {
+                    notifyUser(if (accept) "Challenge accepted! Let's go 🔥" else "Invite declined")
+                    refreshChallenges()
+                }
+                .onFailure { handlePossibleSuspension(it); notifyUser(it.message ?: "Failed") }
+        }
+    }
+
+    fun loadChallengeDetail(challengeId: Long) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            runCatching { api.getChallengeDetail(challengeId) }
+                .onSuccess { det ->
+                    _socialState.value = _socialState.value.copy(
+                        challengeDetailLoading = false,
+                        activeChallengeDetail = det
+                    )
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
+                    notifyUser(err.message ?: "Could not load challenge")
+                }
+        }
+    }
+
+    fun submitChallengeProgress(challengeId: Long, req: ChallengeProgressRequest) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            val prevCompleted = _socialState.value.activeChallengeDetail?.myProgress?.todayCompleted == true
+            runCatching { api.postChallengeProgress(challengeId, req) }
+                .onSuccess { det ->
+                    _socialState.value = _socialState.value.copy(
+                        challengeDetailLoading = false,
+                        activeChallengeDetail = det
+                    )
+                    val nowCompleted = det.myProgress?.todayCompleted == true
+                    if (!prevCompleted && nowCompleted) {
+                        triggerCelebration()
+                        val rank = det.myProgress?.todayRank ?: 1
+                        val pts = det.myProgress?.todayPoints ?: 0
+                        notifyUser("Finished #$rank today! +$pts pts 🏆")
+                    }
+                    refreshChallenges()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
+                    notifyUser(err.message ?: "Check-in failed", longToast = true)
+                }
+        }
+    }
+
+    fun uncheckChallengeToday(challengeId: Long) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            runCatching { api.uncheckChallengeToday(challengeId) }
+                .onSuccess { det ->
+                    _socialState.value = _socialState.value.copy(
+                        challengeDetailLoading = false,
+                        activeChallengeDetail = det
+                    )
+                    notifyUser("Today's check-in removed")
+                    refreshChallenges()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
+                    notifyUser(err.message ?: "Could not uncheck")
+                }
+        }
+    }
+
+    fun showToast(msg: String) = notifyUser(msg)
 
     private fun notifyUser(msg: String, longToast: Boolean = false) {
         _snackbarEvents.tryEmit(msg)
@@ -203,6 +700,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             if (becameCompleted) {
                 triggerCelebration()
             }
+            triggerBackgroundSync()
         }
     }
 
@@ -212,6 +710,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             if (becameCompleted) {
                 triggerCelebration()
             }
+            triggerBackgroundSync()
         }
     }
 
@@ -221,6 +720,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             if (becameCompleted) {
                 triggerCelebration()
             }
+            triggerBackgroundSync()
         }
     }
 
@@ -228,6 +728,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val (_, msg) = repository.toggleFreeze(habit, date)
             notifyUser(msg)
+            triggerBackgroundSync()
         }
     }
 
@@ -274,6 +775,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.saveHabit(habit)
             notifyUser(if (habit.id == 0L) "Habit added" else "Habit updated")
+            triggerBackgroundSync()
             onSaved()
         }
     }
@@ -282,6 +784,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.archiveHabit(habitId, archived)
             notifyUser(if (archived) "Habit archived" else "Habit restored")
+            triggerBackgroundSync()
         }
     }
 

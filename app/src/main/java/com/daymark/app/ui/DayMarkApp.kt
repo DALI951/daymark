@@ -19,10 +19,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,8 +51,14 @@ import com.daymark.app.ui.components.UpdateReadyDialog
 import com.daymark.app.ui.screens.AddEditHabitScreen
 import com.daymark.app.ui.screens.AppLockSettingsScreen
 import com.daymark.app.ui.screens.ArchiveScreen
+import com.daymark.app.ui.screens.AuthScreen
 import com.daymark.app.ui.screens.CategoriesScreen
+import com.daymark.app.ui.screens.ChallengeDetailScreen
+import com.daymark.app.ui.screens.ChallengesScreen
+import com.daymark.app.ui.screens.CreateChallengeScreen
 import com.daymark.app.ui.screens.FocusTimerScreen
+import com.daymark.app.ui.screens.FriendProfileScreen
+import com.daymark.app.ui.screens.FriendsScreen
 import com.daymark.app.ui.screens.GeneralSettingsScreen
 import com.daymark.app.ui.screens.HabitAnalyticsScreen
 import com.daymark.app.ui.screens.HabitDetailScreen
@@ -55,6 +67,7 @@ import com.daymark.app.ui.screens.HabitTemplatesSheet
 import com.daymark.app.ui.screens.HabitsDashboardScreen
 import com.daymark.app.ui.screens.LayoutBottomSheet
 import com.daymark.app.ui.screens.NoteEditorScreen
+import com.daymark.app.ui.screens.ProfileSetupScreen
 import com.daymark.app.ui.screens.RearrangeHabitsScreen
 import com.daymark.app.ui.screens.SettingsScreen
 import com.daymark.app.ui.screens.ShareProgressScreen
@@ -83,6 +96,9 @@ private sealed interface ScreenRoute {
     data object Rearrange : ScreenRoute
     data object Archive : ScreenRoute
     data object AppLockSettings : ScreenRoute
+    data class FriendProfile(val friendUserId: Long) : ScreenRoute
+    data object CreateChallenge : ScreenRoute
+    data class ChallengeDetail(val challengeId: Long) : ScreenRoute
 }
 
 @Composable
@@ -98,6 +114,8 @@ fun DayMarkApp(
     onRequestBiometricUnlock: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val authGate by viewModel.authGate.collectAsState()
+    val socialState by viewModel.socialState.collectAsState()
     val confettiCounter by viewModel.confettiCounter.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val showUpdateModal by viewModel.showUpdateModal.collectAsState()
@@ -106,7 +124,7 @@ fun DayMarkApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Habits, 1 = Timeline
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Habits, 1 = Timeline, 2 = Friends, 3 = Challenges
     var backStack by remember { mutableStateOf<List<ScreenRoute>>(listOf(ScreenRoute.Home)) }
     val currentRoute = backStack.lastOrNull() ?: ScreenRoute.Home
 
@@ -165,6 +183,49 @@ fun DayMarkApp(
                 .fillMaxSize()
                 .background(colors.background)
         ) {
+            when (val gate = authGate) {
+                AuthGateState.Loading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = colors.accent)
+                    }
+                }
+
+                is AuthGateState.Unauthenticated -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                    ) {
+                        AuthScreen(
+                            isLoading = socialState.authLoading,
+                            errorMessage = socialState.authError,
+                            suspendedBanner = gate.suspended,
+                            onLoginEmail = viewModel::loginWithEmail,
+                            onRegisterEmail = viewModel::registerWithEmail,
+                            onGoogleIdToken = viewModel::loginWithGoogleIdToken,
+                            onError = viewModel::setAuthError
+                        )
+                    }
+                }
+
+                is AuthGateState.NeedsProfileSetup -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                    ) {
+                        ProfileSetupScreen(
+                            initialDisplayName = gate.user.displayName,
+                            isLoading = socialState.authLoading,
+                            errorMessage = socialState.authError,
+                            onComplete = viewModel::completeProfileSetup
+                        )
+                    }
+                }
+
+                is AuthGateState.Authenticated -> {
             Scaffold(
                 modifier = Modifier
                     .fillMaxSize()
@@ -177,7 +238,14 @@ fun DayMarkApp(
                         DayMarkBottomNavBar(
                             activeTab = activeTab,
                             onSelectTab = { activeTab = it },
-                            onAddHabitClick = { navigateTo(ScreenRoute.AddEditHabit(null)) }
+                            onAddClick = {
+                                if (activeTab == 3) {
+                                    viewModel.refreshFriends()
+                                    navigateTo(ScreenRoute.CreateChallenge)
+                                } else {
+                                    navigateTo(ScreenRoute.AddEditHabit(null))
+                                }
+                            }
                         )
                     }
                 }
@@ -190,8 +258,8 @@ fun DayMarkApp(
                     Crossfade(targetState = currentRoute, label = "screen_route") { route ->
                         when (route) {
                             ScreenRoute.Home -> {
-                                if (activeTab == 0) {
-                                    HabitsDashboardScreen(
+                                when (activeTab) {
+                                    0 -> HabitsDashboardScreen(
                                         uiState = uiState,
                                         onSelectDate = viewModel::selectDate,
                                         onToggleHabit = { habit, date -> viewModel.toggleHabit(habit, date) },
@@ -218,12 +286,40 @@ fun DayMarkApp(
                                             restoreBackupLauncher.launch(arrayOf("*/*"))
                                         }
                                     )
-                                } else {
-                                    TimelineAnalyticsScreen(
+                                    1 -> TimelineAnalyticsScreen(
                                         uiState = uiState,
                                         onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) }
+                                    )
+                                    2 -> FriendsScreen(
+                                        currentUser = gate.user,
+                                        friends = socialState.friends,
+                                        incomingRequests = socialState.incomingRequests,
+                                        outgoingRequests = socialState.outgoingRequests,
+                                        searchResults = socialState.searchResults,
+                                        isLoading = socialState.friendsLoading,
+                                        onRefresh = viewModel::refreshFriends,
+                                        onSearchUsers = viewModel::searchUsers,
+                                        onSendRequestByUserId = viewModel::sendFriendRequestByUserId,
+                                        onSendRequestByCodeOrUsername = viewModel::sendFriendRequestByCodeOrUsername,
+                                        onAcceptRequest = viewModel::acceptFriendRequest,
+                                        onDeclineRequest = viewModel::declineFriendRequest,
+                                        onOpenFriendProfile = { fid -> navigateTo(ScreenRoute.FriendProfile(fid)) },
+                                        onCopyToast = viewModel::showToast
+                                    )
+                                    else -> ChallengesScreen(
+                                        active = socialState.activeChallenges,
+                                        completed = socialState.completedChallenges,
+                                        invites = socialState.challengeInvites,
+                                        isLoading = socialState.challengesLoading,
+                                        onRefresh = viewModel::refreshChallenges,
+                                        onCreateChallenge = {
+                                            viewModel.refreshFriends()
+                                            navigateTo(ScreenRoute.CreateChallenge)
+                                        },
+                                        onRespondInvite = viewModel::respondChallengeInvite,
+                                        onOpenChallenge = { cid -> navigateTo(ScreenRoute.ChallengeDetail(cid)) }
                                     )
                                 }
                             }
@@ -365,8 +461,16 @@ fun DayMarkApp(
                             ScreenRoute.Settings -> {
                                 SettingsScreen(
                                     uiState = uiState,
+                                    currentUser = gate.user,
                                     updateState = updateState,
                                     onBack = ::navigateBack,
+                                    onChangeNotificationStyle = viewModel::setNotificationStyle,
+                                    onSyncNow = { viewModel.triggerBackgroundSync(showToast = true) },
+                                    onSignOut = {
+                                        backStack = listOf(ScreenRoute.Home)
+                                        activeTab = 0
+                                        viewModel.logout()
+                                    },
                                     onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                     onOpenThemeSheet = { showThemeSheet = true },
                                     onOpenLayoutSheet = { showLayoutSheet = true },
@@ -460,10 +564,80 @@ fun DayMarkApp(
                                     onSelectAutoLock = viewModel::setAutoLockTimeout
                                 )
                             }
+
+                            is ScreenRoute.FriendProfile -> {
+                                FriendProfileScreen(
+                                    friendUserId = route.friendUserId,
+                                    profile = socialState.activeFriendProfile,
+                                    privacyItems = socialState.activeFriendPrivacy,
+                                    isLoading = socialState.friendProfileLoading,
+                                    onLoad = { viewModel.loadFriendProfileAndPrivacy(route.friendUserId) },
+                                    onToggleHabitVisibility = { hid, canView ->
+                                        viewModel.toggleFriendHabitVisibility(route.friendUserId, hid, canView)
+                                    },
+                                    onSetAllVisibility = { shareAll ->
+                                        viewModel.setAllFriendHabitVisibility(route.friendUserId, shareAll)
+                                    },
+                                    onUnfriend = { viewModel.unfriend(route.friendUserId) { navigateBack() } },
+                                    onBack = ::navigateBack
+                                )
+                            }
+
+                            ScreenRoute.CreateChallenge -> {
+                                CreateChallengeScreen(
+                                    friends = socialState.friends,
+                                    isLoading = socialState.challengesLoading,
+                                    onCreate = { req ->
+                                        viewModel.createChallenge(req) { newId ->
+                                            backStack = backStack.dropLast(1) + ScreenRoute.ChallengeDetail(newId)
+                                        }
+                                    },
+                                    onBack = ::navigateBack
+                                )
+                            }
+
+                            is ScreenRoute.ChallengeDetail -> {
+                                ChallengeDetailScreen(
+                                    challengeId = route.challengeId,
+                                    detail = socialState.activeChallengeDetail?.takeIf { it.challenge.id == route.challengeId },
+                                    isLoading = socialState.challengeDetailLoading,
+                                    onLoad = { viewModel.loadChallengeDetail(route.challengeId) },
+                                    onSubmitProgress = { req -> viewModel.submitChallengeProgress(route.challengeId, req) },
+                                    onUncheckToday = { viewModel.uncheckChallengeToday(route.challengeId) },
+                                    onBack = ::navigateBack
+                                )
+                            }
                         }
                     }
                 }
             }
+
+            if (socialState.pendingInviteCode != null) {
+                val inviteCode = socialState.pendingInviteCode!!
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissPendingInviteCode,
+                    containerColor = colors.surface,
+                    title = { Text("Friend Invite", color = colors.textPrimary) },
+                    text = {
+                        Text(
+                            "Send a friend request to invite code \"$inviteCode\"?",
+                            color = colors.textSecondary
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { viewModel.sendFriendRequestByCodeOrUsername(inviteCode) }) {
+                            Text("Add Friend", color = colors.accent)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::dismissPendingInviteCode) {
+                            Text("Cancel", color = colors.textSecondary)
+                        }
+                    }
+                )
+            }
+                } // end Authenticated
+            } // end when(authGate)
 
             if (showThemeSheet) {
                 ThemeBottomSheet(
@@ -535,17 +709,18 @@ fun DayMarkApp(
 private fun DayMarkBottomNavBar(
     activeTab: Int,
     onSelectTab: (Int) -> Unit,
-    onAddHabitClick: () -> Unit
+    onAddClick: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.background)
-            .padding(horizontal = 48.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // 0: Habits
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -555,26 +730,11 @@ private fun DayMarkBottomNavBar(
         ) {
             BottomGridIcon(
                 tint = if (activeTab == 0) colors.accent else colors.textMuted,
-                size = 27.dp
+                size = 25.dp
             )
         }
 
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (colors.isDark) Color.White else Color(0xFF121212))
-                .clickable(onClick = onAddHabitClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "Add Habit",
-                tint = if (colors.isDark) Color.Black else Color.White,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-
+        // 1: Timeline
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -586,7 +746,56 @@ private fun DayMarkBottomNavBar(
                 active = activeTab == 1,
                 activeColor = colors.accent,
                 inactiveColor = colors.textMuted,
-                size = 28.dp
+                size = 26.dp
+            )
+        }
+
+        // Center + button (adds Habit or Challenge)
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (colors.isDark) Color.White else Color(0xFF121212))
+                .clickable(onClick = onAddClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = if (activeTab == 3) "Create Challenge" else "Add Habit",
+                tint = if (colors.isDark) Color.Black else Color.White,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        // 2: Friends
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onSelectTab(2) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Groups,
+                contentDescription = "Friends",
+                tint = if (activeTab == 2) colors.accent else colors.textMuted,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        // 3: Challenges
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onSelectTab(3) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.EmojiEvents,
+                contentDescription = "Challenges",
+                tint = if (activeTab == 3) colors.accent else colors.textMuted,
+                modifier = Modifier.size(26.dp)
             )
         }
     }

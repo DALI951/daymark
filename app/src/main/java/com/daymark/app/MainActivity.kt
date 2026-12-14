@@ -53,6 +53,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleDeepLinkIntent(intent)
 
         // Proactively ask for notification permission on Android 13+ if user already has reminders enabled
         lifecycleScope.launch(Dispatchers.IO) {
@@ -100,6 +101,24 @@ class MainActivity : FragmentActivity() {
                     )
                 }
             )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        val code = when {
+            data.scheme == "daymark" && data.host == "invite" -> data.pathSegments.firstOrNull()
+            data.host == "modali.powerpme.com" && data.path?.startsWith("/daymark/invite/") == true ->
+                data.pathSegments.lastOrNull()
+            else -> null
+        }
+        if (!code.isNullOrBlank()) {
+            viewModel.handleInviteCode(code)
         }
     }
 

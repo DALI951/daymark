@@ -110,7 +110,9 @@ import com.daymark.app.data.model.AutoLockTimeout
 import com.daymark.app.data.model.CategoryEntity
 import com.daymark.app.data.model.DashboardLayout
 import com.daymark.app.data.model.HabitEntity
+import com.daymark.app.data.model.NotificationStyle
 import com.daymark.app.data.prefs.UserSettings
+import com.daymark.app.data.remote.UserDto
 import com.daymark.app.security.AppLockManager
 import com.daymark.app.ui.DayMarkUiState
 import com.daymark.app.ui.components.CategoriesGeometricIcon
@@ -130,8 +132,12 @@ import com.daymark.app.widget.ToggleHabitWidgetReceiver
 @Composable
 fun SettingsScreen(
     uiState: DayMarkUiState,
+    currentUser: UserDto?,
     updateState: UpdateCheckState,
     onBack: () -> Unit,
+    onChangeNotificationStyle: (NotificationStyle) -> Unit,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
     onOpenShareProgress: () -> Unit,
     onOpenThemeSheet: () -> Unit,
     onOpenLayoutSheet: () -> Unit,
@@ -200,6 +206,63 @@ fun SettingsScreen(
                         fontSize = 13.sp,
                         color = colors.textSecondary
                     )
+                }
+            }
+
+            // Group 0: Account & Notification Persona (Women vs Men)
+            if (currentUser != null) {
+                SettingsGroupCard {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "${currentUser.displayName} (@${currentUser.username.orEmpty()})",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "${currentUser.email} · Friend Code: ${currentUser.friendCode}",
+                            fontSize = 12.sp,
+                            color = colors.textSecondary
+                        )
+                        Text(
+                            text = "Notification Style (Every Habit)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textSecondary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(
+                                NotificationStyle.FEMALE to "Women ✨",
+                                NotificationStyle.MALE to "Men 🔥"
+                            ).forEach { (style, label) ->
+                                val active = uiState.settings.notificationStyle == style
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) colors.accent else colors.surfaceElevated)
+                                        .clickable { onChangeNotificationStyle(style) }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = if (active) colors.onAccent else colors.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = onSyncNow, modifier = Modifier.weight(1f)) {
+                                Text("Sync Cloud Now", color = colors.accent, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = onSignOut, modifier = Modifier.weight(1f)) {
+                                Text("Sign Out", color = colors.danger, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
 

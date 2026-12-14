@@ -1,0 +1,501 @@
+package com.daymark.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.daymark.app.data.model.HabitLogEntity
+import com.daymark.app.data.model.TrackingType
+import com.daymark.app.data.remote.ChallengeDetailResponse
+import com.daymark.app.data.remote.ChallengeProgressRequest
+import com.daymark.app.data.remote.LeaderboardEntryDto
+import com.daymark.app.ui.theme.LocalDayMarkColors
+import kotlinx.serialization.json.Json
+
+@Composable
+fun ChallengeDetailScreen(
+    challengeId: Long,
+    detail: ChallengeDetailResponse?,
+    isLoading: Boolean,
+    onLoad: () -> Unit,
+    onSubmitProgress: (ChallengeProgressRequest) -> Unit,
+    onUncheckToday: () -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+
+    LaunchedEffect(challengeId) {
+        onLoad()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = detail?.challenge?.title ?: "Challenge",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 20.sp,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                detail?.challenge?.let { c ->
+                    Text(
+                        "${c.habitType} · ${c.trackingType} · ${c.durationType} · No Freezes",
+                        fontSize = 11.sp,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+            IconButton(onClick = onLoad) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = colors.textPrimary)
+            }
+        }
+
+        if (detail == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = colors.accent)
+            }
+            return
+        }
+
+        val challenge = detail.challenge
+        val accent = Color(challenge.colorHex)
+        val myProg = detail.myProgress
+        val todayEpoch = challenge.serverTodayEpochDay
+        val isEnded = challenge.status == "COMPLETED"
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Top-3 Podium
+            if (detail.leaderboard.isNotEmpty()) {
+                item {
+                    PodiumSection(leaderboard = detail.leaderboard.take(3), isEnded = isEnded)
+                }
+            }
+
+            // Today's Check-In Card (Online, Today-Only, NO Streak Freeze!)
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surface)
+                        .border(1.5.dp, if (myProg?.todayCompleted == true) accent else colors.border, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isEnded) "Challenge Finished" else "Today's Check-In",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = colors.textPrimary
+                        )
+                        if (myProg?.todayCompleted == true && myProg.todayRank != null) {
+                            Text(
+                                text = "#${myProg.todayRank} Today (+${myProg.todayPoints} pts)",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.sp,
+                                color = accent
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    if (isEnded) {
+                        val winners = detail.leaderboard.filter { it.isWinner }
+                        Text(
+                            text = if (winners.isNotEmpty()) {
+                                "👑 Winner: ${winners.joinToString(", ") { it.displayName }}!"
+                            } else {
+                                "This challenge has ended."
+                            },
+                            color = colors.accent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    } else {
+                        val trackType = TrackingType.entries.firstOrNull { it.name == challenge.trackingType } ?: TrackingType.TICK
+                        when (trackType) {
+                            TrackingType.TICK -> {
+                                val done = myProg?.todayCompleted == true
+                                Button(
+                                    onClick = {
+                                        if (done) onUncheckToday()
+                                        else onSubmitProgress(ChallengeProgressRequest(epochDay = todayEpoch, completedCount = 1, isCompleted = true))
+                                    },
+                                    enabled = !isLoading,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (done) colors.surfaceElevated else accent,
+                                        contentColor = if (done) colors.textPrimary else Color.Black
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    Text(
+                                        if (done) "✓ Completed Today (Tap to Uncheck)" else "Check In Now & Claim Speed Points!",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            TrackingType.COUNT -> {
+                                val cur = myProg?.todayCount ?: 0
+                                val target = challenge.targetCount.coerceAtLeast(1)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            val next = (cur - 1).coerceAtLeast(0)
+                                            if (next == 0 && myProg?.todayCompleted == true) onUncheckToday()
+                                            else onSubmitProgress(
+                                                ChallengeProgressRequest(
+                                                    epochDay = todayEpoch,
+                                                    completedCount = next,
+                                                    isCompleted = next >= target
+                                                )
+                                            )
+                                        },
+                                        enabled = !isLoading && cur > 0
+                                    ) {
+                                        Icon(Icons.Rounded.Remove, null, tint = colors.textPrimary)
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("$cur / $target ${challenge.countUnit}", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                                        Text("Reach $target to lock your speed rank", fontSize = 11.sp, color = colors.textSecondary)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val next = cur + 1
+                                            onSubmitProgress(
+                                                ChallengeProgressRequest(
+                                                    epochDay = todayEpoch,
+                                                    completedCount = next,
+                                                    isCompleted = next >= target
+                                                )
+                                            )
+                                        },
+                                        enabled = !isLoading
+                                    ) {
+                                        Icon(Icons.Rounded.Add, null, tint = accent)
+                                    }
+                                }
+                            }
+
+                            TrackingType.TIMER -> {
+                                val targetMins = challenge.timerTargetMinutes.coerceAtLeast(1)
+                                val done = myProg?.todayCompleted == true
+                                Button(
+                                    onClick = {
+                                        if (done) onUncheckToday()
+                                        else onSubmitProgress(
+                                            ChallengeProgressRequest(
+                                                epochDay = todayEpoch,
+                                                timerSecondsSpent = targetMins * 60,
+                                                isCompleted = true
+                                            )
+                                        )
+                                    },
+                                    enabled = !isLoading,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (done) colors.surfaceElevated else accent,
+                                        contentColor = if (done) colors.textPrimary else Color.Black
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    Text(
+                                        if (done) "✓ ${targetMins}m Completed Today (Tap to Uncheck)" else "Log ${targetMins}m Session & Claim Points",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            TrackingType.CHECKLIST -> {
+                                val items = remember(challenge.checklistItemsJson) {
+                                    runCatching { Json.decodeFromString<List<String>>(challenge.checklistItemsJson) }.getOrDefault(emptyList())
+                                }
+                                val checkedSet = remember(myProg?.todayChecklistJson) {
+                                    runCatching { Json.decodeFromString<List<Int>>(myProg?.todayChecklistJson ?: "[]").toSet() }.getOrDefault(emptySet())
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items.forEachIndexed { idx, label ->
+                                        val isChk = idx in checkedSet
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(colors.surfaceElevated)
+                                                .clickable(enabled = !isLoading) {
+                                                    val next = checkedSet.toMutableSet().apply {
+                                                        if (isChk) remove(idx) else add(idx)
+                                                    }
+                                                    onSubmitProgress(
+                                                        ChallengeProgressRequest(
+                                                            epochDay = todayEpoch,
+                                                            completedCount = next.size,
+                                                            completedChecklistJson = HabitLogEntity.encodeCompletedIndices(next),
+                                                            isCompleted = items.isNotEmpty() && next.size >= items.size
+                                                        )
+                                                    )
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = isChk,
+                                                onCheckedChange = null,
+                                                colors = CheckboxDefaults.colors(checkedColor = accent, checkmarkColor = Color.Black)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(label, color = colors.textPrimary, fontSize = 14.sp)
+                                        }
+                                    }
+                                    if (myProg?.todayCompleted == true) {
+                                        OutlinedButton(
+                                            onClick = onUncheckToday,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Uncheck Today", color = colors.textSecondary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Today's Speed Race
+            item {
+                Text("Today's Speed Race", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = colors.textPrimary)
+            }
+            if (detail.todayRace.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surface)
+                            .padding(16.dp)
+                    ) {
+                        Text("Nobody has checked in yet today — be 1st for +10 pts!", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else {
+                items(detail.todayRace, key = { "race_${it.userId}" }) { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surface)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = when (entry.todayRank) {
+                                1 -> "🥇"
+                                2 -> "🥈"
+                                3 -> "🥉"
+                                else -> "#${entry.todayRank}"
+                            },
+                            fontSize = 18.sp,
+                            modifier = Modifier.width(34.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(entry.displayName, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text("@${entry.username.orEmpty()}", fontSize = 11.sp, color = colors.textSecondary)
+                        }
+                        Text("+${entry.todayPoints} pts", fontWeight = FontWeight.ExtraBold, color = accent)
+                    }
+                }
+            }
+
+            // Full Leaderboard
+            item {
+                Spacer(Modifier.height(4.dp))
+                Text("Full Leaderboard", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = colors.textPrimary)
+            }
+            items(detail.leaderboard, key = { "lb_${it.userId}" }) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surface)
+                        .border(1.dp, if (row.position == 1) colors.accent.copy(alpha = 0.5f) else colors.border, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "#${row.position}",
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (row.position == 1) colors.accent else colors.textSecondary,
+                        modifier = Modifier.width(32.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = (if (row.isWinner) "👑 " else "") + row.displayName,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.LocalFireDepartment, null, tint = colors.accent, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                "${row.currentStreak}d streak · ${if (row.todayCompleted) "Done today ✓" else "Pending"}",
+                                fontSize = 11.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+                    Text("${row.totalPoints} pts", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = colors.accent)
+                }
+            }
+
+            item { Spacer(Modifier.height(28.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun PodiumSection(leaderboard: List<LeaderboardEntryDto>, isEnded: Boolean) {
+    val colors = LocalDayMarkColors.current
+    val first = leaderboard.getOrNull(0)
+    val second = leaderboard.getOrNull(1)
+    val third = leaderboard.getOrNull(2)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        if (second != null) {
+            PodiumSlot(entry = second, medal = "🥈", barHeight = 64, tint = Color(0xFFC0C0C0), modifier = Modifier.weight(1f))
+        }
+        if (first != null) {
+            PodiumSlot(
+                entry = first,
+                medal = if (isEnded) "👑" else "🥇",
+                barHeight = 88,
+                tint = Color(0xFFFFD600),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (third != null) {
+            PodiumSlot(entry = third, medal = "🥉", barHeight = 52, tint = Color(0xFFCD7F32), modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun PodiumSlot(
+    entry: LeaderboardEntryDto,
+    medal: String,
+    barHeight: Int,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalDayMarkColors.current
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(medal, fontSize = 22.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = entry.displayName,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+        Text("${entry.totalPoints} pts", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = tint)
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barHeight.dp)
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                .background(tint.copy(alpha = 0.22f))
+                .border(1.dp, tint.copy(alpha = 0.5f), RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.EmojiEvents, null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+    }
+}
