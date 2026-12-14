@@ -25,6 +25,7 @@ import com.daymark.app.R
 import com.daymark.app.data.db.DayMarkDatabase
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
+import com.daymark.app.data.model.NotificationStyle
 import com.daymark.app.data.model.TrackingType
 import com.daymark.app.data.prefs.UserPreferences
 import com.daymark.app.domain.HabitStreakEngine
@@ -108,41 +109,20 @@ object ReminderCascadeEngine {
         return null
     }
 
-    fun buildNotificationCopy(habit: HabitEntity, offsetMinutes: Int): Pair<String, String> {
+    fun buildNotificationCopy(
+        habit: HabitEntity,
+        offsetMinutes: Int,
+        style: NotificationStyle = NotificationStyle.MALE
+    ): Pair<String, String> {
         val timeStr = String.format(Locale.US, "%02d:%02d", habit.reminderHour, habit.reminderMinute)
         val cueSuffix = habit.cueTrigger.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-
-        return when {
-            offsetMinutes <= -60 -> {
-                "In 1 hour · ${habit.title}" to
-                    "Scheduled at $timeStr$cueSuffix. Get ready so you don't miss it!"
-            }
-            offsetMinutes in -59..-40 -> {
-                "45 min left · ${habit.title}" to
-                    "Coming up at $timeStr$cueSuffix. Stay on track!"
-            }
-            offsetMinutes in -39..-25 -> {
-                "30 min left · ${habit.title}" to
-                    "Half an hour before $timeStr$cueSuffix — prepare now!"
-            }
-            offsetMinutes in -24..-10 -> {
-                "Almost time! 15 min · ${habit.title}" to
-                    "Starts soon at $timeStr$cueSuffix. Get set!"
-            }
-            offsetMinutes in -9..-1 -> {
-                "Starting in ${-offsetMinutes} min! · ${habit.title}" to
-                    "Right around the corner at $timeStr$cueSuffix — let's go!"
-            }
-            offsetMinutes == 0 -> {
-                "Time for ${habit.title} NOW!" to
-                    "It's $timeStr$cueSuffix. Tap ✓ Mark Done once you finish!"
-            }
-            else -> {
-                val overdue = formatDurationShort(offsetMinutes)
-                "Overdue ($overdue) · ${habit.title}" to
-                    "Still unchecked since $timeStr! Check it off to stop reminders and keep your streak."
-            }
-        }
+        return GenderedNotificationCopy.buildHabitReminder(
+            style = style,
+            habitTitle = habit.title,
+            timeStr = timeStr,
+            cueSuffix = cueSuffix,
+            offsetMinutes = offsetMinutes
+        )
     }
 
     fun formatDurationShort(minutes: Int): String {
@@ -210,7 +190,8 @@ class HabitAlarmReceiver : BroadcastReceiver() {
                 context = context,
                 habit = habit,
                 targetDate = targetDate,
-                offsetMinutes = offsetMinutes
+                offsetMinutes = offsetMinutes,
+                style = settings?.notificationStyle ?: NotificationStyle.MALE
             )
         } else {
             HabitReminderScheduler.dismissNotification(context, habit.id)
@@ -246,7 +227,12 @@ class HabitAlarmReceiver : BroadcastReceiver() {
             val atRisk = dueToday.filter { h ->
                 HabitStreakEngine.computeStats(h, allLogs, today).currentStreak > 0
             }
-            HabitReminderScheduler.postStreakSaverNotification(context, dueToday, atRisk)
+            HabitReminderScheduler.postStreakSaverNotification(
+                context = context,
+                dueToday = dueToday,
+                atRisk = atRisk,
+                style = settings.notificationStyle
+            )
         }
 
         // Schedule next evening's Streak Saver
@@ -608,12 +594,13 @@ object HabitReminderScheduler {
         context: Context,
         habit: HabitEntity,
         targetDate: LocalDate,
-        offsetMinutes: Int
+        offsetMinutes: Int,
+        style: NotificationStyle = NotificationStyle.MALE
     ) {
         ensureChannel(context)
         if (!hasNotificationPermission(context)) return
 
-        val (title, body) = ReminderCascadeEngine.buildNotificationCopy(habit, offsetMinutes)
+        val (title, body) = ReminderCascadeEngine.buildNotificationCopy(habit, offsetMinutes, style)
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -674,7 +661,8 @@ object HabitReminderScheduler {
     fun postStreakSaverNotification(
         context: Context,
         dueToday: List<HabitEntity>,
-        atRisk: List<HabitEntity>
+        atRisk: List<HabitEntity>,
+        style: NotificationStyle = NotificationStyle.MALE
     ) {
         ensureChannel(context)
         if (!hasNotificationPermission(context)) return
@@ -689,17 +677,11 @@ object HabitReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (atRisk.isNotEmpty()) {
-            "Protect your streak!"
-        } else {
-            "${dueToday.size} habit${if (dueToday.size == 1) "" else "s"} left today"
-        }
-        val previewNames = (if (atRisk.isNotEmpty()) atRisk else dueToday).take(3).joinToString(", ") { it.title }
-        val body = if (atRisk.isNotEmpty()) {
-            "Don't break your streak on $previewNames — check them off or use a Streak Freeze before midnight."
-        } else {
-            "Still due today: $previewNames."
-        }
+        val (title, body) = GenderedNotificationCopy.buildStreakSaver(
+            style = style,
+            dueTodayTitles = dueToday.map { it.title },
+            atRiskTitles = atRisk.map { it.title }
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_daymark)

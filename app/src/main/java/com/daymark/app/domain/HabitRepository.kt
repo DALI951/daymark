@@ -40,9 +40,12 @@ class HabitRepository(
             habit
         }
         val toSave = if (withQuitStart.id == 0L) {
-            withQuitStart.copy(sortOrder = dao.nextHabitSortOrder())
+            withQuitStart.copy(
+                sortOrder = dao.nextHabitSortOrder(),
+                updatedAtMillis = System.currentTimeMillis()
+            )
         } else {
-            withQuitStart
+            withQuitStart.copy(updatedAtMillis = System.currentTimeMillis())
         }
         val id = dao.upsertHabit(toSave)
         val saved = toSave.copy(id = if (toSave.id == 0L) id else toSave.id)

@@ -56,3 +56,13 @@ enum class AutoLockTimeout(val label: String, val delayMs: Long) {
     ONE_MINUTE("After 1 minute", 60_000L),
     FIVE_MINUTES("After 5 minutes", 300_000L)
 }
+
+enum class NotificationStyle(val label: String, val subtitle: String) {
+    FEMALE("Women (Warm & Encouraging)", "Kind reminders with motivating emojis ✨🌸"),
+    MALE("Men (Tough-Love Banter)", "Competitive call-outs when friends beat you 🔥💀")
+}
+
+enum class ChallengeDurationType(val label: String) {
+    ONGOING("Ongoing"),
+    FIXED("Fixed Duration")
+}

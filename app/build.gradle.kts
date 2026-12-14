@@ -51,6 +51,15 @@ android {
 
         buildConfigField("String", "GITHUB_OWNER", "\"DALI951\"")
         buildConfigField("String", "GITHUB_REPO", "\"daymark\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://modali.powerpme.com/daymark/api\"")
+        val localPropsFile = rootProject.file("local.properties")
+        val localProps = Properties().apply {
+            if (localPropsFile.exists()) localPropsFile.inputStream().use { load(it) }
+        }
+        val googleWebClientId = localProps.getProperty("GOOGLE_WEB_CLIENT_ID")
+            ?: System.getenv("GOOGLE_WEB_CLIENT_ID")
+            ?: ""
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     signingConfigs {
@@ -133,7 +142,16 @@ dependencies {
     implementation(libs.androidx.glance.material3)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.okhttp)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.google.id)
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

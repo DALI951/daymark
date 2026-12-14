@@ -12,7 +12,7 @@ import com.daymark.app.data.model.HabitLogEntity
 
 @Database(
     entities = [HabitEntity::class, HabitLogEntity::class, CategoryEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class DayMarkDatabase : RoomDatabase() {
@@ -30,6 +30,16 @@ abstract class DayMarkDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN clientUuid TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habits ADD COLUMN updatedAtMillis INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE habits SET clientUuid = 'local-' || id || '-' || createdDateEpochDay WHERE clientUuid = ''")
+                val now = System.currentTimeMillis()
+                db.execSQL("UPDATE habits SET updatedAtMillis = $now WHERE updatedAtMillis = 0")
+            }
+        }
+
         @Volatile
         private var INSTANCE: DayMarkDatabase? = null
 
@@ -39,7 +49,7 @@ abstract class DayMarkDatabase : RoomDatabase() {
                     context.applicationContext,
                     DayMarkDatabase::class.java,
                     "daymark_database.db"
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
                     .also { INSTANCE = it }

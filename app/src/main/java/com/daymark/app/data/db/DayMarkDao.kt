@@ -34,6 +34,9 @@ interface DayMarkDao {
     @Query("SELECT * FROM habits WHERE id = :id")
     suspend fun getHabitById(id: Long): HabitEntity?
 
+    @Query("SELECT * FROM habits WHERE clientUuid = :clientUuid LIMIT 1")
+    suspend fun getHabitByClientUuid(clientUuid: String): HabitEntity?
+
     @Query("SELECT * FROM habits WHERE id = :id")
     fun observeHabitById(id: Long): Flow<HabitEntity?>
 

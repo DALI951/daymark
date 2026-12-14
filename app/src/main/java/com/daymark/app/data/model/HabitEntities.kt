@@ -46,7 +46,9 @@ data class HabitEntity(
     val timeOfDay: String = TimeOfDay.ANYTIME.name,
     val cueTrigger: String = "",
     val timerTargetMinutes: Int = 15,
-    val quitStartEpochMillis: Long = 0L
+    val quitStartEpochMillis: Long = 0L,
+    val clientUuid: String = java.util.UUID.randomUUID().toString(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
 ) {
     fun habitTypeEnum(): HabitType =
         HabitType.entries.firstOrNull { it.name == type } ?: HabitType.BUILD

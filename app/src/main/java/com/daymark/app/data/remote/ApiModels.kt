@@ -1,0 +1,423 @@
+package com.daymark.app.data.remote
+
+import com.daymark.app.data.model.HabitEntity
+import com.daymark.app.data.model.HabitLogEntity
+import com.daymark.app.data.model.NotificationStyle
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ApiErrorEnvelope(
+    val error: ApiErrorDetail? = null
+)
+
+@Serializable
+data class ApiErrorDetail(
+    val code: String = "UNKNOWN",
+    val message: String = "Something went wrong."
+)
+
+@Serializable
+data class UserDto(
+    val id: Long = 0L,
+    val email: String = "",
+    val username: String? = null,
+    val displayName: String = "",
+    val friendCode: String = "",
+    val inviteUrl: String = "",
+    val notificationStyle: String = NotificationStyle.MALE.name,
+    val profileCompleted: Boolean = false,
+    val isAdmin: Boolean = false,
+    val isSuspended: Boolean = false
+) {
+    fun styleEnum(): NotificationStyle =
+        NotificationStyle.entries.firstOrNull { it.name.equals(notificationStyle, ignoreCase = true) }
+            ?: NotificationStyle.MALE
+}
+
+@Serializable
+data class AuthResponse(
+    val accessToken: String,
+    val refreshToken: String,
+    val user: UserDto
+)
+
+@Serializable
+data class RefreshResponse(
+    val accessToken: String,
+    val refreshToken: String
+)
+
+@Serializable
+data class UserEnvelope(
+    val user: UserDto
+)
+
+@Serializable
+data class EmailAuthRequest(
+    val email: String,
+    val password: String
+)
+
+@Serializable
+data class GoogleAuthRequest(
+    val idToken: String
+)
+
+@Serializable
+data class RefreshRequest(
+    val refreshToken: String
+)
+
+@Serializable
+data class ProfileSetupRequest(
+    val displayName: String,
+    val username: String,
+    val notificationStyle: String
+)
+
+@Serializable
+data class ProfileUpdateRequest(
+    val displayName: String? = null,
+    val notificationStyle: String? = null
+)
+
+@Serializable
+data class DeviceTokenRequest(
+    val fcmToken: String
+)
+
+// --- Sync DTOs (strictly NO 'note' field anywhere) ---
+
+@Serializable
+data class SyncHabitPayload(
+    val serverId: Long = 0L,
+    val clientUuid: String,
+    val title: String,
+    val description: String = "",
+    val colorHex: Long = 0xFFFFD600L,
+    val iconKey: String = "sun",
+    val type: String = "BUILD",
+    val frequencyType: String = "EVERYDAY",
+    val frequencyDaysCsv: String = "",
+    val targetDaysPerPeriod: Int = 3,
+    val periodUnit: String = "WEEK",
+    val trackingType: String = "TICK",
+    val targetCount: Int = 1,
+    val countUnit: String = "",
+    val checklistItemsJson: String = "[]",
+    val timerTargetMinutes: Int = 15,
+    val timeOfDay: String = "ANYTIME",
+    val isArchived: Boolean = false,
+    val createdDateEpochDay: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Serializable
+data class SyncLogPayload(
+    val habitClientUuid: String,
+    val epochDay: Long,
+    val completedCount: Int = 0,
+    val isCompleted: Boolean = false,
+    val completedChecklistJson: String = "[]",
+    val isFrozen: Boolean = false,
+    val timerSecondsSpent: Int = 0,
+    val updatedAtMillis: Long = 0L
+)
+
+fun HabitEntity.toSyncPayload(): SyncHabitPayload = SyncHabitPayload(
+    clientUuid = clientUuid,
+    title = title,
+    description = description,
+    colorHex = colorHex,
+    iconKey = iconKey,
+    type = type,
+    frequencyType = frequencyType,
+    frequencyDaysCsv = frequencyDaysCsv,
+    targetDaysPerPeriod = targetDaysPerPeriod,
+    periodUnit = periodUnit,
+    trackingType = trackingType,
+    targetCount = targetCount,
+    countUnit = countUnit,
+    checklistItemsJson = checklistItemsJson,
+    timerTargetMinutes = timerTargetMinutes,
+    timeOfDay = timeOfDay,
+    isArchived = isArchived,
+    createdDateEpochDay = createdDateEpochDay,
+    updatedAtMillis = updatedAtMillis
+)
+
+/**
+ * Intentionally omits [HabitLogEntity.note] so personal daily notes never leave the device.
+ */
+fun HabitLogEntity.toSyncPayload(habitClientUuid: String): SyncLogPayload = SyncLogPayload(
+    habitClientUuid = habitClientUuid,
+    epochDay = epochDay,
+    completedCount = completedCount,
+    isCompleted = isCompleted,
+    completedChecklistJson = completedChecklistJson,
+    isFrozen = isFrozen,
+    timerSecondsSpent = timerSecondsSpent,
+    updatedAtMillis = updatedAtMillis
+)
+
+@Serializable
+data class SyncPushRequest(
+    val habits: List<SyncHabitPayload>,
+    val logs: List<SyncLogPayload>
+)
+
+@Serializable
+data class SyncPushResponse(
+    val serverTimeMillis: Long = 0L,
+    val syncedLogCount: Int = 0
+)
+
+@Serializable
+data class SyncPullResponse(
+    val serverTimeMillis: Long = 0L,
+    val habits: List<SyncHabitPayload> = emptyList(),
+    val logs: List<SyncLogPayload> = emptyList()
+)
+
+// --- Friends & Per-Friend Privacy ---
+
+@Serializable
+data class FriendItemDto(
+    val friendshipId: Long = 0L,
+    val userId: Long,
+    val username: String? = null,
+    val displayName: String = "",
+    val friendCode: String = "",
+    val notificationStyle: String = "MALE",
+    val lastActiveAt: String = "",
+    val sharedByMeCount: Int = 0,
+    val sharedWithMeCount: Int = 0
+)
+
+@Serializable
+data class FriendRequestDto(
+    val requestId: Long,
+    val userId: Long,
+    val username: String? = null,
+    val displayName: String = "",
+    val friendCode: String = "",
+    val createdAt: String = ""
+)
+
+@Serializable
+data class FriendsListResponse(
+    val friends: List<FriendItemDto> = emptyList(),
+    val incomingRequests: List<FriendRequestDto> = emptyList(),
+    val outgoingRequests: List<FriendRequestDto> = emptyList()
+)
+
+@Serializable
+data class UserSearchHitDto(
+    val userId: Long,
+    val username: String? = null,
+    val displayName: String = "",
+    val friendCode: String = ""
+)
+
+@Serializable
+data class UserSearchResponse(
+    val users: List<UserSearchHitDto> = emptyList()
+)
+
+@Serializable
+data class SendFriendRequestBody(
+    val targetUserId: Long? = null,
+    val username: String? = null,
+    val friendCode: String? = null
+)
+
+@Serializable
+data class HabitPrivacyItemDto(
+    val habitId: Long,
+    val title: String,
+    val iconKey: String = "sun",
+    val colorHex: Long = 0xFFFFD600L,
+    val canView: Boolean = false
+)
+
+@Serializable
+data class FriendPrivacyResponse(
+    val habits: List<HabitPrivacyItemDto> = emptyList()
+)
+
+@Serializable
+data class UpdatePrivacyRequest(
+    val habitId: Long? = null,
+    val canView: Boolean? = null,
+    val setAll: Boolean? = null
+)
+
+@Serializable
+data class FriendHabitLogDto(
+    val epochDay: Long,
+    val isCompleted: Boolean = false,
+    val isFrozen: Boolean = false,
+    val completedCount: Int = 0
+)
+
+@Serializable
+data class FriendSharedHabitDto(
+    val habitId: Long,
+    val title: String,
+    val iconKey: String = "sun",
+    val colorHex: Long = 0xFFFFD600L,
+    val type: String = "BUILD",
+    val trackingType: String = "TICK",
+    val targetCount: Int = 1,
+    val countUnit: String = "",
+    val frequencyType: String = "EVERYDAY",
+    val currentStreak: Int = 0,
+    val bestStreak: Int = 0,
+    val totalCompleted: Int = 0,
+    val completionRate: Double = 0.0,
+    val completedToday: Boolean = false,
+    val recentLogs: List<FriendHabitLogDto> = emptyList()
+)
+
+@Serializable
+data class FriendProfileHeaderDto(
+    val userId: Long,
+    val username: String? = null,
+    val displayName: String = "",
+    val friendCode: String = "",
+    val lastActiveAt: String = ""
+)
+
+@Serializable
+data class FriendProfileResponse(
+    val friend: FriendProfileHeaderDto,
+    val sharedHabits: List<FriendSharedHabitDto> = emptyList()
+)
+
+// --- Challenges & Leaderboards ---
+
+@Serializable
+data class ChallengeSummaryDto(
+    val id: Long,
+    val title: String,
+    val iconKey: String = "trophy",
+    val colorHex: Long = 0xFFFFD600L,
+    val habitType: String = "BUILD",
+    val trackingType: String = "TICK",
+    val targetCount: Int = 1,
+    val countUnit: String = "",
+    val timerTargetMinutes: Int = 15,
+    val durationType: String = "ONGOING",
+    val startEpochDay: Long = 0L,
+    val endEpochDay: Long? = null,
+    val serverTodayEpochDay: Long = 0L,
+    val status: String = "ACTIVE",
+    val creatorName: String = "",
+    val memberCount: Int = 1,
+    val myPoints: Int = 0,
+    val myRank: Int = 0,
+    val todayCompleted: Boolean = false,
+    val todayRank: Int? = null,
+    val leaderName: String = "",
+    val leaderPoints: Int = 0,
+    val allowFreeze: Boolean = false
+)
+
+@Serializable
+data class ChallengesListResponse(
+    val active: List<ChallengeSummaryDto> = emptyList(),
+    val completed: List<ChallengeSummaryDto> = emptyList(),
+    val invites: List<ChallengeSummaryDto> = emptyList()
+)
+
+@Serializable
+data class CreateChallengeRequest(
+    val title: String,
+    val description: String = "",
+    val iconKey: String = "trophy",
+    val colorHex: Long = 0xFFFFD600L,
+    val habitType: String = "BUILD",
+    val trackingType: String = "TICK",
+    val targetCount: Int = 1,
+    val countUnit: String = "",
+    val timerTargetMinutes: Int = 15,
+    val checklistItemsJson: String = "[]",
+    val frequencyType: String = "EVERYDAY",
+    val frequencyDaysCsv: String = "",
+    val targetDaysPerPeriod: Int = 3,
+    val periodUnit: String = "WEEK",
+    val durationType: String = "ONGOING",
+    val durationDays: Int? = null,
+    val timezone: String = "UTC",
+    val inviteFriendIds: List<Long> = emptyList()
+)
+
+@Serializable
+data class ChallengeRespondRequest(
+    val action: String // "ACCEPT" or "DECLINE"
+)
+
+@Serializable
+data class ChallengeProgressRequest(
+    val epochDay: Long,
+    val completedCount: Int = 0,
+    val completedChecklistJson: String = "[]",
+    val timerSecondsSpent: Int = 0,
+    val isCompleted: Boolean = false,
+    val isFrozen: Boolean = false
+)
+
+@Serializable
+data class ChallengeMetaDto(
+    val id: Long,
+    val creatorId: Long = 0L,
+    val creatorName: String = "",
+    val title: String,
+    val description: String = "",
+    val iconKey: String = "trophy",
+    val colorHex: Long = 0xFFFFD600L,
+    val habitType: String = "BUILD",
+    val trackingType: String = "TICK",
+    val targetCount: Int = 1,
+    val countUnit: String = "",
+    val timerTargetMinutes: Int = 15,
+    val checklistItemsJson: String = "[]",
+    val frequencyType: String = "EVERYDAY",
+    val frequencyDaysCsv: String = "",
+    val targetDaysPerPeriod: Int = 3,
+    val periodUnit: String = "WEEK",
+    val durationType: String = "ONGOING",
+    val startEpochDay: Long = 0L,
+    val endEpochDay: Long? = null,
+    val timezone: String = "UTC",
+    val serverTodayEpochDay: Long = 0L,
+    val status: String = "ACTIVE",
+    val allowFreeze: Boolean = false,
+    val winnerUserIds: List<Long> = emptyList()
+)
+
+@Serializable
+data class LeaderboardEntryDto(
+    val position: Int,
+    val userId: Long,
+    val username: String? = null,
+    val displayName: String = "",
+    val totalPoints: Int = 0,
+    val currentStreak: Int = 0,
+    val isWinner: Boolean = false,
+    val todayCompleted: Boolean = false,
+    val todayRank: Int? = null,
+    val todayPoints: Int = 0,
+    val todayCheckedInAt: String? = null,
+    val todayCount: Int = 0,
+    val todayChecklistJson: String = "[]",
+    val todayTimerSeconds: Int = 0
+)
+
+@Serializable
+data class ChallengeDetailResponse(
+    val challenge: ChallengeMetaDto,
+    val myProgress: LeaderboardEntryDto? = null,
+    val leaderboard: List<LeaderboardEntryDto> = emptyList(),
+    val todayRace: List<LeaderboardEntryDto> = emptyList()
+)

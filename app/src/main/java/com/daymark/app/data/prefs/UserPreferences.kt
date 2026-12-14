@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.daymark.app.data.model.AppearanceMode
 import com.daymark.app.data.model.AutoLockTimeout
 import com.daymark.app.data.model.DashboardLayout
+import com.daymark.app.data.model.NotificationStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -37,7 +38,8 @@ data class UserSettings(
     val streakSaverEnabled: Boolean = false,
     val streakSaverHour: Int = 21,
     val streakSaverMinute: Int = 0,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val notificationStyle: NotificationStyle = NotificationStyle.MALE
 ) {
     val hasPin: Boolean get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
 }
@@ -64,6 +66,7 @@ class UserPreferences(private val context: Context) {
         val STREAK_SAVER_HOUR = intPreferencesKey("streak_saver_hour")
         val STREAK_SAVER_MINUTE = intPreferencesKey("streak_saver_minute")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val NOTIFICATION_STYLE = stringPreferencesKey("notification_style")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dayMarkDataStore.data.map { p ->
@@ -89,7 +92,9 @@ class UserPreferences(private val context: Context) {
             streakSaverEnabled = p[Keys.STREAK_SAVER_ENABLED] ?: false,
             streakSaverHour = p[Keys.STREAK_SAVER_HOUR] ?: 21,
             streakSaverMinute = p[Keys.STREAK_SAVER_MINUTE] ?: 0,
-            hapticsEnabled = p[Keys.HAPTICS_ENABLED] ?: true
+            hapticsEnabled = p[Keys.HAPTICS_ENABLED] ?: true,
+            notificationStyle = NotificationStyle.entries.firstOrNull { it.name == p[Keys.NOTIFICATION_STYLE] }
+                ?: NotificationStyle.MALE
         )
     }
 
@@ -174,5 +179,9 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.dayMarkDataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+    }
+
+    suspend fun setNotificationStyle(style: NotificationStyle) {
+        context.dayMarkDataStore.edit { it[Keys.NOTIFICATION_STYLE] = style.name }
     }
 }
