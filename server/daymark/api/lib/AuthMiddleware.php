@@ -17,7 +17,7 @@ final class AuthMiddleware
         $pdo = Db::pdo();
         $stmt = $pdo->prepare(
             'SELECT id, email, username, display_name, friend_code, notification_style, profile_completed, is_admin, is_suspended, created_at, last_active_at
-             FROM users WHERE id = ? LIMIT 1'
+             FROM dm_users WHERE id = ? LIMIT 1'
         );
         $stmt->execute([$userId]);
         $user = $stmt->fetch();
@@ -33,7 +33,7 @@ final class AuthMiddleware
         // Keep last_active_at fresh (throttled cleanly to at most once per minute)
         $lastTs = strtotime((string)$user['last_active_at']) ?: 0;
         if (time() - $lastTs >= 60) {
-            $upd = $pdo->prepare('UPDATE users SET last_active_at = UTC_TIMESTAMP() WHERE id = ?');
+            $upd = $pdo->prepare('UPDATE dm_users SET last_active_at = UTC_TIMESTAMP() WHERE id = ?');
             $upd->execute([$userId]);
         }
         return $user;
@@ -41,7 +41,7 @@ final class AuthMiddleware
 
     public static function formatUser(array $row): array
     {
-        $baseUrl = rtrim(Config::get('PUBLIC_BASE_URL', 'http://modali.powerpme.com/daymark'), '/');
+        $baseUrl = rtrim(Config::get('PUBLIC_BASE_URL', 'https://modali.powerpme.com/daymark'), '/');
         return [
             'id' => (int)$row['id'],
             'email' => (string)$row['email'],

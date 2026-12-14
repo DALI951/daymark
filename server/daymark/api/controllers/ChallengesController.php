@@ -20,9 +20,9 @@ final class ChallengesController
         $stmt = $pdo->prepare(
             'SELECT c.*, cm.status AS my_status, cm.total_points AS my_points,
                     u.display_name AS creator_name, u.username AS creator_username
-             FROM challenge_members cm
-             JOIN challenges c ON c.id = cm.challenge_id
-             JOIN users u ON u.id = c.creator_id
+             FROM dm_challenge_members cm
+             JOIN dm_challenges c ON c.id = cm.challenge_id
+             JOIN dm_users u ON u.id = c.creator_id
              WHERE cm.user_id = ? AND cm.status != "DECLINED"
              ORDER BY c.created_at DESC'
         );
@@ -99,7 +99,7 @@ final class ChallengesController
         $pdo->beginTransaction();
         try {
             $ins = $pdo->prepare(
-                'INSERT INTO challenges (
+                'INSERT INTO dm_challenges (
                     creator_id, title, description, icon_key, color_hex, habit_type,
                     tracking_type, target_count, count_unit, timer_target_minutes, checklist_items_json,
                     frequency_type, frequency_days_csv, target_days_per_period, period_unit,
@@ -130,17 +130,17 @@ final class ChallengesController
             $challengeId = (int)$pdo->lastInsertId();
 
             // Creator is auto-accepted
-            $pdo->prepare('INSERT INTO challenge_members (challenge_id, user_id, status, total_points) VALUES (?, ?, "ACCEPTED", 0)')
+            $pdo->prepare('INSERT INTO dm_challenge_members (challenge_id, user_id, status, total_points) VALUES (?, ?, "ACCEPTED", 0)')
                 ->execute([$challengeId, $meId]);
 
             // Invite accepted friends
             $invitedUsers = [];
             if (!empty($inviteIds)) {
-                $addMember = $pdo->prepare('INSERT IGNORE INTO challenge_members (challenge_id, user_id, status, total_points) VALUES (?, ?, "INVITED", 0)');
+                $addMember = $pdo->prepare('INSERT IGNORE INTO dm_challenge_members (challenge_id, user_id, status, total_points) VALUES (?, ?, "INVITED", 0)');
                 $chkFriend = $pdo->prepare(
                     'SELECT u.id, u.notification_style
-                     FROM friendships f
-                     JOIN users u ON u.id = ?
+                     FROM dm_friendships f
+                     JOIN dm_users u ON u.id = ?
                      WHERE f.status = "ACCEPTED" AND u.is_suspended = 0
                        AND ((f.requester_id = ? AND f.addressee_id = ?) OR (f.requester_id = ? AND f.addressee_id = ?))
                      LIMIT 1'
@@ -187,7 +187,7 @@ final class ChallengesController
         }
 
         $pdo = Db::pdo();
-        $chk = $pdo->prepare('SELECT status FROM challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
+        $chk = $pdo->prepare('SELECT status FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
         $chk->execute([$challengeId, $meId]);
         $row = $chk->fetch();
         if (!$row) {
@@ -195,7 +195,7 @@ final class ChallengesController
         }
 
         $newStatus = $action === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
-        $pdo->prepare('UPDATE challenge_members SET status = ? WHERE challenge_id = ? AND user_id = ?')
+        $pdo->prepare('UPDATE dm_challenge_members SET status = ? WHERE challenge_id = ? AND user_id = ?')
             ->execute([$newStatus, $challengeId, $meId]);
 
         if ($newStatus === 'DECLINED') {
@@ -235,7 +235,7 @@ final class ChallengesController
         $pdo->beginTransaction();
         try {
             // Lock challenge row to serialize concurrent check-ins cleanly (zero duplicate 1st place!)
-            $cStmt = $pdo->prepare('SELECT * FROM challenges WHERE id = ? FOR UPDATE');
+            $cStmt = $pdo->prepare('SELECT * FROM dm_challenges WHERE id = ? FOR UPDATE');
             $cStmt->execute([$challengeId]);
             $challenge = $cStmt->fetch();
             if (!$challenge) {
@@ -278,7 +278,7 @@ final class ChallengesController
             }
 
             $existingStmt = $pdo->prepare(
-                'SELECT id, is_completed, checked_in_at FROM challenge_checkins
+                'SELECT id, is_completed, checked_in_at FROM dm_challenge_checkins
                  WHERE challenge_id = ? AND user_id = ? AND epoch_day = ? LIMIT 1'
             );
             $existingStmt->execute([$challengeId, $meId, $serverTodayEpoch]);
@@ -292,14 +292,14 @@ final class ChallengesController
                         ? (string)$existing['checked_in_at']
                         : $nowMicro;
                     $pdo->prepare(
-                        'UPDATE challenge_checkins
+                        'UPDATE dm_challenge_checkins
                          SET completed_count = ?, completed_checklist_json = ?, timer_seconds_spent = ?,
                              is_completed = 1, checked_in_at = ?
                          WHERE id = ?'
                     )->execute([$completedCount, $completedChecklistJson, $timerSeconds, $checkedAt, (int)$existing['id']]);
                 } else {
                     $pdo->prepare(
-                        'INSERT INTO challenge_checkins (
+                        'INSERT INTO dm_challenge_checkins (
                             challenge_id, user_id, epoch_day, completed_count, completed_checklist_json,
                             timer_seconds_spent, is_completed, checked_in_at
                          ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
@@ -312,14 +312,14 @@ final class ChallengesController
                 // Partial progress (not completed yet) or unchecking
                 if ($existing) {
                     $pdo->prepare(
-                        'UPDATE challenge_checkins
+                        'UPDATE dm_challenge_checkins
                          SET completed_count = ?, completed_checklist_json = ?, timer_seconds_spent = ?,
                              is_completed = 0, rank_order = NULL, points_awarded = 0, checked_in_at = NULL
                          WHERE id = ?'
                     )->execute([$completedCount, $completedChecklistJson, $timerSeconds, (int)$existing['id']]);
                 } else {
                     $pdo->prepare(
-                        'INSERT INTO challenge_checkins (
+                        'INSERT INTO dm_challenge_checkins (
                             challenge_id, user_id, epoch_day, completed_count, completed_checklist_json,
                             timer_seconds_spent, is_completed, rank_order, points_awarded, checked_in_at
                          ) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, 0, NULL)'
@@ -355,7 +355,7 @@ final class ChallengesController
 
         $pdo->beginTransaction();
         try {
-            $cStmt = $pdo->prepare('SELECT * FROM challenges WHERE id = ? FOR UPDATE');
+            $cStmt = $pdo->prepare('SELECT * FROM dm_challenges WHERE id = ? FOR UPDATE');
             $cStmt->execute([$challengeId]);
             $challenge = $cStmt->fetch();
             if (!$challenge) {
@@ -368,7 +368,7 @@ final class ChallengesController
                 Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
             }
             $todayEpoch = self::todayEpochDayInTz((string)$challenge['timezone']);
-            $pdo->prepare('DELETE FROM challenge_checkins WHERE challenge_id = ? AND user_id = ? AND epoch_day = ?')
+            $pdo->prepare('DELETE FROM dm_challenge_checkins WHERE challenge_id = ? AND user_id = ? AND epoch_day = ?')
                 ->execute([$challengeId, $meId, $todayEpoch]);
 
             self::recalculateDayRanksAndTotals($pdo, $challengeId, $todayEpoch);
@@ -387,14 +387,14 @@ final class ChallengesController
     {
         $rowsStmt = $pdo->prepare(
             'SELECT id, user_id
-             FROM challenge_checkins
+             FROM dm_challenge_checkins
              WHERE challenge_id = ? AND epoch_day = ? AND is_completed = 1
              ORDER BY checked_in_at ASC, id ASC'
         );
         $rowsStmt->execute([$challengeId, $epochDay]);
         $completedRows = $rowsStmt->fetchAll();
 
-        $updCheckin = $pdo->prepare('UPDATE challenge_checkins SET rank_order = ?, points_awarded = ? WHERE id = ?');
+        $updCheckin = $pdo->prepare('UPDATE dm_challenge_checkins SET rank_order = ?, points_awarded = ? WHERE id = ?');
         $ranksByUser = [];
         $rank = 1;
         foreach ($completedRows as $cr) {
@@ -406,10 +406,10 @@ final class ChallengesController
 
         // Keep every member's cached total_points exact
         $pdo->prepare(
-            'UPDATE challenge_members cm
+            'UPDATE dm_challenge_members cm
              SET total_points = COALESCE((
                  SELECT SUM(cc.points_awarded)
-                 FROM challenge_checkins cc
+                 FROM dm_challenge_checkins cc
                  WHERE cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id AND cc.is_completed = 1
              ), 0)
              WHERE cm.challenge_id = ?'
@@ -429,9 +429,9 @@ final class ChallengesController
     ): void {
         $stmt = $pdo->prepare(
             'SELECT u.id, u.notification_style
-             FROM challenge_members cm
-             JOIN users u ON u.id = cm.user_id
-             LEFT JOIN challenge_checkins cc
+             FROM dm_challenge_members cm
+             JOIN dm_users u ON u.id = cm.user_id
+             LEFT JOIN dm_challenge_checkins cc
                ON cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id AND cc.epoch_day = ? AND cc.is_completed = 1
              WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED" AND cm.user_id != ? AND u.is_suspended = 0 AND cc.id IS NULL'
         );
@@ -455,8 +455,8 @@ final class ChallengesController
     {
         $cStmt = $pdo->prepare(
             'SELECT c.*, u.display_name AS creator_name, u.username AS creator_username
-             FROM challenges c
-             JOIN users u ON u.id = c.creator_id
+             FROM dm_challenges c
+             JOIN dm_users u ON u.id = c.creator_id
              WHERE c.id = ? LIMIT 1'
         );
         $cStmt->execute([$challengeId]);
@@ -473,9 +473,9 @@ final class ChallengesController
                     cc.points_awarded AS today_points, cc.checked_in_at AS today_checked_in_at,
                     cc.completed_count AS today_count, cc.completed_checklist_json AS today_checklist_json,
                     cc.timer_seconds_spent AS today_timer_seconds
-             FROM challenge_members cm
-             JOIN users u ON u.id = cm.user_id
-             LEFT JOIN challenge_checkins cc
+             FROM dm_challenge_members cm
+             JOIN dm_users u ON u.id = cm.user_id
+             LEFT JOIN dm_challenge_checkins cc
                ON cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id AND cc.epoch_day = ?
              WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED"
              ORDER BY cm.total_points DESC, COALESCE(cc.rank_order, 9999) ASC, cm.joined_at ASC'
@@ -490,7 +490,7 @@ final class ChallengesController
         $pos = 1;
 
         $streakStmt = $pdo->prepare(
-            'SELECT epoch_day FROM challenge_checkins
+            'SELECT epoch_day FROM dm_challenge_checkins
              WHERE challenge_id = ? AND user_id = ? AND is_completed = 1
              ORDER BY epoch_day DESC'
         );
@@ -583,20 +583,20 @@ final class ChallengesController
     {
         $cid = (int)$c['id'];
         $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
-        $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM challenge_members WHERE challenge_id = ? AND status = "ACCEPTED"');
+        $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM dm_challenge_members WHERE challenge_id = ? AND status = "ACCEPTED"');
         $cntStmt->execute([$cid]);
         $memberCount = (int)$cntStmt->fetchColumn();
 
         $myChk = $pdo->prepare(
-            'SELECT is_completed, rank_order, points_awarded FROM challenge_checkins
+            'SELECT is_completed, rank_order, points_awarded FROM dm_challenge_checkins
              WHERE challenge_id = ? AND user_id = ? AND epoch_day = ? LIMIT 1'
         );
         $myChk->execute([$cid, $meId, $todayEpoch]);
         $todayRow = $myChk->fetch();
 
         $rankStmt = $pdo->prepare(
-            'SELECT user_id, display_name, total_points FROM challenge_members cm
-             JOIN users u ON u.id = cm.user_id
+            'SELECT user_id, display_name, total_points FROM dm_challenge_members cm
+             JOIN dm_users u ON u.id = cm.user_id
              WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED"
              ORDER BY cm.total_points DESC, cm.joined_at ASC'
         );
@@ -647,7 +647,7 @@ final class ChallengesController
         if ($c['status'] === 'ACTIVE' && $c['duration_type'] === 'FIXED' && $c['end_epoch_day'] !== null) {
             $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
             if ($todayEpoch > (int)$c['end_epoch_day']) {
-                $pdo->prepare('UPDATE challenges SET status = "COMPLETED" WHERE id = ?')->execute([(int)$c['id']]);
+                $pdo->prepare('UPDATE dm_challenges SET status = "COMPLETED" WHERE id = ?')->execute([(int)$c['id']]);
                 $c['status'] = 'COMPLETED';
             }
         }
@@ -668,7 +668,7 @@ final class ChallengesController
 
     private static function assertChallengeMember(PDO $pdo, int $challengeId, int $userId, bool $requireAccepted): void
     {
-        $stmt = $pdo->prepare('SELECT status FROM challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT status FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
         $stmt->execute([$challengeId, $userId]);
         $row = $stmt->fetch();
         if (!$row || $row['status'] === 'DECLINED') {

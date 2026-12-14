@@ -4,7 +4,7 @@
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS dm_users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(190) NOT NULL,
     password_hash VARCHAR(255) NULL,
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS users (
     KEY idx_users_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS refresh_tokens (
+CREATE TABLE IF NOT EXISTS dm_refresh_tokens (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
     token_hash CHAR(64) NOT NULL,
@@ -36,10 +36,10 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_refresh_token_hash (token_hash),
     KEY idx_refresh_user (user_id),
-    CONSTRAINT fk_refresh_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_refresh_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS device_tokens (
+CREATE TABLE IF NOT EXISTS dm_device_tokens (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
     fcm_token VARCHAR(512) NOT NULL,
@@ -47,10 +47,10 @@ CREATE TABLE IF NOT EXISTS device_tokens (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_device_token (fcm_token(255)),
     KEY idx_device_user (user_id),
-    CONSTRAINT fk_device_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_device_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS friendships (
+CREATE TABLE IF NOT EXISTS dm_friendships (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     requester_id BIGINT UNSIGNED NOT NULL,
     addressee_id BIGINT UNSIGNED NOT NULL,
@@ -60,11 +60,11 @@ CREATE TABLE IF NOT EXISTS friendships (
     UNIQUE KEY uq_friendship_pair (requester_id, addressee_id),
     KEY idx_friendship_addressee (addressee_id, status),
     KEY idx_friendship_requester (requester_id, status),
-    CONSTRAINT fk_friend_req FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_friend_addr FOREIGN KEY (addressee_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_friend_req FOREIGN KEY (requester_id) REFERENCES dm_users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_dm_friend_addr FOREIGN KEY (addressee_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS habits (
+CREATE TABLE IF NOT EXISTS dm_habits (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
     client_uuid VARCHAR(64) NOT NULL,
@@ -89,11 +89,11 @@ CREATE TABLE IF NOT EXISTS habits (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_habit_user_uuid (user_id, client_uuid),
     KEY idx_habits_user (user_id, is_archived),
-    CONSTRAINT fk_habit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_habit_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Intentionally NO note column: personal daily notes stay strictly on-device.
-CREATE TABLE IF NOT EXISTS habit_logs (
+CREATE TABLE IF NOT EXISTS dm_habit_logs (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     habit_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -106,11 +106,11 @@ CREATE TABLE IF NOT EXISTS habit_logs (
     updated_at_millis BIGINT NOT NULL DEFAULT 0,
     UNIQUE KEY uq_habit_log_day (habit_id, epoch_day),
     KEY idx_habit_logs_user_day (user_id, epoch_day),
-    CONSTRAINT fk_log_habit FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE,
-    CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_log_habit FOREIGN KEY (habit_id) REFERENCES dm_habits(id) ON DELETE CASCADE,
+    CONSTRAINT fk_dm_log_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS habit_friend_visibility (
+CREATE TABLE IF NOT EXISTS dm_habit_friend_visibility (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     habit_id BIGINT UNSIGNED NOT NULL,
     owner_id BIGINT UNSIGNED NOT NULL,
@@ -119,12 +119,12 @@ CREATE TABLE IF NOT EXISTS habit_friend_visibility (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_habit_friend_vis (habit_id, friend_id),
     KEY idx_vis_owner_friend (owner_id, friend_id, can_view),
-    CONSTRAINT fk_vis_habit FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE,
-    CONSTRAINT fk_vis_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_vis_friend FOREIGN KEY (friend_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_vis_habit FOREIGN KEY (habit_id) REFERENCES dm_habits(id) ON DELETE CASCADE,
+    CONSTRAINT fk_dm_vis_owner FOREIGN KEY (owner_id) REFERENCES dm_users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_dm_vis_friend FOREIGN KEY (friend_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS challenges (
+CREATE TABLE IF NOT EXISTS dm_challenges (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     creator_id BIGINT UNSIGNED NOT NULL,
     title VARCHAR(160) NOT NULL,
@@ -148,10 +148,10 @@ CREATE TABLE IF NOT EXISTS challenges (
     status ENUM('ACTIVE', 'COMPLETED') NOT NULL DEFAULT 'ACTIVE',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_challenges_status (status),
-    CONSTRAINT fk_challenge_creator FOREIGN KEY (creator_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_challenge_creator FOREIGN KEY (creator_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS challenge_members (
+CREATE TABLE IF NOT EXISTS dm_challenge_members (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     challenge_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -160,11 +160,11 @@ CREATE TABLE IF NOT EXISTS challenge_members (
     joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_challenge_member (challenge_id, user_id),
     KEY idx_member_user_status (user_id, status),
-    CONSTRAINT fk_cm_challenge FOREIGN KEY (challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
-    CONSTRAINT fk_cm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_cm_challenge FOREIGN KEY (challenge_id) REFERENCES dm_challenges(id) ON DELETE CASCADE,
+    CONSTRAINT fk_dm_cm_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS challenge_checkins (
+CREATE TABLE IF NOT EXISTS dm_challenge_checkins (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     challenge_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -179,11 +179,11 @@ CREATE TABLE IF NOT EXISTS challenge_checkins (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_challenge_checkin (challenge_id, user_id, epoch_day),
     KEY idx_checkin_challenge_day (challenge_id, epoch_day, is_completed, checked_in_at),
-    CONSTRAINT fk_cc_challenge FOREIGN KEY (challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
-    CONSTRAINT fk_cc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_cc_challenge FOREIGN KEY (challenge_id) REFERENCES dm_challenges(id) ON DELETE CASCADE,
+    CONSTRAINT fk_dm_cc_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS admin_broadcasts (
+CREATE TABLE IF NOT EXISTS dm_admin_broadcasts (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     admin_id BIGINT UNSIGNED NOT NULL,
     target_type ENUM('ALL', 'FEMALE', 'MALE', 'USER') NOT NULL DEFAULT 'ALL',
@@ -193,5 +193,5 @@ CREATE TABLE IF NOT EXISTS admin_broadcasts (
     sent_count INT NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_broadcast_created (created_at),
-    CONSTRAINT fk_broadcast_admin FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_dm_broadcast_admin FOREIGN KEY (admin_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

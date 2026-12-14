@@ -17,7 +17,7 @@ final class AuthController
         }
 
         $pdo = Db::pdo();
-        $exists = $pdo->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
+        $exists = $pdo->prepare('SELECT id FROM dm_users WHERE email = ? LIMIT 1');
         $exists->execute([$email]);
         if ($exists->fetch()) {
             Http::error('EMAIL_TAKEN', 'An account with this email already exists.', 409);
@@ -26,7 +26,7 @@ final class AuthController
         $friendCode = self::generateUniqueFriendCode($pdo);
         $hash = password_hash($password, PASSWORD_BCRYPT);
         $ins = $pdo->prepare(
-            'INSERT INTO users (email, password_hash, friend_code, notification_style, profile_completed, last_active_at)
+            'INSERT INTO dm_users (email, password_hash, friend_code, notification_style, profile_completed, last_active_at)
              VALUES (?, ?, ?, ?, 0, UTC_TIMESTAMP())'
         );
         $ins->execute([$email, $hash, $friendCode, 'MALE']);
@@ -42,7 +42,7 @@ final class AuthController
         $password = (string)($in['password'] ?? '');
 
         $pdo = Db::pdo();
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE email = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT * FROM dm_users WHERE email = ? LIMIT 1');
         $stmt->execute([$email]);
         $user = $stmt->fetch();
         if (!$user || empty($user['password_hash']) || !password_verify($password, (string)$user['password_hash'])) {
@@ -52,7 +52,7 @@ final class AuthController
             Http::error('ACCOUNT_SUSPENDED', 'Your account has been suspended.', 403);
         }
 
-        $pdo->prepare('UPDATE users SET last_active_at = UTC_TIMESTAMP() WHERE id = ?')->execute([(int)$user['id']]);
+        $pdo->prepare('UPDATE dm_users SET last_active_at = UTC_TIMESTAMP() WHERE id = ?')->execute([(int)$user['id']]);
         self::respondWithSession($pdo, (int)$user['id'], 200);
     }
 
@@ -66,7 +66,7 @@ final class AuthController
         }
 
         $pdo = Db::pdo();
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE google_sub = ? OR email = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT * FROM dm_users WHERE google_sub = ? OR email = ? LIMIT 1');
         $stmt->execute([$google['sub'], $google['email']]);
         $user = $stmt->fetch();
 
@@ -75,10 +75,10 @@ final class AuthController
                 Http::error('ACCOUNT_SUSPENDED', 'Your account has been suspended.', 403);
             }
             if (empty($user['google_sub'])) {
-                $pdo->prepare('UPDATE users SET google_sub = ?, last_active_at = UTC_TIMESTAMP() WHERE id = ?')
+                $pdo->prepare('UPDATE dm_users SET google_sub = ?, last_active_at = UTC_TIMESTAMP() WHERE id = ?')
                     ->execute([$google['sub'], (int)$user['id']]);
             } else {
-                $pdo->prepare('UPDATE users SET last_active_at = UTC_TIMESTAMP() WHERE id = ?')
+                $pdo->prepare('UPDATE dm_users SET last_active_at = UTC_TIMESTAMP() WHERE id = ?')
                     ->execute([(int)$user['id']]);
             }
             self::respondWithSession($pdo, (int)$user['id'], 200);
@@ -86,7 +86,7 @@ final class AuthController
 
         $friendCode = self::generateUniqueFriendCode($pdo);
         $ins = $pdo->prepare(
-            'INSERT INTO users (email, google_sub, display_name, friend_code, notification_style, profile_completed, last_active_at)
+            'INSERT INTO dm_users (email, google_sub, display_name, friend_code, notification_style, profile_completed, last_active_at)
              VALUES (?, ?, ?, ?, ?, 0, UTC_TIMESTAMP())'
         );
         $ins->execute([$google['email'], $google['sub'], $google['name'], $friendCode, 'MALE']);
@@ -106,8 +106,8 @@ final class AuthController
         $pdo = Db::pdo();
         $stmt = $pdo->prepare(
             'SELECT rt.id AS rt_id, rt.user_id, u.is_admin, u.is_suspended
-             FROM refresh_tokens rt
-             JOIN users u ON u.id = rt.user_id
+             FROM dm_refresh_tokens rt
+             JOIN dm_users u ON u.id = rt.user_id
              WHERE rt.token_hash = ? AND rt.revoked_at IS NULL AND rt.expires_at > UTC_TIMESTAMP()
              LIMIT 1'
         );
@@ -121,7 +121,7 @@ final class AuthController
         }
 
         // Rotate refresh token
-        $pdo->prepare('UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE id = ?')->execute([(int)$row['rt_id']]);
+        $pdo->prepare('UPDATE dm_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE id = ?')->execute([(int)$row['rt_id']]);
         $userId = (int)$row['user_id'];
         $newRefresh = self::issueRefreshToken($pdo, $userId);
         $newAccess = Jwt::issueAccessToken($userId, (int)$row['is_admin'] === 1);
@@ -138,7 +138,7 @@ final class AuthController
         $raw = trim((string)($in['refreshToken'] ?? ''));
         if ($raw !== '') {
             $hash = hash('sha256', $raw);
-            Db::pdo()->prepare('UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE token_hash = ?')->execute([$hash]);
+            Db::pdo()->prepare('UPDATE dm_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE token_hash = ?')->execute([$hash]);
         }
         Http::respond(['ok' => true]);
     }
@@ -147,7 +147,7 @@ final class AuthController
     {
         $stmt = $pdo->prepare(
             'SELECT id, email, username, display_name, friend_code, notification_style, profile_completed, is_admin, is_suspended, created_at, last_active_at
-             FROM users WHERE id = ? LIMIT 1'
+             FROM dm_users WHERE id = ? LIMIT 1'
         );
         $stmt->execute([$userId]);
         $user = $stmt->fetch();
@@ -167,7 +167,7 @@ final class AuthController
         $hash = hash('sha256', $raw);
         $ttl = Config::getInt('JWT_REFRESH_TTL_SECONDS', 2592000);
         $expires = gmdate('Y-m-d H:i:s', time() + $ttl);
-        $pdo->prepare('INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')
+        $pdo->prepare('INSERT INTO dm_refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')
             ->execute([$userId, $hash, $expires]);
         return $raw;
     }
@@ -180,7 +180,7 @@ final class AuthController
             for ($i = 0; $i < 8; $i++) {
                 $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
             }
-            $chk = $pdo->prepare('SELECT id FROM users WHERE friend_code = ? LIMIT 1');
+            $chk = $pdo->prepare('SELECT id FROM dm_users WHERE friend_code = ? LIMIT 1');
             $chk->execute([$code]);
             if (!$chk->fetch()) {
                 return $code;

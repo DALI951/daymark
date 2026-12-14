@@ -26,7 +26,7 @@ final class FcmService
 
         $pdo = Db::pdo();
         $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
-        $stmt = $pdo->prepare("SELECT fcm_token FROM device_tokens WHERE user_id IN ({$placeholders})");
+        $stmt = $pdo->prepare("SELECT fcm_token FROM dm_device_tokens WHERE user_id IN ({$placeholders})");
         $stmt->execute($cleanIds);
         $tokens = $stmt->fetchAll(PDO::FETCH_COLUMN);
         if (empty($tokens)) {
@@ -78,7 +78,7 @@ final class FcmService
                 $sent++;
             } elseif ($code === 404 || (is_string($resp) && strpos($resp, 'UNREGISTERED') !== false)) {
                 // Prune dead FCM tokens automatically
-                $pdo->prepare('DELETE FROM device_tokens WHERE fcm_token = ?')->execute([(string)$token]);
+                $pdo->prepare('DELETE FROM dm_device_tokens WHERE fcm_token = ?')->execute([(string)$token]);
             }
         }
         return $sent;

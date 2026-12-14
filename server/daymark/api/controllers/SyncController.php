@@ -20,7 +20,7 @@ final class SyncController
 
         try {
             $upsertHabit = $pdo->prepare(
-                'INSERT INTO habits (
+                'INSERT INTO dm_habits (
                     user_id, client_uuid, title, description, color_hex, icon_key,
                     habit_type, frequency_type, frequency_days_csv, target_days_per_period,
                     period_unit, tracking_type, target_count, count_unit, checklist_items_json,
@@ -46,7 +46,7 @@ final class SyncController
                     updated_at_millis = GREATEST(updated_at_millis, VALUES(updated_at_millis))'
             );
 
-            $findHabit = $pdo->prepare('SELECT id FROM habits WHERE user_id = ? AND client_uuid = ? LIMIT 1');
+            $findHabit = $pdo->prepare('SELECT id FROM dm_habits WHERE user_id = ? AND client_uuid = ? LIMIT 1');
 
             foreach ($habits as $h) {
                 if (!is_array($h)) {
@@ -87,7 +87,7 @@ final class SyncController
             }
 
             // Load any remaining user habits so logs can resolve by clientUuid
-            $allHabitsStmt = $pdo->prepare('SELECT id, client_uuid FROM habits WHERE user_id = ?');
+            $allHabitsStmt = $pdo->prepare('SELECT id, client_uuid FROM dm_habits WHERE user_id = ?');
             $allHabitsStmt->execute([$userId]);
             foreach ($allHabitsStmt->fetchAll() as $hr) {
                 $uuidToServerId[(string)$hr['client_uuid']] = (int)$hr['id'];
@@ -95,7 +95,7 @@ final class SyncController
 
             // NOTE: Intentionally ignore any 'note' key — personal notes stay strictly local-only.
             $upsertLog = $pdo->prepare(
-                'INSERT INTO habit_logs (
+                'INSERT INTO dm_habit_logs (
                     habit_id, user_id, epoch_day, completed_count, is_completed,
                     completed_checklist_json, is_frozen, timer_seconds_spent, updated_at_millis
                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -162,7 +162,7 @@ final class SyncController
                     frequency_type, frequency_days_csv, target_days_per_period, period_unit,
                     tracking_type, target_count, count_unit, checklist_items_json,
                     timer_target_minutes, time_of_day, is_archived, created_epoch_day, updated_at_millis
-             FROM habits
+             FROM dm_habits
              WHERE user_id = ? AND updated_at_millis >= ?
              ORDER BY id ASC'
         );
@@ -196,8 +196,8 @@ final class SyncController
         $lStmt = $pdo->prepare(
             'SELECT l.epoch_day, l.completed_count, l.is_completed, l.completed_checklist_json,
                     l.is_frozen, l.timer_seconds_spent, l.updated_at_millis, h.client_uuid
-             FROM habit_logs l
-             JOIN habits h ON h.id = l.habit_id
+             FROM dm_habit_logs l
+             JOIN dm_habits h ON h.id = l.habit_id
              WHERE l.user_id = ? AND l.updated_at_millis >= ?
              ORDER BY l.epoch_day ASC'
         );

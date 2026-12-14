@@ -12,14 +12,14 @@ final class FriendsController
         // Accepted friends
         $fStmt = $pdo->prepare(
             'SELECT f.id AS friendship_id, u.id, u.username, u.display_name, u.friend_code, u.notification_style, u.last_active_at,
-                    (SELECT COUNT(*) FROM habit_friend_visibility v
-                     JOIN habits h ON h.id = v.habit_id
+                    (SELECT COUNT(*) FROM dm_habit_friend_visibility v
+                     JOIN dm_habits h ON h.id = v.habit_id
                      WHERE v.owner_id = ? AND v.friend_id = u.id AND v.can_view = 1 AND h.is_archived = 0) AS shared_by_me_count,
-                    (SELECT COUNT(*) FROM habit_friend_visibility v
-                     JOIN habits h ON h.id = v.habit_id
+                    (SELECT COUNT(*) FROM dm_habit_friend_visibility v
+                     JOIN dm_habits h ON h.id = v.habit_id
                      WHERE v.owner_id = u.id AND v.friend_id = ? AND v.can_view = 1 AND h.is_archived = 0) AS shared_with_me_count
-             FROM friendships f
-             JOIN users u ON u.id = IF(f.requester_id = ?, f.addressee_id, f.requester_id)
+             FROM dm_friendships f
+             JOIN dm_users u ON u.id = IF(f.requester_id = ?, f.addressee_id, f.requester_id)
              WHERE (f.requester_id = ? OR f.addressee_id = ?) AND f.status = "ACCEPTED" AND u.is_suspended = 0
              ORDER BY u.display_name ASC'
         );
@@ -39,8 +39,8 @@ final class FriendsController
         // Incoming pending requests
         $inStmt = $pdo->prepare(
             'SELECT f.id AS request_id, f.created_at, u.id, u.username, u.display_name, u.friend_code
-             FROM friendships f
-             JOIN users u ON u.id = f.requester_id
+             FROM dm_friendships f
+             JOIN dm_users u ON u.id = f.requester_id
              WHERE f.addressee_id = ? AND f.status = "PENDING" AND u.is_suspended = 0
              ORDER BY f.created_at DESC'
         );
@@ -57,8 +57,8 @@ final class FriendsController
         // Outgoing pending requests
         $outStmt = $pdo->prepare(
             'SELECT f.id AS request_id, f.created_at, u.id, u.username, u.display_name, u.friend_code
-             FROM friendships f
-             JOIN users u ON u.id = f.addressee_id
+             FROM dm_friendships f
+             JOIN dm_users u ON u.id = f.addressee_id
              WHERE f.requester_id = ? AND f.status = "PENDING" AND u.is_suspended = 0
              ORDER BY f.created_at DESC'
         );
@@ -93,7 +93,7 @@ final class FriendsController
         $codeExact = strtoupper($q);
         $stmt = $pdo->prepare(
             'SELECT id, username, display_name, friend_code
-             FROM users
+             FROM dm_users
              WHERE id != ? AND is_suspended = 0 AND profile_completed = 1
                AND (LOWER(username) LIKE ? OR LOWER(display_name) LIKE ? OR friend_code = ?)
              LIMIT 20'
@@ -118,17 +118,17 @@ final class FriendsController
 
         $target = null;
         if (!empty($in['targetUserId'])) {
-            $s = $pdo->prepare('SELECT * FROM users WHERE id = ? AND is_suspended = 0 LIMIT 1');
+            $s = $pdo->prepare('SELECT * FROM dm_users WHERE id = ? AND is_suspended = 0 LIMIT 1');
             $s->execute([(int)$in['targetUserId']]);
             $target = $s->fetch();
         } elseif (!empty($in['username'])) {
             $u = ltrim(strtolower(trim((string)$in['username'])), '@');
-            $s = $pdo->prepare('SELECT * FROM users WHERE username = ? AND is_suspended = 0 LIMIT 1');
+            $s = $pdo->prepare('SELECT * FROM dm_users WHERE username = ? AND is_suspended = 0 LIMIT 1');
             $s->execute([$u]);
             $target = $s->fetch();
         } elseif (!empty($in['friendCode'])) {
             $c = strtoupper(trim((string)$in['friendCode']));
-            $s = $pdo->prepare('SELECT * FROM users WHERE friend_code = ? AND is_suspended = 0 LIMIT 1');
+            $s = $pdo->prepare('SELECT * FROM dm_users WHERE friend_code = ? AND is_suspended = 0 LIMIT 1');
             $s->execute([$c]);
             $target = $s->fetch();
         }
@@ -143,7 +143,7 @@ final class FriendsController
 
         // Check existing friendship in either direction
         $chk = $pdo->prepare(
-            'SELECT * FROM friendships
+            'SELECT * FROM dm_friendships
              WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)
              LIMIT 1'
         );
@@ -156,7 +156,7 @@ final class FriendsController
             }
             // If target already sent us a request, accept it automatically
             if ((int)$existing['requester_id'] === $targetId && (int)$existing['addressee_id'] === $meId) {
-                $pdo->prepare('UPDATE friendships SET status = "ACCEPTED" WHERE id = ?')->execute([(int)$existing['id']]);
+                $pdo->prepare('UPDATE dm_friendships SET status = "ACCEPTED" WHERE id = ?')->execute([(int)$existing['id']]);
                 self::notifyFriendAccepted($target, (string)$me['display_name']);
                 Http::respond([
                     'friendship' => [
@@ -169,7 +169,7 @@ final class FriendsController
             Http::error('REQUEST_PENDING', 'Friend request already sent.', 409);
         }
 
-        $ins = $pdo->prepare('INSERT INTO friendships (requester_id, addressee_id, status) VALUES (?, ?, "PENDING")');
+        $ins = $pdo->prepare('INSERT INTO dm_friendships (requester_id, addressee_id, status) VALUES (?, ?, "PENDING")');
         $ins->execute([$meId, $targetId]);
         $fid = (int)$pdo->lastInsertId();
 
@@ -197,16 +197,16 @@ final class FriendsController
         $meId = (int)$me['id'];
         $pdo = Db::pdo();
 
-        $stmt = $pdo->prepare('SELECT * FROM friendships WHERE id = ? AND addressee_id = ? AND status = "PENDING" LIMIT 1');
+        $stmt = $pdo->prepare('SELECT * FROM dm_friendships WHERE id = ? AND addressee_id = ? AND status = "PENDING" LIMIT 1');
         $stmt->execute([$requestId, $meId]);
         $req = $stmt->fetch();
         if (!$req) {
             Http::error('NOT_FOUND', 'Friend request not found.', 404);
         }
 
-        $pdo->prepare('UPDATE friendships SET status = "ACCEPTED" WHERE id = ?')->execute([$requestId]);
+        $pdo->prepare('UPDATE dm_friendships SET status = "ACCEPTED" WHERE id = ?')->execute([$requestId]);
 
-        $rUser = $pdo->prepare('SELECT id, notification_style, display_name FROM users WHERE id = ? LIMIT 1');
+        $rUser = $pdo->prepare('SELECT id, notification_style, display_name FROM dm_users WHERE id = ? LIMIT 1');
         $rUser->execute([(int)$req['requester_id']]);
         $requester = $rUser->fetch();
         if ($requester) {
@@ -229,7 +229,7 @@ final class FriendsController
         $meId = (int)$me['id'];
         $pdo = Db::pdo();
 
-        $del = $pdo->prepare('DELETE FROM friendships WHERE id = ? AND status = "PENDING" AND (addressee_id = ? OR requester_id = ?)');
+        $del = $pdo->prepare('DELETE FROM dm_friendships WHERE id = ? AND status = "PENDING" AND (addressee_id = ? OR requester_id = ?)');
         $del->execute([$requestId, $meId, $meId]);
         Http::respond(['ok' => true]);
     }
@@ -243,13 +243,13 @@ final class FriendsController
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
-                'DELETE FROM friendships
+                'DELETE FROM dm_friendships
                  WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)'
             )->execute([$meId, $friendUserId, $friendUserId, $meId]);
 
             // Immediately revoke all per-friend habit visibility in both directions
             $pdo->prepare(
-                'DELETE FROM habit_friend_visibility
+                'DELETE FROM dm_habit_friend_visibility
                  WHERE (owner_id = ? AND friend_id = ?) OR (owner_id = ? AND friend_id = ?)'
             )->execute([$meId, $friendUserId, $friendUserId, $meId]);
 
@@ -284,10 +284,10 @@ final class FriendsController
 
         if (array_key_exists('setAll', $in)) {
             $canView = !empty($in['setAll']) ? 1 : 0;
-            $hStmt = $pdo->prepare('SELECT id FROM habits WHERE user_id = ? AND is_archived = 0');
+            $hStmt = $pdo->prepare('SELECT id FROM dm_habits WHERE user_id = ? AND is_archived = 0');
             $hStmt->execute([$meId]);
             $upsert = $pdo->prepare(
-                'INSERT INTO habit_friend_visibility (habit_id, owner_id, friend_id, can_view)
+                'INSERT INTO dm_habit_friend_visibility (habit_id, owner_id, friend_id, can_view)
                  VALUES (?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE can_view = VALUES(can_view)'
             );
@@ -297,13 +297,13 @@ final class FriendsController
         } elseif (!empty($in['habitId'])) {
             $habitId = (int)$in['habitId'];
             $canView = !empty($in['canView']) ? 1 : 0;
-            $own = $pdo->prepare('SELECT id FROM habits WHERE id = ? AND user_id = ? LIMIT 1');
+            $own = $pdo->prepare('SELECT id FROM dm_habits WHERE id = ? AND user_id = ? LIMIT 1');
             $own->execute([$habitId, $meId]);
             if (!$own->fetch()) {
                 Http::error('NOT_FOUND', 'Habit not found.', 404);
             }
             $pdo->prepare(
-                'INSERT INTO habit_friend_visibility (habit_id, owner_id, friend_id, can_view)
+                'INSERT INTO dm_habit_friend_visibility (habit_id, owner_id, friend_id, can_view)
                  VALUES (?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE can_view = VALUES(can_view)'
             )->execute([$habitId, $meId, $friendUserId, $canView]);
@@ -323,7 +323,7 @@ final class FriendsController
 
         $uStmt = $pdo->prepare(
             'SELECT id, username, display_name, friend_code, notification_style, last_active_at
-             FROM users WHERE id = ? AND is_suspended = 0 LIMIT 1'
+             FROM dm_users WHERE id = ? AND is_suspended = 0 LIMIT 1'
         );
         $uStmt->execute([$friendUserId]);
         $friend = $uStmt->fetch();
@@ -335,8 +335,8 @@ final class FriendsController
         $hStmt = $pdo->prepare(
             'SELECT h.id, h.title, h.icon_key, h.color_hex, h.habit_type, h.tracking_type,
                     h.target_count, h.count_unit, h.frequency_type, h.created_epoch_day
-             FROM habits h
-             JOIN habit_friend_visibility v ON v.habit_id = h.id
+             FROM dm_habits h
+             JOIN dm_habit_friend_visibility v ON v.habit_id = h.id
              WHERE v.owner_id = ? AND v.friend_id = ? AND v.can_view = 1 AND h.is_archived = 0
              ORDER BY h.id ASC'
         );
@@ -349,7 +349,7 @@ final class FriendsController
         $sharedHabits = [];
         $logStmt = $pdo->prepare(
             'SELECT epoch_day, is_completed, is_frozen, completed_count
-             FROM habit_logs
+             FROM dm_habit_logs
              WHERE habit_id = ?
              ORDER BY epoch_day ASC'
         );
@@ -416,7 +416,7 @@ final class FriendsController
     private static function assertFriends(PDO $pdo, int $userA, int $userB): void
     {
         $chk = $pdo->prepare(
-            'SELECT id FROM friendships
+            'SELECT id FROM dm_friendships
              WHERE status = "ACCEPTED"
                AND ((requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?))
              LIMIT 1'
@@ -431,8 +431,8 @@ final class FriendsController
     {
         $stmt = $pdo->prepare(
             'SELECT h.id, h.title, h.icon_key, h.color_hex, COALESCE(v.can_view, 0) AS can_view
-             FROM habits h
-             LEFT JOIN habit_friend_visibility v
+             FROM dm_habits h
+             LEFT JOIN dm_habit_friend_visibility v
                ON v.habit_id = h.id AND v.owner_id = ? AND v.friend_id = ?
              WHERE h.user_id = ? AND h.is_archived = 0
              ORDER BY h.id ASC'

@@ -11,7 +11,7 @@ $inviterHandle = '';
 if ($code !== '') {
     try {
         $pdo = Db::pdo();
-        $stmt = $pdo->prepare('SELECT display_name, username FROM users WHERE friend_code = ? OR username = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT display_name, username FROM dm_users WHERE friend_code = ? OR username = ? LIMIT 1');
         $stmt->execute([strtoupper($code), strtolower($code)]);
         $row = $stmt->fetch();
         if ($row) {
