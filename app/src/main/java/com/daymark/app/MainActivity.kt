@@ -1,16 +1,26 @@
 package com.daymark.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import com.daymark.app.reminders.HabitReminderScheduler
 import com.daymark.app.security.AppLockManager
 import com.daymark.app.ui.DayMarkApp
 import com.daymark.app.ui.DayMarkViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.io.File
 
 class MainActivity : FragmentActivity() {
@@ -19,10 +29,40 @@ class MainActivity : FragmentActivity() {
     private var suppressNextRelock: Boolean = false
     private var hasPausedOnce: Boolean = false
     private var pendingInstallApk: File? = null
+    private var pendingAfterNotifGrant: (() -> Unit)? = null
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { HabitReminderScheduler.rescheduleAll(applicationContext) }
+            }
+            pendingAfterNotifGrant?.invoke()
+            Toast.makeText(this, "Notifications enabled ✓", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(
+                this,
+                "Allow notifications in Settings so DayMark can remind you on time.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        pendingAfterNotifGrant = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Proactively ask for notification permission on Android 13+ if user already has reminders enabled
+        lifecycleScope.launch(Dispatchers.IO) {
+            val app = application as DayMarkApplication
+            val hasReminders = app.repository.getActiveHabitsSync().any { it.reminderEnabled } ||
+                app.preferences.currentSettings().streakSaverEnabled
+            if (hasReminders && !HabitReminderScheduler.hasNotificationPermission(this@MainActivity)) {
+                runOnUiThread { requestNotificationPermissionIfNeeded(openSettingsIfBlocked = false) }
+            }
+        }
 
         setContent {
             val biometricAvailable = AppLockManager.canUseBiometrics(this)
@@ -30,6 +70,17 @@ class MainActivity : FragmentActivity() {
                 viewModel = viewModel,
                 biometricAvailable = biometricAvailable,
                 onSuppressRelock = { suppressNextRelock = true },
+                onRequestNotificationPermission = { openSettingsIfBlocked, onGranted ->
+                    requestNotificationPermissionIfNeeded(openSettingsIfBlocked, onGranted)
+                },
+                onOpenExactAlarmSettings = {
+                    suppressNextRelock = true
+                    openExactAlarmSettings()
+                },
+                onOpenBatterySettings = {
+                    suppressNextRelock = true
+                    openBatterySettings()
+                },
                 onShareFile = { uri, mime, title ->
                     suppressNextRelock = true
                     shareFileUri(uri, mime, title)
@@ -54,7 +105,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // If user just returned from granting "Install unknown apps", immediately launch installer
         pendingInstallApk?.let { apk ->
             if (packageManager.canRequestPackageInstalls()) {
                 pendingInstallApk = null
@@ -77,6 +127,77 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations) {
             hasPausedOnce = true
             viewModel.onAppBackgrounded()
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded(
+        openSettingsIfBlocked: Boolean = false,
+        onAlreadyGranted: (() -> Unit)? = null
+    ) {
+        if (HabitReminderScheduler.hasNotificationPermission(this)) {
+            onAlreadyGranted?.invoke()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val runtimeGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!runtimeGranted) {
+                pendingAfterNotifGrant = onAlreadyGranted
+                suppressNextRelock = true
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        if (openSettingsIfBlocked) {
+            suppressNextRelock = true
+            openAppNotificationSettings()
+        }
+    }
+
+    private fun openAppNotificationSettings() {
+        runCatching {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+            startActivity(intent)
+        }.onFailure {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                )
+            }
+        }
+    }
+
+    private fun openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                )
+            }.onFailure { openAppNotificationSettings() }
+        } else {
+            openAppNotificationSettings()
+        }
+    }
+
+    private fun openBatterySettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }.onFailure {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                )
+            }
         }
     }
 

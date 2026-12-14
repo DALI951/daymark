@@ -1,7 +1,6 @@
 ## New Features
-- Fixed weekly, monthly, and flexible-period habits so they only appear on their scheduled days across Home, progress rings, and the Today widget (with an optional All tab to browse resting habits)
-- Added full-screen AMOLED Focus Timer (Countdown & Stopwatch) with breathing glow, duration presets, screen-awake lock, and automatic session logging
-- Added Streak Freeze shields (earn +1 every 7 check-ins) to protect streaks and Habit Score on sick or rest days
-- Upgraded Habit Score with Smart Insights: Perfect Day counter, 7-Day Momentum delta, Weekly Rhythm breakdown, and automatic Habit Power Pair correlation discovery
-- Added Live Clean-Time Counter and Relapse Reflection logger for Quit Habits
-- Added Full 365-Day Year-in-Pixels heatmap in Habit Analytics, opt-in Habit Templates library, Routine time-of-day filters, Atomic Habits Cue triggers, long-press Quick Action sheet, haptic feedback, and evening Streak Saver alerts
+- Rebuilt notifications with exact AlarmManager scheduling (with boot, update, and timezone recovery) and automatic Android 13-16 notification permission requests so reminders fire reliably even in Doze mode
+- Added Smart Escalating Reminders: get reminded -60m, -45m, -30m, -15m, and -5m before your set time, right on time, and every 15 minutes after until you check off the habit
+- Added one-tap "Mark Done" and "Snooze 30m" action buttons directly inside notifications — checking off a habit immediately dismisses the alert and stops remaining nudges for the day
+- Upgraded notification channel to high-priority heads-up banners with sound, vibration, and a sharp status-bar checkmark icon
+- Added exact minute Time Picker, Notification Health checks (Permission, Exact Alarms, Background Battery), and an instant "Send Test Notification" button in General Settings and Add Habit

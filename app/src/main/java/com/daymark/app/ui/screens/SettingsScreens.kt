@@ -2,7 +2,12 @@ package com.daymark.app.ui.screens
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.daymark.app.reminders.HabitReminderScheduler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +52,8 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.AccessAlarm
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Reorder
@@ -926,9 +933,30 @@ fun GeneralSettingsScreen(
     onSoundChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onStreakSaverChange: (Boolean) -> Unit,
-    onStreakSaverTimeChange: (Int, Int) -> Unit
+    onStreakSaverTimeChange: (Int, Int) -> Unit,
+    onRequestNotificationPermission: (openSettingsIfBlocked: Boolean, onGranted: (() -> Unit)?) -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notifAllowed by remember { mutableStateOf(HabitReminderScheduler.hasNotificationPermission(context)) }
+    var exactAllowed by remember { mutableStateOf(HabitReminderScheduler.canScheduleExactAlarms(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(HabitReminderScheduler.isIgnoringBatteryOptimizations(context)) }
+
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notifAllowed = HabitReminderScheduler.hasNotificationPermission(context)
+                exactAllowed = HabitReminderScheduler.canScheduleExactAlarms(context)
+                batteryUnrestricted = HabitReminderScheduler.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     BackHandler { onBack() }
 
     val weekLabel = when (settings.weekStartDay) {
@@ -1009,7 +1037,63 @@ fun GeneralSettingsScreen(
                     }
                 )
             }
-            Spacer(Modifier.height(24.dp))
+
+            Spacer(Modifier.height(22.dp))
+            Text(
+                text = "Notifications & Reliability",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.textSecondary
+            )
+            Spacer(Modifier.height(6.dp))
+            GeneralBadgeRow(
+                icon = Icons.Rounded.NotificationsActive,
+                label = "Notifications Permission",
+                badgeText = if (notifAllowed) "Allowed" else "Enable",
+                onClick = {
+                    onRequestNotificationPermission(true) {
+                        notifAllowed = HabitReminderScheduler.hasNotificationPermission(context)
+                    }
+                }
+            )
+            HorizontalDivider(color = Color(0xFF141414))
+            GeneralBadgeRow(
+                icon = Icons.Rounded.AccessAlarm,
+                label = "Exact Time Alarms",
+                badgeText = if (exactAllowed) "Active" else "Allow",
+                onClick = onOpenExactAlarmSettings
+            )
+            HorizontalDivider(color = Color(0xFF141414))
+            GeneralBadgeRow(
+                icon = Icons.Rounded.BatteryChargingFull,
+                label = "Background Battery",
+                badgeText = if (batteryUnrestricted) "Unrestricted" else "Set Free",
+                onClick = onOpenBatterySettings
+            )
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = {
+                    onRequestNotificationPermission(true) {
+                        val sent = HabitReminderScheduler.sendTestNotification(context)
+                        notifAllowed = HabitReminderScheduler.hasNotificationPermission(context)
+                        Toast.makeText(
+                            context,
+                            if (sent) "Test notification sent! Check your status bar." else "Please enable notifications for DayMark.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Send Test Notification Now", fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(28.dp))
         }
     }
 }

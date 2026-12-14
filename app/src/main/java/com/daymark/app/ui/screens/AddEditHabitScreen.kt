@@ -1,7 +1,11 @@
 package com.daymark.app.ui.screens
 
+import android.app.TimePickerDialog
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.platform.LocalContext
+import com.daymark.app.reminders.HabitReminderScheduler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -85,10 +89,12 @@ fun AddEditHabitScreen(
     existingHabit: HabitEntity?,
     categories: List<CategoryEntity>,
     defaultAccentHex: Long,
+    onRequestNotificationPermission: (openSettingsIfBlocked: Boolean, onGranted: (() -> Unit)?) -> Unit,
     onBack: () -> Unit,
     onSave: (HabitEntity) -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    val context = LocalContext.current
 
     var title by remember(existingHabit) { mutableStateOf(existingHabit?.title.orEmpty()) }
     var description by remember(existingHabit) { mutableStateOf(existingHabit?.description.orEmpty()) }
@@ -814,7 +820,12 @@ fun AddEditHabitScreen(
                         Text("Set Reminder", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         DayMarkSwitch(
                             checked = reminderEnabled,
-                            onCheckedChange = { reminderEnabled = it },
+                            onCheckedChange = { enabled ->
+                                reminderEnabled = enabled
+                                if (enabled) {
+                                    onRequestNotificationPermission(false, null)
+                                }
+                            },
                             activeColor = selectedColor,
                             outlineWhenOff = true
                         )
@@ -826,19 +837,103 @@ fun AddEditHabitScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Daily Time", color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Column {
+                                Text("Target Time", color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "Tap time to pick exact minute",
+                                    fontSize = 11.sp,
+                                    color = colors.textMuted
+                                )
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TimeStepperChip(
                                     value = "%02d".format(reminderHour),
                                     onMinus = { reminderHour = (reminderHour + 23) % 24 },
-                                    onPlus = { reminderHour = (reminderHour + 1) % 24 }
+                                    onPlus = { reminderHour = (reminderHour + 1) % 24 },
+                                    onValueClick = {
+                                        TimePickerDialog(
+                                            context,
+                                            { _, h, m ->
+                                                reminderHour = h
+                                                reminderMinute = m
+                                            },
+                                            reminderHour,
+                                            reminderMinute,
+                                            true
+                                        ).show()
+                                    }
                                 )
                                 Text(":", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                                 TimeStepperChip(
                                     value = "%02d".format(reminderMinute),
-                                    onMinus = { reminderMinute = (reminderMinute + 55) % 60 },
-                                    onPlus = { reminderMinute = (reminderMinute + 5) % 60 }
+                                    onMinus = { reminderMinute = (reminderMinute + 59) % 60 },
+                                    onPlus = { reminderMinute = (reminderMinute + 1) % 60 },
+                                    onValueClick = {
+                                        TimePickerDialog(
+                                            context,
+                                            { _, h, m ->
+                                                reminderHour = h
+                                                reminderMinute = m
+                                            },
+                                            reminderHour,
+                                            reminderMinute,
+                                            true
+                                        ).show()
+                                    }
                                 )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceElevated)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Smart Escalating Reminders (Active)",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = selectedColor
+                            )
+                            Text(
+                                text = "Alerts at -60m, -45m, -30m, -15m, -5m before %02d:%02d, right on time, then every 15m after until you check it off.".format(
+                                    reminderHour,
+                                    reminderMinute
+                                ),
+                                fontSize = 12.sp,
+                                color = colors.textSecondary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(selectedColor.copy(alpha = 0.18f))
+                                        .clickable {
+                                            onRequestNotificationPermission(true) {
+                                                val ok = HabitReminderScheduler.sendTestNotification(context)
+                                                Toast.makeText(
+                                                    context,
+                                                    if (ok) "Test notification sent!" else "Enable notifications in Android Settings",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "Send Test Alert",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = selectedColor
+                                    )
+                                }
                             }
                         }
                     }
@@ -1139,7 +1234,8 @@ private fun FormSectionCard(
 private fun TimeStepperChip(
     value: String,
     onMinus: () -> Unit,
-    onPlus: () -> Unit
+    onPlus: () -> Unit,
+    onValueClick: (() -> Unit)? = null
 ) {
     val colors = LocalDayMarkColors.current
     Row(
@@ -1162,7 +1258,9 @@ private fun TimeStepperChip(
             text = value,
             color = colors.textPrimary,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp)
+            modifier = Modifier
+                .then(if (onValueClick != null) Modifier.clickable(onClick = onValueClick) else Modifier)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
         )
         Icon(
             Icons.Rounded.Add,

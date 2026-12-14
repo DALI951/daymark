@@ -154,6 +154,7 @@ class HabitRepository(
         }
 
         dao.upsertLog(updated)
+        syncReminderAfterChange(habit, date, updated.isCompleted || updated.isFrozen)
         DayMarkWidgetUpdater.updateAll(context)
         return !wasCompleted && updated.isCompleted
     }
@@ -175,6 +176,7 @@ class HabitRepository(
             timerSecondsSpent = existing?.timerSecondsSpent ?: 0
         )
         dao.upsertLog(updated)
+        syncReminderAfterChange(habit, date, updated.isCompleted || updated.isFrozen)
         DayMarkWidgetUpdater.updateAll(context)
         return !wasCompleted && updated.isCompleted
     }
@@ -198,6 +200,7 @@ class HabitRepository(
             timerSecondsSpent = existing?.timerSecondsSpent ?: 0
         )
         dao.upsertLog(updated)
+        syncReminderAfterChange(habit, date, updated.isCompleted || updated.isFrozen)
         DayMarkWidgetUpdater.updateAll(context)
         return !wasCompleted && updated.isCompleted
     }
@@ -211,6 +214,7 @@ class HabitRepository(
         val existing = dao.getLog(habit.id, epochDay)
         if (existing?.isFrozen == true && !existing.isCompleted) {
             dao.upsertLog(existing.copy(isFrozen = false, updatedAtMillis = System.currentTimeMillis()))
+            syncReminderAfterChange(habit, date, fulfilled = false)
             DayMarkWidgetUpdater.updateAll(context)
             return false to "Streak Freeze removed"
         }
@@ -233,6 +237,7 @@ class HabitRepository(
             isFrozen = true
         )
         dao.upsertLog(updated)
+        syncReminderAfterChange(habit, date, fulfilled = true)
         DayMarkWidgetUpdater.updateAll(context)
         return true to "Day frozen — streak protected ❄️"
     }
@@ -274,6 +279,7 @@ class HabitRepository(
             updatedAtMillis = System.currentTimeMillis()
         )
         dao.upsertLog(updated)
+        syncReminderAfterChange(habit, date, updated.isCompleted || updated.isFrozen)
         DayMarkWidgetUpdater.updateAll(context)
         return !wasCompleted && updated.isCompleted
     }
@@ -306,7 +312,17 @@ class HabitRepository(
             updatedAtMillis = System.currentTimeMillis()
         )
         dao.upsertLog(updated)
+        syncReminderAfterChange(habit, today, fulfilled = false)
         DayMarkWidgetUpdater.updateAll(context)
+    }
+
+    private fun syncReminderAfterChange(habit: HabitEntity, date: LocalDate, fulfilled: Boolean) {
+        if (date != LocalDate.now()) return
+        if (fulfilled) {
+            HabitReminderScheduler.onHabitCompletedOrFrozenToday(context, habit)
+        } else if (habit.reminderEnabled && !habit.isArchived) {
+            HabitReminderScheduler.schedule(context, habit)
+        }
     }
 
     suspend fun saveNote(habitId: Long, date: LocalDate, note: String) {
@@ -338,9 +354,7 @@ class HabitRepository(
         logs: List<HabitLogEntity>
     ) {
         dao.replaceAllData(categories, habits, logs)
-        habits.filter { !it.isArchived && it.reminderEnabled }.forEach {
-            HabitReminderScheduler.schedule(context, it)
-        }
+        HabitReminderScheduler.rescheduleAll(context)
         DayMarkWidgetUpdater.updateAll(context)
     }
 }

@@ -39,6 +39,7 @@ import com.daymark.app.data.db.DayMarkDatabase
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.domain.HabitStreakEngine
+import com.daymark.app.reminders.HabitReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -63,9 +64,16 @@ class ToggleHabitWidgetAction : ActionCallback {
                 epochDay = todayEpoch,
                 completedCount = if (nowDone) habit.targetCount.coerceAtLeast(1) else 0,
                 isCompleted = nowDone,
-                note = existing?.note.orEmpty()
+                note = existing?.note.orEmpty(),
+                isFrozen = false,
+                timerSecondsSpent = existing?.timerSecondsSpent ?: 0
             )
         )
+        if (nowDone) {
+            HabitReminderScheduler.onHabitCompletedOrFrozenToday(context, habit)
+        } else if (habit.reminderEnabled && !habit.isArchived) {
+            HabitReminderScheduler.schedule(context, habit)
+        }
         DayMarkWidgetUpdater.updateAll(context)
     }
 }

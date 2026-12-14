@@ -90,6 +90,9 @@ fun DayMarkApp(
     viewModel: DayMarkViewModel,
     biometricAvailable: Boolean,
     onSuppressRelock: () -> Unit,
+    onRequestNotificationPermission: (openSettingsIfBlocked: Boolean, onGranted: (() -> Unit)?) -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onShareFile: (Uri, String, String) -> Unit,
     onInstallUpdateApk: (File) -> Unit,
     onRequestBiometricUnlock: () -> Unit
@@ -233,8 +236,14 @@ fun DayMarkApp(
                                     existingHabit = existing,
                                     categories = uiState.categories,
                                     defaultAccentHex = uiState.settings.accentColorHex,
+                                    onRequestNotificationPermission = { openIfBlocked, onGranted ->
+                                        onRequestNotificationPermission(openIfBlocked, onGranted)
+                                    },
                                     onBack = ::navigateBack,
                                     onSave = { entity ->
+                                        if (entity.reminderEnabled) {
+                                            onRequestNotificationPermission(false, null)
+                                        }
                                         viewModel.saveHabit(entity) { navigateBack() }
                                     }
                                 )
@@ -403,8 +412,14 @@ fun DayMarkApp(
                                     onConfettiChange = viewModel::setConfettiEnabled,
                                     onSoundChange = viewModel::setSoundEnabled,
                                     onHapticsChange = viewModel::setHapticsEnabled,
-                                    onStreakSaverChange = viewModel::setStreakSaverEnabled,
-                                    onStreakSaverTimeChange = viewModel::setStreakSaverTime
+                                    onStreakSaverChange = { enabled ->
+                                        if (enabled) onRequestNotificationPermission(false, null)
+                                        viewModel.setStreakSaverEnabled(enabled)
+                                    },
+                                    onStreakSaverTimeChange = viewModel::setStreakSaverTime,
+                                    onRequestNotificationPermission = onRequestNotificationPermission,
+                                    onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                                    onOpenBatterySettings = onOpenBatterySettings
                                 )
                             }
 

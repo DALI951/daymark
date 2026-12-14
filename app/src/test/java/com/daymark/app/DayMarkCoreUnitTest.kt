@@ -10,6 +10,7 @@ import com.daymark.app.data.model.TimeOfDay
 import com.daymark.app.data.model.TrackingType
 import com.daymark.app.domain.HabitStreakEngine
 import com.daymark.app.domain.TimelineEventKind
+import com.daymark.app.reminders.ReminderCascadeEngine
 import com.daymark.app.security.AppLockManager
 import com.daymark.app.update.ReleaseNotesParser
 import org.junit.Assert.assertEquals
@@ -19,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 class DayMarkCoreUnitTest {
 
@@ -274,5 +276,73 @@ class DayMarkCoreUnitTest {
         val (hash, salt) = AppLockManager.createSaltedPinHash("2580")
         assertTrue(AppLockManager.verifyPin("2580", hash, salt))
         assertFalse(AppLockManager.verifyPin("1234", hash, salt))
+    }
+
+    @Test
+    fun reminderCascadeFiresEvery15MinBeforeCloseAtTimeAndAfterUntilChecked() {
+        val day = LocalDate.of(2026, 12, 14) // Monday
+        val habit = HabitEntity(
+            id = 55L,
+            title = "Workout",
+            frequencyType = FrequencyType.EVERYDAY.name,
+            reminderEnabled = true,
+            reminderHour = 10,
+            reminderMinute = 0,
+            cueTrigger = "Put on gym shoes"
+        )
+
+        // Starting at 08:30 -> expects exact sequence: -60, -45, -30, -15, -5, 0, +15, +30, +45, +60
+        var cursor = LocalDateTime.of(day, java.time.LocalTime.of(8, 30))
+        val observedOffsets = mutableListOf<Int>()
+        repeat(10) {
+            val slot = ReminderCascadeEngine.nextReminderSlot(habit, emptyList(), cursor)
+            assertNotNull(slot)
+            observedOffsets += slot!!.offsetMinutes
+            assertEquals(day, slot.targetDate)
+            cursor = slot.triggerDateTime.plusSeconds(20)
+        }
+        assertEquals(listOf(-60, -45, -30, -15, -5, 0, 15, 30, 45, 60), observedOffsets)
+
+        // Verify copy changes appropriately across stages
+        val (preTitle, _) = ReminderCascadeEngine.buildNotificationCopy(habit, -60)
+        assertTrue(preTitle.contains("1 hour"))
+        val (closeTitle, _) = ReminderCascadeEngine.buildNotificationCopy(habit, -5)
+        assertTrue(closeTitle.contains("5 min"))
+        val (nowTitle, _) = ReminderCascadeEngine.buildNotificationCopy(habit, 0)
+        assertTrue(nowTitle.contains("NOW"))
+        val (overdueTitle, _) = ReminderCascadeEngine.buildNotificationCopy(habit, 30)
+        assertTrue(overdueTitle.contains("Overdue") && overdueTitle.contains("30 min"))
+
+        // Once checked off at 10:20, ALL remaining today nudges stop and next slot jumps to tomorrow 09:00 (-60m)!
+        val doneLog = listOf(HabitLogEntity(55L, day.toEpochDay(), 1, true))
+        val afterDone = ReminderCascadeEngine.nextReminderSlot(
+            habit = habit,
+            logs = doneLog,
+            now = LocalDateTime.of(day, java.time.LocalTime.of(10, 20))
+        )
+        assertNotNull(afterDone)
+        assertEquals(day.plusDays(1), afterDone!!.targetDate)
+        assertEquals(-60, afterDone.offsetMinutes)
+        assertEquals(LocalDateTime.of(day.plusDays(1), java.time.LocalTime.of(9, 0)), afterDone.triggerDateTime)
+    }
+
+    @Test
+    fun reminderCascadeRespectsWeeklySchedule() {
+        // 2026-12-14 is Monday; Friday is 2026-12-18
+        val mondayMorning = LocalDateTime.of(2026, 12, 14, 8, 0)
+        val fridayHabit = HabitEntity(
+            id = 56L,
+            title = "Weekly Review",
+            frequencyType = FrequencyType.SPECIFIC_DAYS_OF_WEEK.name,
+            frequencyDaysCsv = "5", // Friday only
+            reminderEnabled = true,
+            reminderHour = 18,
+            reminderMinute = 0
+        )
+        val next = ReminderCascadeEngine.nextReminderSlot(fridayHabit, emptyList(), mondayMorning)
+        assertNotNull(next)
+        assertEquals(LocalDate.of(2026, 12, 18), next!!.targetDate)
+        assertEquals(-60, next.offsetMinutes)
+        assertEquals(LocalDateTime.of(2026, 12, 18, 17, 0), next.triggerDateTime)
     }
 }
