@@ -1,0 +1,197 @@
+-- DayMark Social, Challenges & Admin Schema (InnoDB, utf8mb4)
+-- NOTE: Daily personal habit notes are intentionally NOT stored on the server.
+
+SET NAMES utf8mb4;
+SET time_zone = '+00:00';
+
+CREATE TABLE IF NOT EXISTS users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(190) NOT NULL,
+    password_hash VARCHAR(255) NULL,
+    google_sub VARCHAR(190) NULL,
+    username VARCHAR(32) NULL,
+    display_name VARCHAR(80) NOT NULL DEFAULT '',
+    friend_code VARCHAR(16) NOT NULL,
+    notification_style ENUM('FEMALE', 'MALE') NOT NULL DEFAULT 'MALE',
+    profile_completed TINYINT(1) NOT NULL DEFAULT 0,
+    is_admin TINYINT(1) NOT NULL DEFAULT 0,
+    is_suspended TINYINT(1) NOT NULL DEFAULT 0,
+    last_active_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_users_email (email),
+    UNIQUE KEY uq_users_google_sub (google_sub),
+    UNIQUE KEY uq_users_username (username),
+    UNIQUE KEY uq_users_friend_code (friend_code),
+    KEY idx_users_last_active (last_active_at),
+    KEY idx_users_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    revoked_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_refresh_token_hash (token_hash),
+    KEY idx_refresh_user (user_id),
+    CONSTRAINT fk_refresh_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS device_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    fcm_token VARCHAR(512) NOT NULL,
+    platform VARCHAR(20) NOT NULL DEFAULT 'android',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_device_token (fcm_token(255)),
+    KEY idx_device_user (user_id),
+    CONSTRAINT fk_device_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS friendships (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    requester_id BIGINT UNSIGNED NOT NULL,
+    addressee_id BIGINT UNSIGNED NOT NULL,
+    status ENUM('PENDING', 'ACCEPTED') NOT NULL DEFAULT 'PENDING',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_friendship_pair (requester_id, addressee_id),
+    KEY idx_friendship_addressee (addressee_id, status),
+    KEY idx_friendship_requester (requester_id, status),
+    CONSTRAINT fk_friend_req FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_friend_addr FOREIGN KEY (addressee_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS habits (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    client_uuid VARCHAR(64) NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    description VARCHAR(500) NOT NULL DEFAULT '',
+    color_hex BIGINT NOT NULL DEFAULT 4294956544,
+    icon_key VARCHAR(64) NOT NULL DEFAULT 'sun',
+    habit_type VARCHAR(24) NOT NULL DEFAULT 'BUILD',
+    frequency_type VARCHAR(32) NOT NULL DEFAULT 'EVERYDAY',
+    frequency_days_csv VARCHAR(64) NOT NULL DEFAULT '',
+    target_days_per_period INT NOT NULL DEFAULT 3,
+    period_unit VARCHAR(24) NOT NULL DEFAULT 'WEEK',
+    tracking_type VARCHAR(24) NOT NULL DEFAULT 'TICK',
+    target_count INT NOT NULL DEFAULT 1,
+    count_unit VARCHAR(40) NOT NULL DEFAULT '',
+    checklist_items_json TEXT NOT NULL,
+    timer_target_minutes INT NOT NULL DEFAULT 15,
+    time_of_day VARCHAR(24) NOT NULL DEFAULT 'ANYTIME',
+    is_archived TINYINT(1) NOT NULL DEFAULT 0,
+    created_epoch_day BIGINT NOT NULL DEFAULT 0,
+    updated_at_millis BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_habit_user_uuid (user_id, client_uuid),
+    KEY idx_habits_user (user_id, is_archived),
+    CONSTRAINT fk_habit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Intentionally NO note column: personal daily notes stay strictly on-device.
+CREATE TABLE IF NOT EXISTS habit_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    habit_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    epoch_day BIGINT NOT NULL,
+    completed_count INT NOT NULL DEFAULT 0,
+    is_completed TINYINT(1) NOT NULL DEFAULT 0,
+    completed_checklist_json TEXT NOT NULL,
+    is_frozen TINYINT(1) NOT NULL DEFAULT 0,
+    timer_seconds_spent INT NOT NULL DEFAULT 0,
+    updated_at_millis BIGINT NOT NULL DEFAULT 0,
+    UNIQUE KEY uq_habit_log_day (habit_id, epoch_day),
+    KEY idx_habit_logs_user_day (user_id, epoch_day),
+    CONSTRAINT fk_log_habit FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE,
+    CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS habit_friend_visibility (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    habit_id BIGINT UNSIGNED NOT NULL,
+    owner_id BIGINT UNSIGNED NOT NULL,
+    friend_id BIGINT UNSIGNED NOT NULL,
+    can_view TINYINT(1) NOT NULL DEFAULT 0,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_habit_friend_vis (habit_id, friend_id),
+    KEY idx_vis_owner_friend (owner_id, friend_id, can_view),
+    CONSTRAINT fk_vis_habit FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE,
+    CONSTRAINT fk_vis_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_vis_friend FOREIGN KEY (friend_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS challenges (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    creator_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    description VARCHAR(500) NOT NULL DEFAULT '',
+    icon_key VARCHAR(64) NOT NULL DEFAULT 'trophy',
+    color_hex BIGINT NOT NULL DEFAULT 4294956544,
+    habit_type VARCHAR(24) NOT NULL DEFAULT 'BUILD',
+    tracking_type VARCHAR(24) NOT NULL DEFAULT 'TICK',
+    target_count INT NOT NULL DEFAULT 1,
+    count_unit VARCHAR(40) NOT NULL DEFAULT '',
+    timer_target_minutes INT NOT NULL DEFAULT 15,
+    checklist_items_json TEXT NOT NULL,
+    frequency_type VARCHAR(32) NOT NULL DEFAULT 'EVERYDAY',
+    frequency_days_csv VARCHAR(64) NOT NULL DEFAULT '',
+    target_days_per_period INT NOT NULL DEFAULT 3,
+    period_unit VARCHAR(24) NOT NULL DEFAULT 'WEEK',
+    duration_type ENUM('ONGOING', 'FIXED') NOT NULL DEFAULT 'ONGOING',
+    start_epoch_day BIGINT NOT NULL,
+    end_epoch_day BIGINT NULL,
+    timezone VARCHAR(64) NOT NULL DEFAULT 'UTC',
+    status ENUM('ACTIVE', 'COMPLETED') NOT NULL DEFAULT 'ACTIVE',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_challenges_status (status),
+    CONSTRAINT fk_challenge_creator FOREIGN KEY (creator_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS challenge_members (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    challenge_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    status ENUM('INVITED', 'ACCEPTED', 'DECLINED') NOT NULL DEFAULT 'INVITED',
+    total_points INT NOT NULL DEFAULT 0,
+    joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_challenge_member (challenge_id, user_id),
+    KEY idx_member_user_status (user_id, status),
+    CONSTRAINT fk_cm_challenge FOREIGN KEY (challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
+    CONSTRAINT fk_cm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS challenge_checkins (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    challenge_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    epoch_day BIGINT NOT NULL,
+    completed_count INT NOT NULL DEFAULT 0,
+    completed_checklist_json TEXT NOT NULL,
+    timer_seconds_spent INT NOT NULL DEFAULT 0,
+    is_completed TINYINT(1) NOT NULL DEFAULT 0,
+    rank_order INT NULL,
+    points_awarded INT NOT NULL DEFAULT 0,
+    checked_in_at DATETIME(6) NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_challenge_checkin (challenge_id, user_id, epoch_day),
+    KEY idx_checkin_challenge_day (challenge_id, epoch_day, is_completed, checked_in_at),
+    CONSTRAINT fk_cc_challenge FOREIGN KEY (challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
+    CONSTRAINT fk_cc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_broadcasts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    admin_id BIGINT UNSIGNED NOT NULL,
+    target_type ENUM('ALL', 'FEMALE', 'MALE', 'USER') NOT NULL DEFAULT 'ALL',
+    target_user_id BIGINT UNSIGNED NULL,
+    title VARCHAR(160) NOT NULL,
+    body VARCHAR(500) NOT NULL,
+    sent_count INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_broadcast_created (created_at),
+    CONSTRAINT fk_broadcast_admin FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
