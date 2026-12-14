@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DayMark Admin Dashboard</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Login View -->
+  <div id="loginView" class="login-shell">
+    <div class="login-card">
+      <div class="brand-pill">DAYMARK ADMIN</div>
+      <h1>Sign in to Dashboard</h1>
+      <p class="muted">Monitor users, active challenges, leaderboards, and push broadcasts.</p>
+      <form id="loginForm">
+        <label>Admin Email
+          <input type="email" id="loginEmail" required placeholder="admin@daymark.app" />
+        </label>
+        <label>Password
+          <input type="password" id="loginPassword" required placeholder="••••••••" />
+        </label>
+        <div id="loginError" class="error-banner hidden"></div>
+        <button type="submit" class="btn btn-primary full">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="logo-dot"></div>
+        <div>
+          <div class="brand-name">DayMark</div>
+          <div class="brand-sub">Admin Console</div>
+        </div>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active" data-tab="overview">Overview</button>
+        <button class="nav-item" data-tab="users">Users</button>
+        <button class="nav-item" data-tab="challenges">Challenges &amp; Leaderboards</button>
+        <button class="nav-item" data-tab="broadcast">Push Broadcast</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="adminIdentity" class="muted small"></div>
+        <button id="logoutBtn" class="btn btn-ghost full">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <h2 id="pageTitle">Overview</h2>
+        <button id="refreshBtn" class="btn btn-ghost">↻ Refresh</button>
+      </header>
+
+      <!-- Overview Tab -->
+      <section id="tab-overview" class="tab-panel">
+        <div class="kpi-grid" id="kpiGrid"></div>
+        <div class="two-col">
+          <div class="panel">
+            <h3>Signups (Last 14 Days)</h3>
+            <div id="signupsChart" class="chart-box"></div>
+          </div>
+          <div class="panel">
+            <h3>Notification Style Split</h3>
+            <div id="genderSplit"></div>
+            <p class="muted small" style="margin-top:16px;">Personal daily notes stay strictly on users' devices and are never stored or visible here.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Users Tab -->
+      <section id="tab-users" class="tab-panel hidden">
+        <div class="toolbar">
+          <input type="search" id="userSearch" placeholder="Search @username, name, or email..." />
+          <select id="styleFilter">
+            <option value="">All Styles</option>
+            <option value="FEMALE">Women (Warm)</option>
+            <option value="MALE">Men (Banter)</option>
+          </select>
+        </div>
+        <div class="panel table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Style</th>
+                <th>Habits</th>
+                <th>Friends</th>
+                <th>Challenges</th>
+                <th>Last Active</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Challenges Tab -->
+      <section id="tab-challenges" class="tab-panel hidden">
+        <div id="challengesList" class="challenges-grid"></div>
+      </section>
+
+      <!-- Broadcast Tab -->
+      <section id="tab-broadcast" class="tab-panel hidden">
+        <div class="two-col">
+          <div class="panel">
+            <h3>Send Push Notification</h3>
+            <form id="broadcastForm">
+              <label>Target Audience
+                <select id="bcTarget">
+                  <option value="ALL">All Users</option>
+                  <option value="FEMALE">Women (Warm Style)</option>
+                  <option value="MALE">Men (Banter Style)</option>
+                  <option value="USER">Specific User ID</option>
+                </select>
+              </label>
+              <label id="bcUserIdWrap" class="hidden">User ID
+                <input type="number" id="bcUserId" min="1" placeholder="e.g. 42" />
+              </label>
+              <label>Notification Title
+                <input type="text" id="bcTitle" required maxlength="160" placeholder="Weekend Challenge Time!" />
+              </label>
+              <label>Message Body
+                <textarea id="bcBody" rows="4" required maxlength="500" placeholder="Write your message..."></textarea>
+              </label>
+              <div id="bcStatus" class="status-banner hidden"></div>
+              <button type="submit" class="btn btn-primary full">Send Push Broadcast</button>
+            </form>
+          </div>
+          <div class="panel">
+            <h3>Recent Broadcasts</h3>
+            <div id="broadcastHistory" class="history-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Password Reset Modal -->
+  <div id="resetModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Reset User Password</h3>
+      <p id="resetTargetLabel" class="muted small"></p>
+      <input type="password" id="resetNewPassword" minlength="6" placeholder="New password (min 6 chars)" />
+      <div class="modal-actions">
+        <button id="resetCancelBtn" class="btn btn-ghost">Cancel</button>
+        <button id="resetConfirmBtn" class="btn btn-primary">Update Password</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
