@@ -1,0 +1,681 @@
+<?php
+declare(strict_types=1);
+
+final class ChallengesController
+{
+    public static function pointsForRank(int $rank): int
+    {
+        if ($rank === 1) { return 10; }
+        if ($rank === 2) { return 7; }
+        if ($rank === 3) { return 5; }
+        return 2;
+    }
+
+    public static function listAll(): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $pdo = Db::pdo();
+
+        $stmt = $pdo->prepare(
+            'SELECT c.*, cm.status AS my_status, cm.total_points AS my_points,
+                    u.display_name AS creator_name, u.username AS creator_username
+             FROM challenge_members cm
+             JOIN challenges c ON c.id = cm.challenge_id
+             JOIN users u ON u.id = c.creator_id
+             WHERE cm.user_id = ? AND cm.status != "DECLINED"
+             ORDER BY c.created_at DESC'
+        );
+        $stmt->execute([$meId]);
+        $rows = $stmt->fetchAll();
+
+        $active = [];
+        $completed = [];
+        $invites = [];
+
+        foreach ($rows as $c) {
+            $c = self::syncChallengeLifecycle($pdo, $c);
+            $summary = self::formatChallengeSummary($pdo, $c, $meId);
+            if ($c['my_status'] === 'INVITED') {
+                if ($c['status'] === 'ACTIVE') {
+                    $invites[] = $summary;
+                }
+            } elseif ($c['status'] === 'COMPLETED') {
+                $completed[] = $summary;
+            } else {
+                $active[] = $summary;
+            }
+        }
+
+        Http::respond([
+            'active' => $active,
+            'completed' => $completed,
+            'invites' => $invites,
+        ]);
+    }
+
+    public static function create(): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $in = Http::jsonInput();
+
+        $title = trim((string)($in['title'] ?? ''));
+        if ($title === '' || mb_strlen($title) > 160) {
+            Http::error('INVALID_TITLE', 'Challenge title is required (max 160 chars).', 400);
+        }
+
+        $habitType = strtoupper(trim((string)($in['habitType'] ?? 'BUILD')));
+        if (!in_array($habitType, ['BUILD', 'QUIT'], true)) {
+            $habitType = 'BUILD';
+        }
+        $trackingType = strtoupper(trim((string)($in['trackingType'] ?? 'TICK')));
+        if (!in_array($trackingType, ['TICK', 'COUNT', 'TIMER', 'CHECKLIST'], true)) {
+            $trackingType = 'TICK';
+        }
+        $durationType = strtoupper(trim((string)($in['durationType'] ?? 'ONGOING')));
+        if (!in_array($durationType, ['ONGOING', 'FIXED'], true)) {
+            $durationType = 'ONGOING';
+        }
+        $tzName = trim((string)($in['timezone'] ?? 'UTC'));
+        try {
+            new DateTimeZone($tzName);
+        } catch (Throwable $e) {
+            $tzName = 'UTC';
+        }
+
+        $todayEpoch = self::todayEpochDayInTz($tzName);
+        $endEpoch = null;
+        if ($durationType === 'FIXED') {
+            $durationDays = max(1, min(365, (int)($in['durationDays'] ?? 7)));
+            $endEpoch = $todayEpoch + $durationDays - 1;
+        }
+
+        $inviteIds = is_array($in['inviteFriendIds'] ?? null)
+            ? array_values(array_unique(array_filter(array_map('intval', $in['inviteFriendIds']), static fn($id) => $id > 0 && $id !== $meId)))
+            : [];
+
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $ins = $pdo->prepare(
+                'INSERT INTO challenges (
+                    creator_id, title, description, icon_key, color_hex, habit_type,
+                    tracking_type, target_count, count_unit, timer_target_minutes, checklist_items_json,
+                    frequency_type, frequency_days_csv, target_days_per_period, period_unit,
+                    duration_type, start_epoch_day, end_epoch_day, timezone, status
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "ACTIVE")'
+            );
+            $ins->execute([
+                $meId,
+                mb_substr($title, 0, 160),
+                mb_substr((string)($in['description'] ?? ''), 0, 500),
+                substr((string)($in['iconKey'] ?? 'trophy'), 0, 64),
+                (int)($in['colorHex'] ?? 4294956544),
+                $habitType,
+                $trackingType,
+                max(1, (int)($in['targetCount'] ?? 1)),
+                mb_substr((string)($in['countUnit'] ?? ''), 0, 40),
+                max(1, (int)($in['timerTargetMinutes'] ?? 15)),
+                is_string($in['checklistItemsJson'] ?? null) ? $in['checklistItemsJson'] : '[]',
+                substr((string)($in['frequencyType'] ?? 'EVERYDAY'), 0, 32),
+                substr((string)($in['frequencyDaysCsv'] ?? ''), 0, 64),
+                max(1, (int)($in['targetDaysPerPeriod'] ?? 3)),
+                substr((string)($in['periodUnit'] ?? 'WEEK'), 0, 24),
+                $durationType,
+                $todayEpoch,
+                $endEpoch,
+                $tzName,
+            ]);
+            $challengeId = (int)$pdo->lastInsertId();
+
+            // Creator is auto-accepted
+            $pdo->prepare('INSERT INTO challenge_members (challenge_id, user_id, status, total_points) VALUES (?, ?, "ACCEPTED", 0)')
+                ->execute([$challengeId, $meId]);
+
+            // Invite accepted friends
+            $invitedUsers = [];
+            if (!empty($inviteIds)) {
+                $addMember = $pdo->prepare('INSERT IGNORE INTO challenge_members (challenge_id, user_id, status, total_points) VALUES (?, ?, "INVITED", 0)');
+                $chkFriend = $pdo->prepare(
+                    'SELECT u.id, u.notification_style
+                     FROM friendships f
+                     JOIN users u ON u.id = ?
+                     WHERE f.status = "ACCEPTED" AND u.is_suspended = 0
+                       AND ((f.requester_id = ? AND f.addressee_id = ?) OR (f.requester_id = ? AND f.addressee_id = ?))
+                     LIMIT 1'
+                );
+                foreach ($inviteIds as $fid) {
+                    $chkFriend->execute([$fid, $meId, $fid, $fid, $meId]);
+                    $fu = $chkFriend->fetch();
+                    if ($fu) {
+                        $addMember->execute([$challengeId, $fid]);
+                        $invitedUsers[] = $fu;
+                    }
+                }
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        // Send gendered FCM invites
+        $myName = $me['display_name'] !== '' ? (string)$me['display_name'] : ('@' . (string)$me['username']);
+        foreach ($invitedUsers as $iu) {
+            $copy = NotificationTemplates::challengeInvite((string)$iu['notification_style'], $myName, $title);
+            FcmService::sendToUser((int)$iu['id'], $copy['title'], $copy['body'], [
+                'type' => 'CHALLENGE_INVITE',
+                'challengeId' => (string)$challengeId,
+            ]);
+        }
+
+        Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId), 201);
+    }
+
+    public static function respond(int $challengeId): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $in = Http::jsonInput();
+        $action = strtoupper(trim((string)($in['action'] ?? '')));
+        if ($action !== 'ACCEPT' && $action !== 'DECLINE') {
+            Http::error('INVALID_ACTION', 'Action must be ACCEPT or DECLINE.', 400);
+        }
+
+        $pdo = Db::pdo();
+        $chk = $pdo->prepare('SELECT status FROM challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
+        $chk->execute([$challengeId, $meId]);
+        $row = $chk->fetch();
+        if (!$row) {
+            Http::error('NOT_FOUND', 'Challenge invite not found.', 404);
+        }
+
+        $newStatus = $action === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
+        $pdo->prepare('UPDATE challenge_members SET status = ? WHERE challenge_id = ? AND user_id = ?')
+            ->execute([$newStatus, $challengeId, $meId]);
+
+        if ($newStatus === 'DECLINED') {
+            Http::respond(['ok' => true, 'status' => 'DECLINED']);
+        }
+        Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+    }
+
+    public static function detail(int $challengeId): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $pdo = Db::pdo();
+        self::assertChallengeMember($pdo, $challengeId, $meId, false);
+        Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+    }
+
+    public static function upsertProgress(int $challengeId): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $in = Http::jsonInput();
+
+        // No Streak Freezes in challenges!
+        if (!empty($in['isFrozen'])) {
+            Http::error('FREEZE_NOT_ALLOWED', 'Streak Freezes are disabled in Challenge Habits.', 400);
+        }
+
+        $pdo = Db::pdo();
+        self::assertChallengeMember($pdo, $challengeId, $meId, true);
+
+        $newlyCompleted = false;
+        $awardedRank = 0;
+        $challengeTitle = '';
+        $serverTodayEpoch = 0;
+
+        $pdo->beginTransaction();
+        try {
+            // Lock challenge row to serialize concurrent check-ins cleanly (zero duplicate 1st place!)
+            $cStmt = $pdo->prepare('SELECT * FROM challenges WHERE id = ? FOR UPDATE');
+            $cStmt->execute([$challengeId]);
+            $challenge = $cStmt->fetch();
+            if (!$challenge) {
+                $pdo->rollBack();
+                Http::error('NOT_FOUND', 'Challenge not found.', 404);
+            }
+
+            $challenge = self::syncChallengeLifecycle($pdo, $challenge);
+            if ($challenge['status'] === 'COMPLETED') {
+                $pdo->rollBack();
+                Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
+            }
+
+            $challengeTitle = (string)$challenge['title'];
+            $serverTodayEpoch = self::todayEpochDayInTz((string)$challenge['timezone']);
+            $requestedEpoch = isset($in['epochDay']) ? (int)$in['epochDay'] : $serverTodayEpoch;
+
+            if ($requestedEpoch !== $serverTodayEpoch) {
+                $pdo->rollBack();
+                Http::error('TODAY_ONLY', 'Challenge check-ins are allowed for today only.', 400);
+            }
+
+            $completedCount = max(0, (int)($in['completedCount'] ?? 0));
+            $completedChecklistJson = is_string($in['completedChecklistJson'] ?? null) ? $in['completedChecklistJson'] : '[]';
+            $timerSeconds = max(0, (int)($in['timerSecondsSpent'] ?? 0));
+
+            // Determine completion based on tracking type
+            $trackingType = (string)$challenge['tracking_type'];
+            $isCompleted = !empty($in['isCompleted']);
+            if ($trackingType === 'COUNT') {
+                $isCompleted = $isCompleted || ($completedCount >= max(1, (int)$challenge['target_count']));
+            } elseif ($trackingType === 'TIMER') {
+                $isCompleted = $isCompleted || ($timerSeconds >= max(1, (int)$challenge['timer_target_minutes']) * 60);
+            } elseif ($trackingType === 'CHECKLIST') {
+                $items = json_decode((string)$challenge['checklist_items_json'], true);
+                $checked = json_decode($completedChecklistJson, true);
+                if (is_array($items) && count($items) > 0 && is_array($checked)) {
+                    $isCompleted = $isCompleted || (count(array_unique($checked)) >= count($items));
+                }
+            }
+
+            $existingStmt = $pdo->prepare(
+                'SELECT id, is_completed, checked_in_at FROM challenge_checkins
+                 WHERE challenge_id = ? AND user_id = ? AND epoch_day = ? LIMIT 1'
+            );
+            $existingStmt->execute([$challengeId, $meId, $serverTodayEpoch]);
+            $existing = $existingStmt->fetch();
+            $wasCompleted = $existing && (int)$existing['is_completed'] === 1;
+
+            if ($isCompleted) {
+                $nowMicro = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
+                if ($existing) {
+                    $checkedAt = $wasCompleted && !empty($existing['checked_in_at'])
+                        ? (string)$existing['checked_in_at']
+                        : $nowMicro;
+                    $pdo->prepare(
+                        'UPDATE challenge_checkins
+                         SET completed_count = ?, completed_checklist_json = ?, timer_seconds_spent = ?,
+                             is_completed = 1, checked_in_at = ?
+                         WHERE id = ?'
+                    )->execute([$completedCount, $completedChecklistJson, $timerSeconds, $checkedAt, (int)$existing['id']]);
+                } else {
+                    $pdo->prepare(
+                        'INSERT INTO challenge_checkins (
+                            challenge_id, user_id, epoch_day, completed_count, completed_checklist_json,
+                            timer_seconds_spent, is_completed, checked_in_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
+                    )->execute([$challengeId, $meId, $serverTodayEpoch, $completedCount, $completedChecklistJson, $timerSeconds, $nowMicro]);
+                }
+                if (!$wasCompleted) {
+                    $newlyCompleted = true;
+                }
+            } else {
+                // Partial progress (not completed yet) or unchecking
+                if ($existing) {
+                    $pdo->prepare(
+                        'UPDATE challenge_checkins
+                         SET completed_count = ?, completed_checklist_json = ?, timer_seconds_spent = ?,
+                             is_completed = 0, rank_order = NULL, points_awarded = 0, checked_in_at = NULL
+                         WHERE id = ?'
+                    )->execute([$completedCount, $completedChecklistJson, $timerSeconds, (int)$existing['id']]);
+                } else {
+                    $pdo->prepare(
+                        'INSERT INTO challenge_checkins (
+                            challenge_id, user_id, epoch_day, completed_count, completed_checklist_json,
+                            timer_seconds_spent, is_completed, rank_order, points_awarded, checked_in_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, 0, NULL)'
+                    )->execute([$challengeId, $meId, $serverTodayEpoch, $completedCount, $completedChecklistJson, $timerSeconds]);
+                }
+            }
+
+            $ranksMap = self::recalculateDayRanksAndTotals($pdo, $challengeId, $serverTodayEpoch);
+            $awardedRank = (int)($ranksMap[$meId] ?? 0);
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        // Notify unfinished friends with their Women/Men persona copy!
+        if ($newlyCompleted && $awardedRank > 0) {
+            self::notifyUnfinishedMembers($pdo, $challengeId, $meId, $me, $challengeTitle, $serverTodayEpoch, $awardedRank);
+        }
+
+        Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+    }
+
+    public static function uncheckToday(int $challengeId): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $pdo = Db::pdo();
+        self::assertChallengeMember($pdo, $challengeId, $meId, true);
+
+        $pdo->beginTransaction();
+        try {
+            $cStmt = $pdo->prepare('SELECT * FROM challenges WHERE id = ? FOR UPDATE');
+            $cStmt->execute([$challengeId]);
+            $challenge = $cStmt->fetch();
+            if (!$challenge) {
+                $pdo->rollBack();
+                Http::error('NOT_FOUND', 'Challenge not found.', 404);
+            }
+            $challenge = self::syncChallengeLifecycle($pdo, $challenge);
+            if ($challenge['status'] === 'COMPLETED') {
+                $pdo->rollBack();
+                Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
+            }
+            $todayEpoch = self::todayEpochDayInTz((string)$challenge['timezone']);
+            $pdo->prepare('DELETE FROM challenge_checkins WHERE challenge_id = ? AND user_id = ? AND epoch_day = ?')
+                ->execute([$challengeId, $meId, $todayEpoch]);
+
+            self::recalculateDayRanksAndTotals($pdo, $challengeId, $todayEpoch);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+    }
+
+    private static function recalculateDayRanksAndTotals(PDO $pdo, int $challengeId, int $epochDay): array
+    {
+        $rowsStmt = $pdo->prepare(
+            'SELECT id, user_id
+             FROM challenge_checkins
+             WHERE challenge_id = ? AND epoch_day = ? AND is_completed = 1
+             ORDER BY checked_in_at ASC, id ASC'
+        );
+        $rowsStmt->execute([$challengeId, $epochDay]);
+        $completedRows = $rowsStmt->fetchAll();
+
+        $updCheckin = $pdo->prepare('UPDATE challenge_checkins SET rank_order = ?, points_awarded = ? WHERE id = ?');
+        $ranksByUser = [];
+        $rank = 1;
+        foreach ($completedRows as $cr) {
+            $pts = self::pointsForRank($rank);
+            $updCheckin->execute([$rank, $pts, (int)$cr['id']]);
+            $ranksByUser[(int)$cr['user_id']] = $rank;
+            $rank++;
+        }
+
+        // Keep every member's cached total_points exact
+        $pdo->prepare(
+            'UPDATE challenge_members cm
+             SET total_points = COALESCE((
+                 SELECT SUM(cc.points_awarded)
+                 FROM challenge_checkins cc
+                 WHERE cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id AND cc.is_completed = 1
+             ), 0)
+             WHERE cm.challenge_id = ?'
+        )->execute([$challengeId]);
+
+        return $ranksByUser;
+    }
+
+    private static function notifyUnfinishedMembers(
+        PDO $pdo,
+        int $challengeId,
+        int $actorId,
+        array $actorUser,
+        string $challengeTitle,
+        int $todayEpoch,
+        int $rankOrder
+    ): void {
+        $stmt = $pdo->prepare(
+            'SELECT u.id, u.notification_style
+             FROM challenge_members cm
+             JOIN users u ON u.id = cm.user_id
+             LEFT JOIN challenge_checkins cc
+               ON cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id AND cc.epoch_day = ? AND cc.is_completed = 1
+             WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED" AND cm.user_id != ? AND u.is_suspended = 0 AND cc.id IS NULL'
+        );
+        $stmt->execute([$todayEpoch, $challengeId, $actorId]);
+        $actorName = $actorUser['display_name'] !== '' ? (string)$actorUser['display_name'] : ('@' . (string)$actorUser['username']);
+        foreach ($stmt->fetchAll() as $target) {
+            $copy = NotificationTemplates::friendCompletedChallenge(
+                (string)$target['notification_style'],
+                $actorName,
+                $challengeTitle,
+                $rankOrder
+            );
+            FcmService::sendToUser((int)$target['id'], $copy['title'], $copy['body'], [
+                'type' => 'CHALLENGE_FRIEND_DONE',
+                'challengeId' => (string)$challengeId,
+            ]);
+        }
+    }
+
+    public static function buildChallengeDetail(PDO $pdo, int $challengeId, int $viewerUserId): array
+    {
+        $cStmt = $pdo->prepare(
+            'SELECT c.*, u.display_name AS creator_name, u.username AS creator_username
+             FROM challenges c
+             JOIN users u ON u.id = c.creator_id
+             WHERE c.id = ? LIMIT 1'
+        );
+        $cStmt->execute([$challengeId]);
+        $c = $cStmt->fetch();
+        if (!$c) {
+            Http::error('NOT_FOUND', 'Challenge not found.', 404);
+        }
+        $c = self::syncChallengeLifecycle($pdo, $c);
+        $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
+
+        $mStmt = $pdo->prepare(
+            'SELECT cm.user_id, cm.status, cm.total_points, u.username, u.display_name,
+                    cc.is_completed AS today_completed, cc.rank_order AS today_rank,
+                    cc.points_awarded AS today_points, cc.checked_in_at AS today_checked_in_at,
+                    cc.completed_count AS today_count, cc.completed_checklist_json AS today_checklist_json,
+                    cc.timer_seconds_spent AS today_timer_seconds
+             FROM challenge_members cm
+             JOIN users u ON u.id = cm.user_id
+             LEFT JOIN challenge_checkins cc
+               ON cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id AND cc.epoch_day = ?
+             WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED"
+             ORDER BY cm.total_points DESC, COALESCE(cc.rank_order, 9999) ASC, cm.joined_at ASC'
+        );
+        $mStmt->execute([$todayEpoch, $challengeId]);
+        $members = $mStmt->fetchAll();
+
+        $topPoints = !empty($members) ? (int)$members[0]['total_points'] : 0;
+        $leaderboard = [];
+        $todayRace = [];
+        $winnerUserIds = [];
+        $pos = 1;
+
+        $streakStmt = $pdo->prepare(
+            'SELECT epoch_day FROM challenge_checkins
+             WHERE challenge_id = ? AND user_id = ? AND is_completed = 1
+             ORDER BY epoch_day DESC'
+        );
+
+        foreach ($members as $m) {
+            $uid = (int)$m['user_id'];
+            $pts = (int)$m['total_points'];
+            $isWinner = $c['status'] === 'COMPLETED' && $topPoints > 0 && $pts === $topPoints;
+            if ($isWinner) {
+                $winnerUserIds[] = $uid;
+            }
+
+            $streakStmt->execute([$challengeId, $uid]);
+            $doneDays = array_map('intval', $streakStmt->fetchAll(PDO::FETCH_COLUMN));
+            $doneSet = array_flip($doneDays);
+            $cursor = isset($doneSet[$todayEpoch]) ? $todayEpoch : $todayEpoch - 1;
+            $streak = 0;
+            while (isset($doneSet[$cursor])) {
+                $streak++;
+                $cursor--;
+            }
+
+            $entry = [
+                'position' => $pos++,
+                'userId' => $uid,
+                'username' => $m['username'],
+                'displayName' => (string)$m['display_name'],
+                'totalPoints' => $pts,
+                'currentStreak' => $streak,
+                'isWinner' => $isWinner,
+                'todayCompleted' => (int)($m['today_completed'] ?? 0) === 1,
+                'todayRank' => $m['today_rank'] !== null ? (int)$m['today_rank'] : null,
+                'todayPoints' => (int)($m['today_points'] ?? 0),
+                'todayCheckedInAt' => $m['today_checked_in_at'],
+                'todayCount' => (int)($m['today_count'] ?? 0),
+                'todayChecklistJson' => $m['today_checklist_json'] ?? '[]',
+                'todayTimerSeconds' => (int)($m['today_timer_seconds'] ?? 0),
+            ];
+            $leaderboard[] = $entry;
+            if ($entry['todayCompleted']) {
+                $todayRace[] = $entry;
+            }
+        }
+
+        usort($todayRace, static fn(array $a, array $b) => ($a['todayRank'] ?? 9999) <=> ($b['todayRank'] ?? 9999));
+
+        $myMember = null;
+        foreach ($leaderboard as $row) {
+            if ($row['userId'] === $viewerUserId) {
+                $myMember = $row;
+                break;
+            }
+        }
+
+        return [
+            'challenge' => [
+                'id' => (int)$c['id'],
+                'creatorId' => (int)$c['creator_id'],
+                'creatorName' => (string)$c['creator_name'],
+                'title' => (string)$c['title'],
+                'description' => (string)$c['description'],
+                'iconKey' => (string)$c['icon_key'],
+                'colorHex' => (int)$c['color_hex'],
+                'habitType' => (string)$c['habit_type'],
+                'trackingType' => (string)$c['tracking_type'],
+                'targetCount' => (int)$c['target_count'],
+                'countUnit' => (string)$c['count_unit'],
+                'timerTargetMinutes' => (int)$c['timer_target_minutes'],
+                'checklistItemsJson' => (string)$c['checklist_items_json'],
+                'frequencyType' => (string)$c['frequency_type'],
+                'frequencyDaysCsv' => (string)$c['frequency_days_csv'],
+                'targetDaysPerPeriod' => (int)$c['target_days_per_period'],
+                'periodUnit' => (string)$c['period_unit'],
+                'durationType' => (string)$c['duration_type'],
+                'startEpochDay' => (int)$c['start_epoch_day'],
+                'endEpochDay' => $c['end_epoch_day'] !== null ? (int)$c['end_epoch_day'] : null,
+                'timezone' => (string)$c['timezone'],
+                'serverTodayEpochDay' => $todayEpoch,
+                'status' => (string)$c['status'],
+                'allowFreeze' => false,
+                'winnerUserIds' => $winnerUserIds,
+            ],
+            'myProgress' => $myMember,
+            'leaderboard' => $leaderboard,
+            'todayRace' => $todayRace,
+        ];
+    }
+
+    private static function formatChallengeSummary(PDO $pdo, array $c, int $meId): array
+    {
+        $cid = (int)$c['id'];
+        $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
+        $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM challenge_members WHERE challenge_id = ? AND status = "ACCEPTED"');
+        $cntStmt->execute([$cid]);
+        $memberCount = (int)$cntStmt->fetchColumn();
+
+        $myChk = $pdo->prepare(
+            'SELECT is_completed, rank_order, points_awarded FROM challenge_checkins
+             WHERE challenge_id = ? AND user_id = ? AND epoch_day = ? LIMIT 1'
+        );
+        $myChk->execute([$cid, $meId, $todayEpoch]);
+        $todayRow = $myChk->fetch();
+
+        $rankStmt = $pdo->prepare(
+            'SELECT user_id, display_name, total_points FROM challenge_members cm
+             JOIN users u ON u.id = cm.user_id
+             WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED"
+             ORDER BY cm.total_points DESC, cm.joined_at ASC'
+        );
+        $rankStmt->execute([$cid]);
+        $ranked = $rankStmt->fetchAll();
+        $myRank = 0;
+        $leaderName = '';
+        $leaderPoints = 0;
+        foreach ($ranked as $idx => $r) {
+            if ($idx === 0) {
+                $leaderName = (string)$r['display_name'];
+                $leaderPoints = (int)$r['total_points'];
+            }
+            if ((int)$r['user_id'] === $meId) {
+                $myRank = $idx + 1;
+            }
+        }
+
+        return [
+            'id' => $cid,
+            'title' => (string)$c['title'],
+            'iconKey' => (string)$c['icon_key'],
+            'colorHex' => (int)$c['color_hex'],
+            'habitType' => (string)$c['habit_type'],
+            'trackingType' => (string)$c['tracking_type'],
+            'targetCount' => (int)$c['target_count'],
+            'countUnit' => (string)$c['count_unit'],
+            'timerTargetMinutes' => (int)$c['timer_target_minutes'],
+            'durationType' => (string)$c['duration_type'],
+            'startEpochDay' => (int)$c['start_epoch_day'],
+            'endEpochDay' => $c['end_epoch_day'] !== null ? (int)$c['end_epoch_day'] : null,
+            'serverTodayEpochDay' => $todayEpoch,
+            'status' => (string)$c['status'],
+            'creatorName' => (string)$c['creator_name'],
+            'memberCount' => $memberCount,
+            'myPoints' => (int)$c['my_points'],
+            'myRank' => $myRank,
+            'todayCompleted' => $todayRow && (int)$todayRow['is_completed'] === 1,
+            'todayRank' => $todayRow && $todayRow['rank_order'] !== null ? (int)$todayRow['rank_order'] : null,
+            'leaderName' => $leaderName,
+            'leaderPoints' => $leaderPoints,
+            'allowFreeze' => false,
+        ];
+    }
+
+    public static function syncChallengeLifecycle(PDO $pdo, array $c): array
+    {
+        if ($c['status'] === 'ACTIVE' && $c['duration_type'] === 'FIXED' && $c['end_epoch_day'] !== null) {
+            $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
+            if ($todayEpoch > (int)$c['end_epoch_day']) {
+                $pdo->prepare('UPDATE challenges SET status = "COMPLETED" WHERE id = ?')->execute([(int)$c['id']]);
+                $c['status'] = 'COMPLETED';
+            }
+        }
+        return $c;
+    }
+
+    public static function todayEpochDayInTz(string $tzName): int
+    {
+        try {
+            $tz = new DateTimeZone($tzName);
+        } catch (Throwable $e) {
+            $tz = new DateTimeZone('UTC');
+        }
+        $now = new DateTimeImmutable('now', $tz);
+        $dateOnly = new DateTimeImmutable($now->format('Y-m-d') . ' 00:00:00', new DateTimeZone('UTC'));
+        return (int)floor($dateOnly->getTimestamp() / 86400);
+    }
+
+    private static function assertChallengeMember(PDO $pdo, int $challengeId, int $userId, bool $requireAccepted): void
+    {
+        $stmt = $pdo->prepare('SELECT status FROM challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
+        $stmt->execute([$challengeId, $userId]);
+        $row = $stmt->fetch();
+        if (!$row || $row['status'] === 'DECLINED') {
+            Http::error('FORBIDDEN', 'You are not a member of this challenge.', 403);
+        }
+        if ($requireAccepted && $row['status'] !== 'ACCEPTED') {
+            Http::error('INVITE_NOT_ACCEPTED', 'Accept the challenge invite before checking in.', 403);
+        }
+    }
+}
