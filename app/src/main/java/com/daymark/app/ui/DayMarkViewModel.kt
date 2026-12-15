@@ -339,6 +339,23 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun deleteMyAccount(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { api.deleteMyAccount() }
+                .onSuccess {
+                    sessionStore.clearSession()
+                    _socialState.value = SocialUiState()
+                    _authGate.value = AuthGateState.Unauthenticated(suspended = false)
+                    notifyUser("Account and server data permanently deleted", longToast = true)
+                    onDone()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    notifyUser(err.message ?: "Could not delete account", longToast = true)
+                }
+        }
+    }
+
     fun triggerBackgroundSync(showToast: Boolean = false) {
         viewModelScope.launch {
             val res = syncManager.syncNow()

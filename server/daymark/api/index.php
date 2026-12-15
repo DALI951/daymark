@@ -63,6 +63,7 @@ if ($method === 'POST' && $path === '/auth/logout') { AuthController::logout(); 
 if ($method === 'GET' && $path === '/profile/me') { ProfileController::me(); }
 if ($method === 'POST' && $path === '/profile/setup') { ProfileController::setup(); }
 if ($method === 'PATCH' && $path === '/profile/me') { ProfileController::updateMe(); }
+if ($method === 'DELETE' && $path === '/profile/me') { ProfileController::deleteMe(); }
 if ($method === 'POST' && $path === '/profile/device-token') { ProfileController::registerDeviceToken(); }
 
 // --- Sync ---

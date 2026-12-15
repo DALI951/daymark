@@ -80,6 +80,10 @@ class DayMarkApiClient(
         requestRaw("POST", "/profile/device-token", json.encodeToString(DeviceTokenRequest(fcmToken)), auth = true)
     }
 
+    suspend fun deleteMyAccount() {
+        requestRaw("DELETE", "/profile/me", null, auth = true)
+    }
+
     // --- Sync ---
 
     suspend fun pushSync(req: SyncPushRequest): SyncPushResponse =

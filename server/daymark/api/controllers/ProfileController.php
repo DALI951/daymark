@@ -98,4 +98,15 @@ final class ProfileController
         $stmt->execute([(int)$user['id'], $token, 'android']);
         Http::respond(['ok' => true]);
     }
+
+    public static function deleteMe(): void
+    {
+        $user = AuthMiddleware::requireUser();
+        if ((int)$user['is_admin'] === 1) {
+            Http::error('FORBIDDEN', 'Admin accounts cannot be self-deleted from the mobile app.', 403);
+        }
+        $pdo = Db::pdo();
+        $pdo->prepare('DELETE FROM dm_users WHERE id = ?')->execute([(int)$user['id']]);
+        Http::respond(['ok' => true]);
+    }
 }

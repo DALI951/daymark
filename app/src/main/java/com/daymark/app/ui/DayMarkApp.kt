@@ -471,6 +471,11 @@ fun DayMarkApp(
                                         activeTab = 0
                                         viewModel.logout()
                                     },
+                                    onDeleteAccount = {
+                                        backStack = listOf(ScreenRoute.Home)
+                                        activeTab = 0
+                                        viewModel.deleteMyAccount()
+                                    },
                                     onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                     onOpenThemeSheet = { showThemeSheet = true },
                                     onOpenLayoutSheet = { showLayoutSheet = true },

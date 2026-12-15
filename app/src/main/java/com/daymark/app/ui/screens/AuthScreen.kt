@@ -1,6 +1,8 @@
 package com.daymark.app.ui.screens
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +29,8 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -81,6 +85,13 @@ fun AuthScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var acceptedLegal by remember { mutableStateOf(false) }
+
+    fun openLegalUrl(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = colors.accent,
@@ -206,6 +217,30 @@ fun AuthScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
+        if (isRegisterMode) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { acceptedLegal = !acceptedLegal },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = acceptedLegal,
+                    onCheckedChange = { acceptedLegal = it },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.accent,
+                        checkmarkColor = colors.onAccent
+                    )
+                )
+                Text(
+                    text = "I am 13+ and agree to the Terms of Service & Privacy Policy",
+                    fontSize = 12.sp,
+                    color = colors.textSecondary
+                )
+            }
+        }
+
         if (!errorMessage.isNullOrBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(
@@ -227,6 +262,10 @@ fun AuthScreen(
                 }
                 if (password.length < 6) {
                     onError("Password must be at least 6 characters.")
+                    return@Button
+                }
+                if (isRegisterMode && !acceptedLegal) {
+                    onError("Please agree to the Terms of Service & Privacy Policy to create an account.")
                     return@Button
                 }
                 if (isRegisterMode) onRegisterEmail(cleanEmail, password)
@@ -323,6 +362,34 @@ fun AuthScreen(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.textPrimary
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Privacy Policy",
+                fontSize = 12.sp,
+                color = colors.accent,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clickable { openLegalUrl("https://modali.powerpme.com/daymark/legal/privacy.html") }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            Text("·", color = colors.textMuted, fontSize = 12.sp)
+            Text(
+                text = "Terms of Service",
+                fontSize = 12.sp,
+                color = colors.accent,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clickable { openLegalUrl("https://modali.powerpme.com/daymark/legal/terms.html") }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
     }

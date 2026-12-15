@@ -2,6 +2,8 @@ package com.daymark.app.ui.screens
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.Lifecycle
@@ -138,6 +140,7 @@ fun SettingsScreen(
     onChangeNotificationStyle: (NotificationStyle) -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
     onOpenShareProgress: () -> Unit,
     onOpenThemeSheet: () -> Unit,
     onOpenLayoutSheet: () -> Unit,
@@ -155,7 +158,9 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    val context = LocalContext.current
     var showExportSheet by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
 
     BackHandler {
         if (showExportSheet) showExportSheet = false else onBack()
@@ -322,8 +327,68 @@ fun SettingsScreen(
                 )
             }
 
+            // Group 6: Legal, Privacy & Account Deletion
+            SettingsGroupCard {
+                SettingsRow(
+                    icon = Icons.Rounded.Description,
+                    title = "Privacy Policy",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://modali.powerpme.com/daymark/legal/privacy.html"))
+                            )
+                        }
+                    }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Rounded.Description,
+                    title = "Terms of Service",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://modali.powerpme.com/daymark/legal/terms.html"))
+                            )
+                        }
+                    }
+                )
+                if (currentUser != null) {
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Delete,
+                        title = "Delete My Account",
+                        subtitle = "Permanent",
+                        onClick = { showDeleteAccountDialog = true }
+                    )
+                }
+            }
+
             Spacer(Modifier.height(28.dp))
         }
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountDialog = false },
+            containerColor = colors.surface,
+            title = { Text("Delete Account Permanently?", color = colors.textPrimary) },
+            text = {
+                Text(
+                    "This permanently deletes your DayMark account, synced habits, friends, and challenge records from our servers. This cannot be undone.",
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false; onDeleteAccount() }) {
+                    Text("Delete Forever", color = colors.danger, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
     }
 
     if (showExportSheet) {
