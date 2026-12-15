@@ -164,11 +164,10 @@ fun DayMarkApp(
         val colors = LocalDayMarkColors.current
 
         BackHandler(
-            enabled = showThemeSheet || showLayoutSheet || showWidgetsSheet || showTemplatesSheet || showUpdateModal ||
+            enabled = showThemeSheet || showLayoutSheet || showWidgetsSheet || showTemplatesSheet ||
                 backStack.size > 1 || activeTab != 0
         ) {
             when {
-                showUpdateModal -> viewModel.dismissUpdateModal()
                 showTemplatesSheet -> showTemplatesSheet = false
                 showThemeSheet -> showThemeSheet = false
                 showLayoutSheet -> showLayoutSheet = false
@@ -677,24 +676,23 @@ fun DayMarkApp(
                 )
             }
 
-            if (showUpdateModal) {
-                when (val u = updateState) {
-                    is UpdateCheckState.ReadyToInstall -> UpdateReadyDialog(
-                        version = u.version,
-                        features = u.features,
-                        downloadProgressPercent = null,
-                        onInstallNow = { onInstallUpdateApk(u.apkFile) },
-                        onLater = viewModel::dismissUpdateModal
-                    )
-                    is UpdateCheckState.Downloading -> UpdateReadyDialog(
-                        version = u.version,
-                        features = u.features,
-                        downloadProgressPercent = u.progressPercent,
-                        onInstallNow = {},
-                        onLater = viewModel::dismissUpdateModal
-                    )
-                    else -> Unit
-                }
+            // Mandatory update modal whenever a new release is downloading or ready to install
+            when (val u = updateState) {
+                is UpdateCheckState.ReadyToInstall -> UpdateReadyDialog(
+                    version = u.version,
+                    features = u.features,
+                    downloadProgressPercent = null,
+                    onInstallNow = { onInstallUpdateApk(u.apkFile) },
+                    onLater = {}
+                )
+                is UpdateCheckState.Downloading -> UpdateReadyDialog(
+                    version = u.version,
+                    features = u.features,
+                    downloadProgressPercent = u.progressPercent,
+                    onInstallNow = {},
+                    onLater = {}
+                )
+                else -> Unit
             }
 
             ConfettiBurstOverlay(trigger = confettiCounter)

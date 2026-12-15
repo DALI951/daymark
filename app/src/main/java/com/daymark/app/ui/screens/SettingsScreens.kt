@@ -230,15 +230,15 @@ fun SettingsScreen(
                             color = colors.textSecondary
                         )
                         Text(
-                            text = "Notification Style (Every Habit)",
+                            text = "Gender",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.textSecondary
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             listOf(
-                                NotificationStyle.FEMALE to "Women ✨",
-                                NotificationStyle.MALE to "Men 🔥"
+                                NotificationStyle.FEMALE to "Woman",
+                                NotificationStyle.MALE to "Man"
                             ).forEach { (style, label) ->
                                 val active = uiState.settings.notificationStyle == style
                                 Box(

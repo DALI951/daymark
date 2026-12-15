@@ -317,7 +317,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                     if (_authGate.value is AuthGateState.Authenticated) {
                         _authGate.value = AuthGateState.Authenticated(updated)
                     }
-                    notifyUser("Notification style: ${style.label}")
+                    notifyUser("Profile updated ✓")
                 }
                 .onFailure {
                     handlePossibleSuspension(it)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -39,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +89,7 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var acceptedLegal by remember { mutableStateOf(false) }
+    var legalDialogType by remember { mutableStateOf<String?>(null) } // "privacy" or "terms"
 
     fun openLegalUrl(url: String) {
         runCatching {
@@ -109,15 +113,15 @@ fun AuthScreen(
             .background(colors.background)
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        DayMarkLogoMark(size = 72.dp, accentColor = colors.accent)
-        Spacer(Modifier.height(16.dp))
+        DayMarkLogoMark(size = 68.dp, accentColor = colors.accent)
+        Spacer(Modifier.height(14.dp))
         Text(
             text = "DayMark",
-            fontSize = 32.sp,
+            fontSize = 30.sp,
             fontWeight = FontWeight.ExtraBold,
             color = colors.textPrimary
         )
@@ -128,7 +132,7 @@ fun AuthScreen(
             textAlign = TextAlign.Center
         )
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
 
         if (suspendedBanner) {
             Box(
@@ -179,7 +183,7 @@ fun AuthScreen(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         OutlinedTextField(
             value = email,
@@ -217,8 +221,21 @@ fun AuthScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        if (isRegisterMode) {
-            Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
+
+        // Mandatory Privacy Policy & Terms acceptance box before entering the app
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.surface)
+                .border(
+                    width = 1.dp,
+                    color = if (acceptedLegal) colors.accent.copy(alpha = 0.6f) else colors.border,
+                    shape = RoundedCornerShape(14.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -234,15 +251,37 @@ fun AuthScreen(
                     )
                 )
                 Text(
-                    text = "I am 13+ and agree to the Terms of Service & Privacy Policy",
+                    text = "I am 13+ and accept the Privacy Policy & Terms of Service to enter DayMark",
                     fontSize = 12.sp,
-                    color = colors.textSecondary
+                    color = colors.textPrimary,
+                    lineHeight = 16.sp
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "Read Privacy Policy",
+                    fontSize = 12.sp,
+                    color = colors.accent,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { legalDialogType = "privacy" }
+                )
+                Text(
+                    text = "Read Terms of Service",
+                    fontSize = 12.sp,
+                    color = colors.accent,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { legalDialogType = "terms" }
                 )
             }
         }
 
         if (!errorMessage.isNullOrBlank()) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = errorMessage,
                 color = colors.danger,
@@ -251,10 +290,14 @@ fun AuthScreen(
             )
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         Button(
             onClick = {
+                if (!acceptedLegal) {
+                    onError("Please check the box to accept the Privacy Policy & Terms of Service first.")
+                    return@Button
+                }
                 val cleanEmail = email.trim()
                 if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
                     onError("Please enter a valid email address.")
@@ -262,10 +305,6 @@ fun AuthScreen(
                 }
                 if (password.length < 6) {
                     onError("Password must be at least 6 characters.")
-                    return@Button
-                }
-                if (isRegisterMode && !acceptedLegal) {
-                    onError("Please agree to the Terms of Service & Privacy Policy to create an account.")
                     return@Button
                 }
                 if (isRegisterMode) onRegisterEmail(cleanEmail, password)
@@ -296,7 +335,7 @@ fun AuthScreen(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -307,13 +346,17 @@ fun AuthScreen(
             HorizontalDivider(modifier = Modifier.weight(1f), color = colors.border)
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         OutlinedButton(
             onClick = {
-                val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
+                if (!acceptedLegal) {
+                    onError("Please check the box to accept the Privacy Policy & Terms of Service first.")
+                    return@OutlinedButton
+                }
+                val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
                 if (webClientId.isBlank()) {
-                    onError("Google Sign-In requires configuring GOOGLE_WEB_CLIENT_ID in Firebase. Use Email + Password for now.")
+                    onError("Google Sign-In is not configured in this build.")
                     return@OutlinedButton
                 }
                 val activity = context as? Activity
@@ -364,33 +407,90 @@ fun AuthScreen(
                 color = colors.textPrimary
             )
         }
+    }
 
-        Spacer(Modifier.height(20.dp))
-
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "Privacy Policy",
-                fontSize = 12.sp,
-                color = colors.accent,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clickable { openLegalUrl("https://modali.powerpme.com/daymark/legal/privacy.html") }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-            Text("·", color = colors.textMuted, fontSize = 12.sp)
-            Text(
-                text = "Terms of Service",
-                fontSize = 12.sp,
-                color = colors.accent,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clickable { openLegalUrl("https://modali.powerpme.com/daymark/legal/terms.html") }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+    if (legalDialogType != null) {
+        val isPrivacy = legalDialogType == "privacy"
+        val url = if (isPrivacy) {
+            "https://modali.powerpme.com/daymark/legal/privacy.html"
+        } else {
+            "https://modali.powerpme.com/daymark/legal/terms.html"
         }
+        AlertDialog(
+            onDismissRequest = { legalDialogType = null },
+            containerColor = colors.surface,
+            title = {
+                Text(
+                    if (isPrivacy) "Privacy Policy" else "Terms of Service",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isPrivacy) {
+                        Text(
+                            "• What we collect: Your email, display name, @username, friend code, gender preference, synced habits/completions, friend connections, challenge scores, and optional push token.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "• Private Daily Notes: Your personal daily habit notes stay 100% on your device. They are never uploaded, shared with friends, or visible to admins.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "• Per-Friend Control: New habits are private by default. You choose which habits each friend can see, and unfriending revokes access immediately.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "• Your Rights: We never sell your data or use ad trackers. You can export your data or permanently delete your account anytime in Settings.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                    } else {
+                        Text(
+                            "• Eligibility: You must be at least 13 years old to use DayMark.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "• Motivational Reminders: DayMark personalizes reminders based on your profile (including playful, high-energy competitive banter for men and warm encouragement for women). You can update your profile or disable notifications anytime.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "• Acceptable Use: No harassment, spamming, or tampering with leaderboards. Accounts violating these terms may be suspended.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "• Disclaimer: DayMark is a habit-tracking tool provided 'AS IS' for general motivation and is not medical, fitness, or professional advice.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    acceptedLegal = true
+                    legalDialogType = null
+                }) {
+                    Text("Accept & Close", color = colors.accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { openLegalUrl(url) }) {
+                    Text("Open Full Page", color = colors.textSecondary)
+                }
+            }
+        )
     }
 }

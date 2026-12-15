@@ -408,8 +408,12 @@ fun UpdateReadyDialog(
     val colors = LocalDayMarkColors.current
     val isDownloading = downloadProgressPercent != null
     Dialog(
-        onDismissRequest = onLater,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        onDismissRequest = { /* Mandatory update — cannot dismiss */ },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        )
     ) {
         Surface(
             modifier = Modifier
@@ -422,7 +426,7 @@ fun UpdateReadyDialog(
             Column(
                 modifier = Modifier
                     .border(1.dp, Color(0xFF282828), RoundedCornerShape(24.dp))
-                    .padding(24.dp)
+                    .padding(22.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -442,7 +446,7 @@ fun UpdateReadyDialog(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = if (isDownloading) "Downloading Update" else "Update Ready",
+                            text = if (isDownloading) "Downloading Update" else "Update Required",
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White
                         )
@@ -492,7 +496,7 @@ fun UpdateReadyDialog(
                 }
 
                 if (isDownloading) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
                     androidx.compose.material3.LinearProgressIndicator(
                         progress = { (downloadProgressPercent / 100f).coerceIn(0f, 1f) },
                         modifier = Modifier
@@ -510,38 +514,25 @@ fun UpdateReadyDialog(
                     )
                 }
 
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(18.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Button(
+                    onClick = onInstallNow,
+                    enabled = !isDownloading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = contrastContentColor(colors.accent)
+                    )
                 ) {
-                    OutlinedButton(
-                        onClick = onLater,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Later", color = Color(0xFFBDBDBD))
-                    }
-                    Button(
-                        onClick = onInstallNow,
-                        enabled = !isDownloading,
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.accent,
-                            contentColor = contrastContentColor(colors.accent)
-                        )
-                    ) {
-                        Text(
-                            text = if (isDownloading) "Downloading..." else "Install Now",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = if (isDownloading) "Downloading Update..." else "Update Now",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp
+                    )
                 }
             }
         }

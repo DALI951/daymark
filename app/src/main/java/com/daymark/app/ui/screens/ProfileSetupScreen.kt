@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,7 +48,7 @@ fun ProfileSetupScreen(
     val colors = LocalDayMarkColors.current
     var displayName by remember(initialDisplayName) { mutableStateOf(initialDisplayName) }
     var username by remember { mutableStateOf("") }
-    var selectedStyle by remember { mutableStateOf(NotificationStyle.MALE) }
+    var selectedGender by remember { mutableStateOf<NotificationStyle?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -70,14 +71,14 @@ fun ProfileSetupScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "Finish Your Profile",
+            text = "Set Up Your Profile",
             fontSize = 28.sp,
             fontWeight = FontWeight.ExtraBold,
             color = colors.textPrimary
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Pick your @username so friends can find you, and choose your reminder vibe.",
+            text = "Choose your display name, @username, and gender to get started.",
             fontSize = 14.sp,
             color = colors.textSecondary
         )
@@ -113,37 +114,34 @@ fun ProfileSetupScreen(
         Spacer(Modifier.height(22.dp))
 
         Text(
-            text = "Choose Your Notification Style",
+            text = "I am a...",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = colors.textPrimary
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "Applies to every habit reminder & friend challenge alert (changeable anytime in Settings).",
-            fontSize = 12.sp,
-            color = colors.textSecondary
-        )
-
         Spacer(Modifier.height(12.dp))
 
-        NotificationStyleCard(
-            selected = selectedStyle == NotificationStyle.FEMALE,
-            accentColor = Color(0xFFF472B6),
-            title = "Women · Warm & Encouraging ✨",
-            preview = "\"Don't forget Gym today ✨ You've got this! 💪🌸\"",
-            onClick = { selectedStyle = NotificationStyle.FEMALE }
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        NotificationStyleCard(
-            selected = selectedStyle == NotificationStyle.MALE,
-            accentColor = Color(0xFF60A5FA),
-            title = "Men · Competitive Tough-Love 🔥",
-            preview = "\"Wake up bastard, Ahmed already did Gym before you 💀 get up and do it!\"",
-            onClick = { selectedStyle = NotificationStyle.MALE }
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GenderChoiceCard(
+                selected = selectedGender == NotificationStyle.FEMALE,
+                accentColor = Color(0xFFF472B6),
+                emoji = "👩",
+                label = "Woman",
+                onClick = { selectedGender = NotificationStyle.FEMALE; localError = null },
+                modifier = Modifier.weight(1f)
+            )
+            GenderChoiceCard(
+                selected = selectedGender == NotificationStyle.MALE,
+                accentColor = Color(0xFF60A5FA),
+                emoji = "👨",
+                label = "Man",
+                onClick = { selectedGender = NotificationStyle.MALE; localError = null },
+                modifier = Modifier.weight(1f)
+            )
+        }
 
         val shownError = localError ?: errorMessage
         if (!shownError.isNullOrBlank()) {
@@ -151,12 +149,13 @@ fun ProfileSetupScreen(
             Text(shownError, color = colors.danger, fontSize = 13.sp)
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(24.dp))
 
         Button(
             onClick = {
                 val dn = displayName.trim()
                 val un = username.trim()
+                val gender = selectedGender
                 if (dn.isEmpty()) {
                     localError = "Enter your display name."
                     return@Button
@@ -165,7 +164,11 @@ fun ProfileSetupScreen(
                     localError = "Username must be at least 3 characters."
                     return@Button
                 }
-                onComplete(dn, un, selectedStyle)
+                if (gender == null) {
+                    localError = "Please select Woman or Man."
+                    return@Button
+                }
+                onComplete(dn, un, gender)
             },
             enabled = !isLoading,
             colors = ButtonDefaults.buttonColors(
@@ -184,45 +187,44 @@ fun ProfileSetupScreen(
                     color = colors.onAccent
                 )
             } else {
-                Text("Start DayMark", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-private fun NotificationStyleCard(
+private fun GenderChoiceCard(
     selected: Boolean,
     accentColor: Color,
-    title: String,
-    preview: String,
-    onClick: () -> Unit
+    emoji: String,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalDayMarkColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) accentColor.copy(alpha = 0.14f) else colors.surface)
+    Box(
+        modifier = modifier
+            .height(110.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) accentColor.copy(alpha = 0.16f) else colors.surface)
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) accentColor else colors.border,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(18.dp)
             )
-            .clickable(onClick = onClick)
-            .padding(16.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = colors.textPrimary)
-            if (selected) {
-                Text("Selected", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
-            }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(emoji, fontSize = 30.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = label,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = if (selected) accentColor else colors.textPrimary
+            )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(preview, fontSize = 13.sp, color = colors.textSecondary)
     }
 }
