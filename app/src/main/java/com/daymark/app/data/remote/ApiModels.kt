@@ -359,6 +359,17 @@ data class ChallengeRespondRequest(
 )
 
 @Serializable
+data class InviteChallengeFriendsRequest(
+    val friendIds: List<Long>
+)
+
+@Serializable
+data class InviteChallengeResponse(
+    val invitedCount: Int = 0,
+    val detail: ChallengeDetailResponse
+)
+
+@Serializable
 data class ChallengeProgressRequest(
     val epochDay: Long,
     val completedCount: Int = 0,

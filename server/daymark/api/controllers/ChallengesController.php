@@ -187,21 +187,188 @@ final class ChallengesController
         }
 
         $pdo = Db::pdo();
-        $chk = $pdo->prepare('SELECT status FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
+        $chk = $pdo->prepare(
+            'SELECT cm.status AS member_status, c.title, c.creator_id, c.status AS challenge_status, c.duration_type, c.end_epoch_day, c.timezone
+             FROM dm_challenge_members cm
+             JOIN dm_challenges c ON c.id = cm.challenge_id
+             WHERE cm.challenge_id = ? AND cm.user_id = ? LIMIT 1'
+        );
         $chk->execute([$challengeId, $meId]);
         $row = $chk->fetch();
-        if (!$row) {
-            Http::error('NOT_FOUND', 'Challenge invite not found.', 404);
+        if (!$row || $row['member_status'] !== 'INVITED') {
+            Http::error('NOT_FOUND', 'Pending challenge invite not found.', 404);
+        }
+        $synced = self::syncChallengeLifecycle($pdo, [
+            'id' => $challengeId,
+            'status' => $row['challenge_status'],
+            'duration_type' => $row['duration_type'],
+            'end_epoch_day' => $row['end_epoch_day'],
+            'timezone' => $row['timezone'],
+        ]);
+        if ($synced['status'] === 'COMPLETED') {
+            Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
         }
 
         $newStatus = $action === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
         $pdo->prepare('UPDATE dm_challenge_members SET status = ? WHERE challenge_id = ? AND user_id = ?')
             ->execute([$newStatus, $challengeId, $meId]);
 
-        if ($newStatus === 'DECLINED') {
+        // Notify creator (and accepted members on ACCEPT) via gendered FCM push!
+        $myName = $me['display_name'] !== '' ? (string)$me['display_name'] : ('@' . (string)$me['username']);
+        $title = (string)$row['title'];
+        if ($newStatus === 'ACCEPTED') {
+            $mStmt = $pdo->prepare(
+                'SELECT u.id, u.notification_style FROM dm_challenge_members cm
+                 JOIN dm_users u ON u.id = cm.user_id
+                 WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED" AND cm.user_id != ? AND u.is_suspended = 0'
+            );
+            $mStmt->execute([$challengeId, $meId]);
+            foreach ($mStmt->fetchAll() as $target) {
+                $copy = NotificationTemplates::challengeMemberJoined((string)$target['notification_style'], $myName, $title);
+                FcmService::sendToUser((int)$target['id'], $copy['title'], $copy['body'], [
+                    'type' => 'CHALLENGE_JOINED',
+                    'challengeId' => (string)$challengeId,
+                ]);
+            }
+            Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+        } else {
+            $cUser = $pdo->prepare('SELECT id, notification_style FROM dm_users WHERE id = ? AND is_suspended = 0 LIMIT 1');
+            $cUser->execute([(int)$row['creator_id']]);
+            if ($creator = $cUser->fetch()) {
+                $copy = NotificationTemplates::challengeInviteDeclined((string)$creator['notification_style'], $myName, $title);
+                FcmService::sendToUser((int)$creator['id'], $copy['title'], $copy['body'], [
+                    'type' => 'CHALLENGE_DECLINED',
+                    'challengeId' => (string)$challengeId,
+                ]);
+            }
             Http::respond(['ok' => true, 'status' => 'DECLINED']);
         }
-        Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+    }
+
+    public static function inviteFriends(int $challengeId): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $in = Http::jsonInput();
+        $pdo = Db::pdo();
+
+        // Any ACCEPTED member of an active challenge can invite their accepted friends!
+        self::assertChallengeMember($pdo, $challengeId, $meId, true);
+
+        $cStmt = $pdo->prepare('SELECT * FROM dm_challenges WHERE id = ? LIMIT 1');
+        $cStmt->execute([$challengeId]);
+        $c = $cStmt->fetch();
+        if (!$c) {
+            Http::error('NOT_FOUND', 'Challenge not found.', 404);
+        }
+        $c = self::syncChallengeLifecycle($pdo, $c);
+        if ($c['status'] === 'COMPLETED') {
+            Http::error('CHALLENGE_ENDED', 'Cannot invite friends to a finished challenge.', 400);
+        }
+
+        $friendIds = is_array($in['friendIds'] ?? null)
+            ? array_values(array_unique(array_filter(array_map('intval', $in['friendIds']), static fn($id) => $id > 0 && $id !== $meId)))
+            : [];
+        if (empty($friendIds)) {
+            Http::error('INVALID_INPUT', 'Select at least one friend to invite.', 400);
+        }
+
+        $chkFriend = $pdo->prepare(
+            'SELECT u.id, u.notification_style
+             FROM dm_friendships f
+             JOIN dm_users u ON u.id = ?
+             WHERE f.status = "ACCEPTED" AND u.is_admin = 0 AND u.is_suspended = 0
+               AND ((f.requester_id = ? AND f.addressee_id = ?) OR (f.requester_id = ? AND f.addressee_id = ?))
+             LIMIT 1'
+        );
+        $chkMember = $pdo->prepare('SELECT status FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
+        $addMember = $pdo->prepare(
+            'INSERT INTO dm_challenge_members (challenge_id, user_id, status, total_points)
+             VALUES (?, ?, "INVITED", 0)
+             ON DUPLICATE KEY UPDATE status = IF(status = "DECLINED", "INVITED", status)'
+        );
+
+        $invitedUsers = [];
+        foreach ($friendIds as $fid) {
+            $chkFriend->execute([$fid, $meId, $fid, $fid, $meId]);
+            $fu = $chkFriend->fetch();
+            if (!$fu) {
+                continue;
+            }
+            $chkMember->execute([$challengeId, $fid]);
+            $existing = $chkMember->fetch();
+            if ($existing && $existing['status'] !== 'DECLINED') {
+                continue; // Already invited or accepted
+            }
+            $addMember->execute([$challengeId, $fid]);
+            $invitedUsers[] = $fu;
+        }
+
+        $myName = $me['display_name'] !== '' ? (string)$me['display_name'] : ('@' . (string)$me['username']);
+        $title = (string)$c['title'];
+        foreach ($invitedUsers as $iu) {
+            $copy = NotificationTemplates::challengeInvite((string)$iu['notification_style'], $myName, $title);
+            FcmService::sendToUser((int)$iu['id'], $copy['title'], $copy['body'], [
+                'type' => 'CHALLENGE_INVITE',
+                'challengeId' => (string)$challengeId,
+            ]);
+        }
+
+        Http::respond([
+            'invitedCount' => count($invitedUsers),
+            'detail' => self::buildChallengeDetail($pdo, $challengeId, $meId),
+        ]);
+    }
+
+    public static function deleteOrLeave(int $challengeId): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $pdo = Db::pdo();
+
+        $cStmt = $pdo->prepare('SELECT id, creator_id, title FROM dm_challenges WHERE id = ? LIMIT 1');
+        $cStmt->execute([$challengeId]);
+        $c = $cStmt->fetch();
+        if (!$c) {
+            Http::error('NOT_FOUND', 'Challenge not found.', 404);
+        }
+
+        $isCreator = (int)$c['creator_id'] === $meId;
+        if ($isCreator) {
+            // Collect other members before deletion so we can notify them
+            $mStmt = $pdo->prepare(
+                'SELECT u.id, u.notification_style FROM dm_challenge_members cm
+                 JOIN dm_users u ON u.id = cm.user_id
+                 WHERE cm.challenge_id = ? AND cm.user_id != ? AND cm.status != "DECLINED" AND u.is_suspended = 0'
+            );
+            $mStmt->execute([$challengeId, $meId]);
+            $others = $mStmt->fetchAll();
+
+            $pdo->prepare('DELETE FROM dm_challenges WHERE id = ?')->execute([$challengeId]);
+
+            $myName = $me['display_name'] !== '' ? (string)$me['display_name'] : ('@' . (string)$me['username']);
+            foreach ($others as $t) {
+                $copy = NotificationTemplates::challengeDeleted((string)$t['notification_style'], $myName, (string)$c['title']);
+                FcmService::sendToUser((int)$t['id'], $copy['title'], $copy['body'], [
+                    'type' => 'CHALLENGE_DELETED',
+                ]);
+            }
+            Http::respond(['ok' => true, 'action' => 'DELETED']);
+        } else {
+            self::assertChallengeMember($pdo, $challengeId, $meId, false);
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('DELETE FROM dm_challenge_checkins WHERE challenge_id = ? AND user_id = ?')->execute([$challengeId, $meId]);
+                $pdo->prepare('DELETE FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ?')->execute([$challengeId, $meId]);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
+            }
+            Http::respond(['ok' => true, 'action' => 'LEFT']);
+        }
     }
 
     public static function detail(int $challengeId): void

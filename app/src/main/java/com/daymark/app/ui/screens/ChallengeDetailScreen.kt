@@ -12,33 +12,46 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,25 +65,36 @@ import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.TrackingType
 import com.daymark.app.data.remote.ChallengeDetailResponse
 import com.daymark.app.data.remote.ChallengeProgressRequest
+import com.daymark.app.data.remote.FriendItemDto
 import com.daymark.app.data.remote.LeaderboardEntryDto
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import kotlinx.serialization.json.Json
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChallengeDetailScreen(
     challengeId: Long,
+    currentUserId: Long,
     detail: ChallengeDetailResponse?,
+    friends: List<FriendItemDto>,
     isLoading: Boolean,
     onLoad: () -> Unit,
     onSubmitProgress: (ChallengeProgressRequest) -> Unit,
     onUncheckToday: () -> Unit,
+    onInviteFriends: (List<Long>) -> Unit,
+    onDeleteOrLeave: (isCreator: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    var showInviteDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(challengeId) {
         onLoad()
     }
+
+    val isCreator = detail?.challenge?.creatorId == currentUserId
+    val isEnded = detail?.challenge?.status == "COMPLETED"
 
     Column(
         modifier = Modifier
@@ -103,6 +127,20 @@ fun ChallengeDetailScreen(
                     )
                 }
             }
+            if (detail != null && !isEnded) {
+                IconButton(onClick = { showInviteDialog = true }) {
+                    Icon(Icons.Rounded.PersonAdd, contentDescription = "Invite Friends", tint = colors.accent)
+                }
+            }
+            if (detail != null) {
+                IconButton(onClick = { showDeleteDialog = true }) {
+                    Icon(
+                        imageVector = if (isCreator) Icons.Rounded.Delete else Icons.AutoMirrored.Rounded.ExitToApp,
+                        contentDescription = if (isCreator) "Delete Challenge" else "Leave Challenge",
+                        tint = colors.danger
+                    )
+                }
+            }
             IconButton(onClick = onLoad) {
                 Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = colors.textPrimary)
             }
@@ -119,8 +157,12 @@ fun ChallengeDetailScreen(
         val accent = Color(challenge.colorHex)
         val myProg = detail.myProgress
         val todayEpoch = challenge.serverTodayEpochDay
-        val isEnded = challenge.status == "COMPLETED"
 
+        PullToRefreshBox(
+            isRefreshing = isLoading,
+            onRefresh = onLoad,
+            modifier = Modifier.weight(1f)
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -321,6 +363,7 @@ fun ChallengeDetailScreen(
                                     if (myProg?.todayCompleted == true) {
                                         OutlinedButton(
                                             onClick = onUncheckToday,
+                                            enabled = !isLoading,
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -422,6 +465,142 @@ fun ChallengeDetailScreen(
 
             item { Spacer(Modifier.height(28.dp)) }
         }
+        } // end PullToRefreshBox
+    }
+
+    if (showInviteDialog && detail != null) {
+        val existingIds = remember(detail.leaderboard) { detail.leaderboard.map { it.userId }.toSet() }
+        val eligibleFriends = remember(friends, existingIds) {
+            friends.filter { it.userId !in existingIds }
+        }
+        var selectedIds by remember(showInviteDialog) { mutableStateOf(setOf<Long>()) }
+
+        AlertDialog(
+            onDismissRequest = { showInviteDialog = false },
+            containerColor = colors.surface,
+            title = {
+                Text("Invite Friends", fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+            },
+            text = {
+                if (eligibleFriends.isEmpty()) {
+                    Text(
+                        "All of your friends are already in this challenge (or add more friends first from the Friends tab).",
+                        color = colors.textSecondary,
+                        fontSize = 13.sp
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Select friends to invite to \"${detail.challenge.title}\":",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        eligibleFriends.forEach { f ->
+                            val checked = f.userId in selectedIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceElevated)
+                                    .clickable {
+                                        selectedIds = if (checked) selectedIds - f.userId else selectedIds + f.userId
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = null,
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = colors.accent,
+                                        checkmarkColor = colors.onAccent
+                                    )
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(f.displayName, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, fontSize = 14.sp)
+                                    Text("@${f.username.orEmpty()}", color = colors.textSecondary, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (eligibleFriends.isNotEmpty()) {
+                    TextButton(
+                        enabled = selectedIds.isNotEmpty() && !isLoading,
+                        onClick = {
+                            val ids = selectedIds.toList()
+                            showInviteDialog = false
+                            onInviteFriends(ids)
+                        }
+                    ) {
+                        Text(
+                            "Send Invites (${selectedIds.size})",
+                            color = if (selectedIds.isNotEmpty()) colors.accent else colors.textMuted,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInviteDialog = false }) {
+                    Text("Close", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showDeleteDialog && detail != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            containerColor = colors.surface,
+            title = {
+                Text(
+                    if (isCreator) "Delete Challenge?" else "Leave Challenge?",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.textPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = if (isCreator) {
+                        "This will permanently delete \"${detail.challenge.title}\" for all participants and send them a notification. This cannot be undone."
+                    } else {
+                        "Leave \"${detail.challenge.title}\"? Your points and streak in this challenge will be removed."
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isLoading,
+                    onClick = {
+                        showDeleteDialog = false
+                        onDeleteOrLeave(isCreator)
+                    }
+                ) {
+                    Text(
+                        if (isCreator) "Delete" else "Leave",
+                        color = colors.danger,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
     }
 }
 

@@ -48,17 +48,73 @@ final class NotificationTemplates
         return ['title' => $pick[0], 'body' => $pick[1]];
     }
 
-    public static function challengeInvite(string $style, string $creatorName, string $habitTitle): array
+    public static function challengeInvite(string $style, string $inviterName, string $habitTitle): array
     {
         if (strtoupper($style) === 'FEMALE') {
             return [
                 'title' => "✨ New Challenge Invite: {$habitTitle}",
-                'body' => "{$creatorName} invited you to do {$habitTitle} together 🌸 Accept and let's crush it! 💪",
+                'body' => "{$inviterName} invited you to do {$habitTitle} together 🌸 Accept and let's crush it! 💪",
             ];
         }
         return [
-            'title' => "🔥 {$creatorName} challenged you: {$habitTitle}",
-            'body' => "Don't chicken out — {$creatorName} thinks they can beat you on {$habitTitle} 💀 Accept and prove them wrong!",
+            'title' => "🔥 {$inviterName} challenged you: {$habitTitle}",
+            'body' => "Don't chicken out — {$inviterName} thinks they can beat you on {$habitTitle} 💀 Accept and prove them wrong!",
+        ];
+    }
+
+    public static function challengeMemberJoined(string $style, string $memberName, string $habitTitle): array
+    {
+        if (strtoupper($style) === 'FEMALE') {
+            return [
+                'title' => "🌟 {$memberName} joined {$habitTitle}!",
+                'body' => "{$memberName} accepted your challenge invite ✨ Let's cheer each other on and stay consistent! 💪🌸",
+            ];
+        }
+        return [
+            'title' => "🔥 {$memberName} entered {$habitTitle}!",
+            'body' => "{$memberName} accepted the challenge 💀 Time to show them who owns 1st place!",
+        ];
+    }
+
+    public static function challengeInviteDeclined(string $style, string $memberName, string $habitTitle): array
+    {
+        if (strtoupper($style) === 'FEMALE') {
+            return [
+                'title' => "Challenge Update · {$habitTitle}",
+                'body' => "{$memberName} passed on {$habitTitle} for now 🌸 Keep shining with your squad!",
+            ];
+        }
+        return [
+            'title' => "😂 {$memberName} chickened out of {$habitTitle}",
+            'body' => "{$memberName} declined your {$habitTitle} challenge — couldn't handle the heat 🔥",
+        ];
+    }
+
+    public static function challengeDeleted(string $style, string $creatorName, string $habitTitle): array
+    {
+        if (strtoupper($style) === 'FEMALE') {
+            return [
+                'title' => "Challenge Ended · {$habitTitle}",
+                'body' => "{$creatorName} closed the {$habitTitle} challenge ✨ Start a fresh one anytime! 🌸",
+            ];
+        }
+        return [
+            'title' => "Challenge Closed · {$habitTitle}",
+            'body' => "{$creatorName} deleted the {$habitTitle} challenge. Start a new battle whenever you're ready 🔥",
+        ];
+    }
+
+    public static function habitSharedWithYou(string $style, string $friendName, string $summaryLabel): array
+    {
+        if (strtoupper($style) === 'FEMALE') {
+            return [
+                'title' => "✨ {$friendName} shared habits with you!",
+                'body' => "You can now cheer on {$friendName}'s progress on {$summaryLabel} 💕 Tap Friends to view!",
+            ];
+        }
+        return [
+            'title' => "👀 {$friendName} opened their habits to you",
+            'body' => "{$friendName} shared {$summaryLabel} with you — go check their streak and see if they're slacking 🔥",
         ];
     }
 

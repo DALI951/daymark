@@ -270,6 +270,11 @@ final class AdminController
             if ($targetUserId <= 0) {
                 Http::error('INVALID_USER', 'targetUserId is required when target is USER.', 400);
             }
+            $chkU = $pdo->prepare('SELECT id FROM dm_users WHERE id = ? AND is_admin = 0 AND is_suspended = 0 LIMIT 1');
+            $chkU->execute([$targetUserId]);
+            if (!$chkU->fetch()) {
+                Http::error('USER_NOT_FOUND', 'Active target user not found.', 404);
+            }
             $userIds = [$targetUserId];
         } elseif ($target === 'FEMALE' || $target === 'MALE') {
             $s = $pdo->prepare('SELECT id FROM dm_users WHERE is_admin = 0 AND is_suspended = 0 AND notification_style = ?');

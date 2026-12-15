@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DayMark — Build Unbreakable Habits With Friends</title>
+  <meta name="description" content="DayMark is the sleek, ad-free Android habit tracker with per-friend privacy, daily speed-ranked Challenge Habits, live leaderboards, and tailored motivation." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./site.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+            <rect x="4" y="4" width="10" height="10" rx="3" fill="#07080C"/>
+            <rect x="18" y="4" width="10" height="10" rx="3" fill="#07080C" opacity="0.35"/>
+            <rect x="4" y="18" width="10" height="10" rx="3" fill="#07080C" opacity="0.55"/>
+            <path d="M18.5 23L21.5 26L28 19" stroke="#07080C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-text">DayMark</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#challenges">Challenges</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#install">Install</a>
+      </nav>
+      <a href="./download" class="nav-cta" id="navDownloadBtn">Download APK</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy reveal">
+          <div class="release-pill">
+            <span class="pulse-dot"></span>
+            <span id="liveVersionBadge">Android APK · Latest Release</span>
+          </div>
+          <h1>
+            Build habits.<br />
+            <span class="gold-grad">Outrun your friends.</span>
+          </h1>
+          <p class="hero-sub">
+            The sleek, 100% ad-free native Android habit tracker. Track daily streaks, share only the habits you choose with friends, and race in daily Challenge Habits for 1st-place points.
+          </p>
+
+          <div class="hero-actions">
+            <a href="./download" class="btn-cinema" id="heroDownloadBtn">
+              <span class="btn-icon">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+              </span>
+              <span class="btn-labels">
+                <strong>Download for Android</strong>
+                <small id="heroFileMeta">Direct APK download · Free · Zero Ads</small>
+              </span>
+            </a>
+            <a href="#challenges" class="btn-secondary">Explore Features</a>
+          </div>
+
+          <div class="trust-row">
+            <div class="trust-item"><strong>100% Free</strong><span>No paywalls, no ads</span></div>
+            <div class="trust-divider"></div>
+            <div class="trust-item"><strong>Notes Stay Local</strong><span>Never uploaded to cloud</span></div>
+            <div class="trust-divider"></div>
+            <div class="trust-item"><strong>Auto-Updates</strong><span>Built-in release updater</span></div>
+          </div>
+        </div>
+
+        <!-- Interactive Cinema Phone Showcase -->
+        <div class="hero-stage reveal">
+          <div class="phone-glow"></div>
+          <div class="phone-frame">
+            <div class="phone-notch"></div>
+            <div class="phone-screen">
+              <div class="screen-top">
+                <span class="screen-logo">DayMark</span>
+                <div class="mock-tabs" role="tablist">
+                  <button class="mock-tab active" data-mock="habits">Habits</button>
+                  <button class="mock-tab" data-mock="race">Challenge</button>
+                  <button class="mock-tab" data-mock="friends">Privacy</button>
+                </div>
+              </div>
+
+              <!-- Mock View 1: Habits & Heatmap -->
+              <div class="mock-pane active" id="mock-habits">
+                <div class="mock-banner">
+                  <span>🔥 14-Day Streak Active</span>
+                  <strong>94%</strong>
+                </div>
+                <div class="mock-habit-card">
+                  <div class="mh-head">
+                    <div class="mh-icon gold">⚡</div>
+                    <div class="mh-info"><strong>Morning Workout</strong><small>14d streak · 07:00</small></div>
+                    <div class="mh-check done">✓</div>
+                  </div>
+                  <div class="heatmap" data-color="gold"></div>
+                </div>
+                <div class="mock-habit-card">
+                  <div class="mh-head">
+                    <div class="mh-icon cyan">💧</div>
+                    <div class="mh-info"><strong>Drink 8 Glasses</strong><small>6 / 8 glasses today</small></div>
+                    <div class="mh-check">+1</div>
+                  </div>
+                  <div class="heatmap" data-color="cyan"></div>
+                </div>
+                <div class="mock-habit-card">
+                  <div class="mh-head">
+                    <div class="mh-icon pink">📖</div>
+                    <div class="mh-info"><strong>Read 20 Pages</strong><small>Timer · 20 min</small></div>
+                    <div class="mh-check done">✓</div>
+                  </div>
+                  <div class="heatmap" data-color="pink"></div>
+                </div>
+              </div>
+
+              <!-- Mock View 2: Challenge Podium -->
+              <div class="mock-pane" id="mock-race">
+                <div class="mock-podium">
+                  <div class="pod p2"><span>🥈</span><strong>Sara</strong><small>84 pts</small><div class="pod-bar"></div></div>
+                  <div class="pod p1"><span>👑</span><strong>Alex</strong><small>110 pts</small><div class="pod-bar"></div></div>
+                  <div class="pod p3"><span>🥉</span><strong>Omar</strong><small>71 pts</small><div class="pod-bar"></div></div>
+                </div>
+                <div class="mock-notif">
+                  <span class="notif-tag">LIVE ALERT</span>
+                  <p>🔥 Alex finished <strong>Morning Run</strong> 1st (+10 pts) — get up and claim your spot!</p>
+                </div>
+                <div class="race-row"><span>🥇 1st · Alex</span><strong>+10 pts</strong></div>
+                <div class="race-row"><span>🥈 2nd · Sara</span><strong>+7 pts</strong></div>
+                <div class="race-row pending"><span>⏳ Waiting on you...</span><strong>+5 pts left</strong></div>
+              </div>
+
+              <!-- Mock View 3: Per-Friend Privacy -->
+              <div class="mock-pane" id="mock-friends">
+                <div class="priv-header">
+                  <strong>What Sara can see</strong>
+                  <small>Daily notes are NEVER shared</small>
+                </div>
+                <div class="priv-row"><span>⚡ Morning Workout</span><span class="sw on"></span></div>
+                <div class="priv-row"><span>📖 Read 20 Pages</span><span class="sw on"></span></div>
+                <div class="priv-row"><span>🧠 Therapy Journal</span><span class="sw off"></span></div>
+                <div class="priv-row"><span>💰 Budget Check</span><span class="sw off"></span></div>
+                <div class="priv-lock">🔒 Personal daily notes stay 100% on your phone</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Features -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">DESIGNED FOR DISCIPLINE</span>
+          <h2>Everything you need. Zero clutter.</h2>
+          <p>Native Kotlin &amp; Jetpack Compose performance, dark OLED aesthetics, and social accountability that actually makes you show up.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card span-2 reveal">
+            <div class="bento-icon">🏆</div>
+            <h3>Daily Speed-Ranked Challenge Habits</h3>
+            <p>Turn any habit — Tick, Count, Focus Timer, or Checklist — into a 1v1 or group challenge. No Streak Freezes allowed. Check in first and grab the biggest points every single day.</p>
+            <div class="points-strip">
+              <span class="pt gold">🥇 1st · 10 pts</span>
+              <span class="pt silver">🥈 2nd · 7 pts</span>
+              <span class="pt bronze">🥉 3rd · 5 pts</span>
+              <span class="pt base">4th+ · 2 pts</span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">🛡️</div>
+            <h3>Per-Friend Privacy</h3>
+            <p>New habits start private by default. Choose habit-by-habit what each individual friend can view — and keep personal daily notes 100% local on your device.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">🔔</div>
+            <h3>Smart Escalating Reminders</h3>
+            <p>Exact AlarmManager reminders at -60m, -45m, -30m, -15m, -5m, right on time, and every 15 minutes after — with one-tap Mark Done and tailored motivational alerts.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">📊</div>
+            <h3>4 Tracking Modes &amp; Widgets</h3>
+            <p>Tick, Count, Focus Timer, and Checklists — plus Grid heatmaps, Timeline milestones, Streak Freezes, Biometric Lock, and 4 native Home Screen widgets.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">✨</div>
+            <h3>Built-In Auto-Updater</h3>
+            <p>Install once and stay current automatically. DayMark checks for new releases and downloads signed updates right inside the app.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Challenge Showcase -->
+    <section id="challenges" class="section section-dark">
+      <div class="container split-section">
+        <div class="reveal">
+          <span class="eyebrow">SOCIAL ACCOUNTABILITY</span>
+          <h2>Friendly competition that kills procrastination.</h2>
+          <p class="lead">
+            Watching a friend finish before you changes everything. Invite your crew by link or <code>@username</code>, launch an ongoing or fixed-day challenge, and climb the live podium together.
+          </p>
+          <ul class="check-list">
+            <li>Invite friends anytime — even after a challenge has started</li>
+            <li>Instant push notifications when a friend beats you to check-in</li>
+            <li>No Streak Freezes in challenges — pure, fair consistency</li>
+            <li>Live Top-3 Podium, Today's Race order &amp; Winner crown</li>
+          </ul>
+        </div>
+        <div class="podium-showcase reveal">
+          <div class="ps-card">
+            <div class="ps-title">30-Day Gym Challenge · Live Podium</div>
+            <div class="ps-bars">
+              <div class="ps-col">
+                <div class="ps-pts">248 pts</div>
+                <div class="ps-bar b2">🥈</div>
+                <div class="ps-name">Lina</div>
+              </div>
+              <div class="ps-col">
+                <div class="ps-pts gold-txt">290 pts</div>
+                <div class="ps-bar b1">👑</div>
+                <div class="ps-name">Youssef</div>
+              </div>
+              <div class="ps-col">
+                <div class="ps-pts">215 pts</div>
+                <div class="ps-bar b3">🥉</div>
+                <div class="ps-name">Karim</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy Promise -->
+    <section id="privacy" class="section">
+      <div class="container">
+        <div class="privacy-banner reveal">
+          <div>
+            <span class="eyebrow">PRIVACY FIRST</span>
+            <h2>Your personal notes never touch a server.</h2>
+            <p>
+              DayMark is built with strict privacy boundaries: daily habit notes live strictly on your phone's local storage, every new habit is private by default, there are zero ad trackers, and you can export or permanently delete your account anytime.
+            </p>
+          </div>
+          <div class="privacy-links">
+            <a href="./legal/privacy.html" class="btn-secondary">Read Privacy Policy</a>
+            <a href="./legal/terms.html" class="btn-secondary">Terms of Service</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Install Steps + Latest Release Notes -->
+    <section id="install" class="section section-dark">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">READY IN 30 SECONDS</span>
+          <h2>Download &amp; install directly.</h2>
+          <p>One tap downloads the official signed Android APK straight to your phone — no GitHub account or Play Store detour needed.</p>
+        </div>
+
+        <div class="steps-grid reveal">
+          <div class="step-card">
+            <span class="step-num">01</span>
+            <h4>Tap Download APK</h4>
+            <p>Downloads the latest signed <code>DayMark.apk</code> directly from this page.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">02</span>
+            <h4>Open &amp; Install</h4>
+            <p>Tap the downloaded file and allow installing DayMark if Android prompts you.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">03</span>
+            <h4>Sign In &amp; Invite Friends</h4>
+            <p>Continue with Google or Email, pick your <code>@username</code>, and start your first challenge.</p>
+          </div>
+        </div>
+
+        <div class="final-cta reveal">
+          <div class="whats-new-box" id="whatsNewBox" style="display:none;">
+            <strong id="whatsNewTitle">What's New</strong>
+            <ul id="whatsNewList"></ul>
+          </div>
+          <a href="./download" class="btn-cinema big" id="bottomDownloadBtn">
+            <span class="btn-icon">⬇</span>
+            <span class="btn-labels">
+              <strong>Download DayMark Now</strong>
+              <small id="bottomFileMeta">Latest signed Android APK · Direct Download</small>
+            </span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>DayMark</strong>
+        <span>Native Android Habit Tracker &amp; Social Challenges</span>
+      </div>
+      <div class="footer-links">
+        <a href="./download">Download APK</a>
+        <a href="./legal/privacy.html">Privacy Policy</a>
+        <a href="./legal/terms.html">Terms of Service</a>
+        <a href="./admin/">Admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./site.js"></script>
+</body>
+</html>

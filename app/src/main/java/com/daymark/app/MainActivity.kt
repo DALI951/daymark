@@ -111,10 +111,13 @@ class MainActivity : FragmentActivity() {
 
     private fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
+        val segments = data.pathSegments.filter { it.isNotBlank() }
         val code = when {
-            data.scheme == "daymark" && data.host == "invite" -> data.pathSegments.firstOrNull()
-            data.host == "modali.powerpme.com" && data.path?.startsWith("/daymark/invite/") == true ->
-                data.pathSegments.lastOrNull()
+            data.scheme == "daymark" && data.host == "invite" -> segments.firstOrNull()
+            data.host == "modali.powerpme.com" -> {
+                val inviteIdx = segments.indexOf("invite")
+                if (inviteIdx >= 0 && inviteIdx + 1 < segments.size) segments[inviteIdx + 1] else null
+            }
             else -> null
         }
         if (!code.isNullOrBlank()) {

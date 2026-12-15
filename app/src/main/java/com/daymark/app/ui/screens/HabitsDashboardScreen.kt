@@ -40,11 +40,13 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,9 +94,12 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HabitsDashboardScreen(
     uiState: DayMarkUiState,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     onSelectDate: (LocalDate) -> Unit,
     onToggleHabit: (HabitEntity, LocalDate) -> Unit,
     onSetHabitCount: (HabitEntity, LocalDate, Int) -> Unit,
@@ -219,6 +224,12 @@ fun HabitsDashboardScreen(
             onOpenSettings = onOpenSettings
         )
 
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f)
+        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
         if (uiState.habits.isEmpty()) {
             EmptyHabitsState(
                 onAddHabit = onOpenAddHabit,
@@ -396,6 +407,8 @@ fun HabitsDashboardScreen(
                 }
             }
         }
+        }
+        } // end PullToRefreshBox
     }
 
     checklistTarget?.let { (target, date) ->

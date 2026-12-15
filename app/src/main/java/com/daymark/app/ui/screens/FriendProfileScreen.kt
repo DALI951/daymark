@@ -26,10 +26,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +54,7 @@ import com.daymark.app.ui.theme.LocalDayMarkColors
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendProfileScreen(
     friendUserId: Long,
@@ -109,6 +112,11 @@ fun FriendProfileScreen(
             return
         }
 
+        PullToRefreshBox(
+            isRefreshing = isLoading,
+            onRefresh = onLoad,
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -246,6 +254,7 @@ fun FriendProfileScreen(
             }
 
             item { Spacer(Modifier.height(24.dp)) }
+        }
         }
     }
 

@@ -28,9 +28,11 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -44,6 +46,7 @@ import com.daymark.app.data.remote.ChallengeSummaryDto
 import com.daymark.app.ui.theme.HabitIcons
 import com.daymark.app.ui.theme.LocalDayMarkColors
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChallengesScreen(
     active: List<ChallengeSummaryDto>,
@@ -103,6 +106,11 @@ fun ChallengesScreen(
             }
         }
 
+        PullToRefreshBox(
+            isRefreshing = isLoading,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -191,6 +199,7 @@ fun ChallengesScreen(
 
             item { Spacer(Modifier.height(24.dp)) }
         }
+        }
     }
 }
 
@@ -248,7 +257,8 @@ private fun ChallengeSummaryCard(
         ) {
             Text(
                 text = if (challenge.status == "COMPLETED") {
-                    "Winner: ${challenge.leaderName} (${challenge.leaderPoints} pts)"
+                    if (challenge.leaderPoints > 0) "👑 Winner: ${challenge.leaderName} (${challenge.leaderPoints} pts)"
+                    else "Challenge ended · No check-ins"
                 } else {
                     "Leader: ${challenge.leaderName} (${challenge.leaderPoints} pts)"
                 },

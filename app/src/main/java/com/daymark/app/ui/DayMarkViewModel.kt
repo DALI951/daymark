@@ -36,6 +36,7 @@ import com.daymark.app.security.AppLockManager
 import com.daymark.app.ui.screens.HabitTemplate
 import com.daymark.app.update.AppUpdateManager
 import com.daymark.app.update.UpdateCheckState
+import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +79,7 @@ sealed interface AuthGateState {
 data class SocialUiState(
     val authLoading: Boolean = false,
     val authError: String? = null,
+    val isSyncing: Boolean = false,
     val friendsLoading: Boolean = false,
     val friends: List<FriendItemDto> = emptyList(),
     val incomingRequests: List<FriendRequestDto> = emptyList(),
@@ -358,7 +360,9 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun triggerBackgroundSync(showToast: Boolean = false) {
         viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(isSyncing = true)
             val res = syncManager.syncNow()
+            _socialState.value = _socialState.value.copy(isSyncing = false)
             if (showToast) {
                 res.onSuccess { notifyUser("Synced with cloud ✓") }
                     .onFailure {
@@ -373,6 +377,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
 
     private fun registerFcmTokenIfAvailable() {
         runCatching {
+            if (FirebaseApp.getApps(app).isEmpty()) return
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                 if (!token.isNullOrBlank()) {
                     viewModelScope.launch {
@@ -425,6 +430,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                 .onSuccess { list ->
                     _socialState.value = _socialState.value.copy(searchResults = list)
                 }
+                .onFailure { handlePossibleSuspension(it) }
         }
     }
 
@@ -450,8 +456,13 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             val isCode = clean.length == 8 && clean.all { it.isLetterOrDigit() } && !clean.startsWith("@")
             val result = runCatching {
                 if (isCode) {
-                    runCatching { api.sendFriendRequest(friendCode = clean.uppercase()) }
-                        .getOrElse { api.sendFriendRequest(username = clean.removePrefix("@")) }
+                    try {
+                        api.sendFriendRequest(friendCode = clean.uppercase())
+                    } catch (e: ApiException) {
+                        if (e.errorCode == "USER_NOT_FOUND") {
+                            api.sendFriendRequest(username = clean.removePrefix("@"))
+                        } else throw e
+                    }
                 } else {
                     api.sendFriendRequest(username = clean.removePrefix("@"))
                 }
@@ -661,6 +672,51 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun inviteFriendsToChallenge(challengeId: Long, friendIds: List<Long>) {
+        if (friendIds.isEmpty()) return
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            runCatching { api.inviteFriendsToChallenge(challengeId, friendIds) }
+                .onSuccess { res ->
+                    _socialState.value = _socialState.value.copy(
+                        challengeDetailLoading = false,
+                        activeChallengeDetail = res.detail
+                    )
+                    notifyUser(
+                        if (res.invitedCount > 0) "Invited ${res.invitedCount} friend${if (res.invitedCount == 1) "" else "s"}!"
+                        else "Selected friends are already in this challenge"
+                    )
+                    refreshChallenges()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
+                    notifyUser(err.message ?: "Could not send invites", longToast = true)
+                }
+        }
+    }
+
+    fun deleteOrLeaveChallenge(challengeId: Long, isCreator: Boolean, onDone: () -> Unit) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            runCatching { api.deleteOrLeaveChallenge(challengeId) }
+                .onSuccess {
+                    _socialState.value = _socialState.value.copy(
+                        challengeDetailLoading = false,
+                        activeChallengeDetail = null
+                    )
+                    notifyUser(if (isCreator) "Challenge deleted" else "Left challenge")
+                    refreshChallenges()
+                    onDone()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
+                    notifyUser(err.message ?: "Action failed", longToast = true)
+                }
+        }
+    }
+
     fun showToast(msg: String) = notifyUser(msg)
 
     private fun notifyUser(msg: String, longToast: Boolean = false) {
@@ -777,6 +833,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             }
             val mins = (elapsedSeconds / 60).coerceAtLeast(1)
             notifyUser("Logged ${mins}m focus session!")
+            triggerBackgroundSync()
             onDone()
         }
     }
@@ -785,6 +842,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.resetQuitHabit(habit, triggerNote, uiState.value.today)
             notifyUser("Clean timer reset — fresh start!")
+            triggerBackgroundSync()
         }
     }
 
@@ -792,6 +850,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.saveHabit(template.toHabitEntity())
             notifyUser("Added \"${template.title}\"")
+            triggerBackgroundSync()
         }
     }
 
@@ -943,6 +1002,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                 Triple(cats.size, habits.size, logs.size)
             }.onSuccess { (_, habitCount, logCount) ->
                 notifyUser("Imported $habitCount habits & $logCount check-ins", longToast = true)
+                triggerBackgroundSync()
             }.onFailure {
                 notifyUser("Import failed: ${it.message}", longToast = true)
             }

@@ -327,8 +327,21 @@ fun SettingsScreen(
                 )
             }
 
-            // Group 6: Legal, Privacy & Account Deletion
+            // Group 6: Website, Legal, Privacy & Account Deletion
             SettingsGroupCard {
+                SettingsRow(
+                    icon = Icons.Rounded.Language,
+                    title = "DayMark Website & Download",
+                    subtitle = "modali.powerpme.com",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://modali.powerpme.com/daymark/"))
+                            )
+                        }
+                    }
+                )
+                SettingsDivider()
                 SettingsRow(
                     icon = Icons.Rounded.Description,
                     title = "Privacy Policy",

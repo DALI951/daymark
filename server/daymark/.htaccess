@@ -9,6 +9,9 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 # Block direct HTTP access to sensitive files and directories
 RewriteRule ^(\.env|sql/|secrets/|tests/|api/lib/|api/controllers/) - [F,L]
 
+# Direct APK download shortcut -> download.php
+RewriteRule ^download/?$ download.php [QSA,L]
+
 # API routes -> api/index.php
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^api(/.*)?$ api/index.php [QSA,L]

@@ -190,21 +190,25 @@
     const id = Number(btn.dataset.id);
     const action = btn.dataset.action;
 
-    if (action === 'suspend') {
-      await api(`/admin/users/${id}/suspend`, {
-        method: 'POST',
-        body: JSON.stringify({ suspended: btn.dataset.val === '1' }),
-      });
-      loadUsers();
-    } else if (action === 'reset') {
-      resetTargetId = id;
-      $('resetTargetLabel').textContent = `User #${id} (${btn.dataset.email})`;
-      $('resetNewPassword').value = '';
-      $('resetModal').classList.remove('hidden');
-    } else if (action === 'delete') {
-      if (!confirm(`Permanently delete user #${id} (${btn.dataset.email}) and all their data?`)) return;
-      await api(`/admin/users/${id}`, { method: 'DELETE' });
-      loadUsers();
+    try {
+      if (action === 'suspend') {
+        await api(`/admin/users/${id}/suspend`, {
+          method: 'POST',
+          body: JSON.stringify({ suspended: btn.dataset.val === '1' }),
+        });
+        loadUsers();
+      } else if (action === 'reset') {
+        resetTargetId = id;
+        $('resetTargetLabel').textContent = `User #${id} (${btn.dataset.email})`;
+        $('resetNewPassword').value = '';
+        $('resetModal').classList.remove('hidden');
+      } else if (action === 'delete') {
+        if (!confirm(`Permanently delete user #${id} (${btn.dataset.email}) and all their data?`)) return;
+        await api(`/admin/users/${id}`, { method: 'DELETE' });
+        loadUsers();
+      }
+    } catch (err) {
+      alert(err.message);
     }
   });
 
@@ -215,12 +219,16 @@
       alert('Password must be at least 6 characters.');
       return;
     }
-    await api(`/admin/users/${resetTargetId}/reset-password`, {
-      method: 'POST',
-      body: JSON.stringify({ newPassword: pw }),
-    });
-    $('resetModal').classList.add('hidden');
-    alert('Password updated successfully.');
+    try {
+      await api(`/admin/users/${resetTargetId}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({ newPassword: pw }),
+      });
+      $('resetModal').classList.add('hidden');
+      alert('Password updated successfully.');
+    } catch (err) {
+      alert(err.message);
+    }
   });
 
   async function loadChallenges() {

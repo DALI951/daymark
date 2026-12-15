@@ -94,7 +94,7 @@ final class FriendsController
         $stmt = $pdo->prepare(
             'SELECT id, username, display_name, friend_code
              FROM dm_users
-             WHERE id != ? AND is_suspended = 0 AND profile_completed = 1
+             WHERE id != ? AND is_admin = 0 AND is_suspended = 0 AND profile_completed = 1
                AND (LOWER(username) LIKE ? OR LOWER(display_name) LIKE ? OR friend_code = ?)
              LIMIT 20'
         );
@@ -118,17 +118,17 @@ final class FriendsController
 
         $target = null;
         if (!empty($in['targetUserId'])) {
-            $s = $pdo->prepare('SELECT * FROM dm_users WHERE id = ? AND is_suspended = 0 LIMIT 1');
+            $s = $pdo->prepare('SELECT * FROM dm_users WHERE id = ? AND is_admin = 0 AND is_suspended = 0 LIMIT 1');
             $s->execute([(int)$in['targetUserId']]);
             $target = $s->fetch();
         } elseif (!empty($in['username'])) {
             $u = ltrim(strtolower(trim((string)$in['username'])), '@');
-            $s = $pdo->prepare('SELECT * FROM dm_users WHERE username = ? AND is_suspended = 0 LIMIT 1');
+            $s = $pdo->prepare('SELECT * FROM dm_users WHERE username = ? AND is_admin = 0 AND is_suspended = 0 LIMIT 1');
             $s->execute([$u]);
             $target = $s->fetch();
         } elseif (!empty($in['friendCode'])) {
             $c = strtoupper(trim((string)$in['friendCode']));
-            $s = $pdo->prepare('SELECT * FROM dm_users WHERE friend_code = ? AND is_suspended = 0 LIMIT 1');
+            $s = $pdo->prepare('SELECT * FROM dm_users WHERE friend_code = ? AND is_admin = 0 AND is_suspended = 0 LIMIT 1');
             $s->execute([$c]);
             $target = $s->fetch();
         }
@@ -282,24 +282,30 @@ final class FriendsController
         $pdo = Db::pdo();
         self::assertFriends($pdo, $meId, $friendUserId);
 
+        $notifyLabel = null;
         if (array_key_exists('setAll', $in)) {
             $canView = !empty($in['setAll']) ? 1 : 0;
             $hStmt = $pdo->prepare('SELECT id FROM dm_habits WHERE user_id = ? AND is_archived = 0');
             $hStmt->execute([$meId]);
+            $allIds = $hStmt->fetchAll(PDO::FETCH_COLUMN);
             $upsert = $pdo->prepare(
                 'INSERT INTO dm_habit_friend_visibility (habit_id, owner_id, friend_id, can_view)
                  VALUES (?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE can_view = VALUES(can_view)'
             );
-            foreach ($hStmt->fetchAll(PDO::FETCH_COLUMN) as $hid) {
+            foreach ($allIds as $hid) {
                 $upsert->execute([(int)$hid, $meId, $friendUserId, $canView]);
+            }
+            if ($canView === 1 && count($allIds) > 0) {
+                $notifyLabel = count($allIds) === 1 ? 'a habit' : (count($allIds) . ' habits');
             }
         } elseif (!empty($in['habitId'])) {
             $habitId = (int)$in['habitId'];
             $canView = !empty($in['canView']) ? 1 : 0;
-            $own = $pdo->prepare('SELECT id FROM dm_habits WHERE id = ? AND user_id = ? LIMIT 1');
+            $own = $pdo->prepare('SELECT id, title FROM dm_habits WHERE id = ? AND user_id = ? LIMIT 1');
             $own->execute([$habitId, $meId]);
-            if (!$own->fetch()) {
+            $habitRow = $own->fetch();
+            if (!$habitRow) {
                 Http::error('NOT_FOUND', 'Habit not found.', 404);
             }
             $pdo->prepare(
@@ -307,8 +313,25 @@ final class FriendsController
                  VALUES (?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE can_view = VALUES(can_view)'
             )->execute([$habitId, $meId, $friendUserId, $canView]);
+            if ($canView === 1) {
+                $notifyLabel = '"' . (string)$habitRow['title'] . '"';
+            }
         } else {
             Http::error('INVALID_INPUT', 'Provide habitId + canView, or setAll.', 400);
+        }
+
+        if ($notifyLabel !== null && class_exists('NotificationTemplates') && class_exists('FcmService')) {
+            $fu = $pdo->prepare('SELECT id, notification_style FROM dm_users WHERE id = ? AND is_suspended = 0 LIMIT 1');
+            $fu->execute([$friendUserId]);
+            $friendUser = $fu->fetch();
+            if ($friendUser) {
+                $myName = $me['display_name'] !== '' ? (string)$me['display_name'] : ('@' . (string)$me['username']);
+                $copy = NotificationTemplates::habitSharedWithYou((string)$friendUser['notification_style'], $myName, $notifyLabel);
+                FcmService::sendToUser($friendUserId, $copy['title'], $copy['body'], [
+                    'type' => 'HABIT_SHARED',
+                    'friendUserId' => (string)$meId,
+                ]);
+            }
         }
 
         Http::respond(['habits' => self::fetchPrivacyRows($pdo, $meId, $friendUserId)]);

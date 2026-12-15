@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daymark.app.data.model.ChallengeDurationType
+import com.daymark.app.data.model.FrequencyType
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitType
 import com.daymark.app.data.model.TrackingType
@@ -86,6 +87,8 @@ fun CreateChallengeScreen(
 
     var durationType by remember { mutableStateOf(ChallengeDurationType.ONGOING) }
     var durationDaysStr by remember { mutableStateOf("7") }
+    var frequencyType by remember { mutableStateOf(FrequencyType.EVERYDAY) }
+    var selectedWeekDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5)) }
     val selectedFriendIds = remember { mutableStateListOf<Long>() }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -281,6 +284,51 @@ fun CreateChallengeScreen(
                 TrackingType.TICK -> Unit
             }
 
+            // Schedule / Frequency
+            Text("Schedule", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(
+                    FrequencyType.EVERYDAY to "Everyday",
+                    FrequencyType.SPECIFIC_DAYS_OF_WEEK to "Specific Days"
+                ).forEach { (ft, lbl) ->
+                    val sel = frequencyType == ft
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) colors.accent else colors.surface)
+                            .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
+                            .clickable { frequencyType = ft }
+                            .padding(11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(lbl, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (sel) colors.onAccent else colors.textSecondary)
+                    }
+                }
+            }
+            if (frequencyType == FrequencyType.SPECIFIC_DAYS_OF_WEEK) {
+                val dayLabels = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    dayLabels.forEach { (iso, lbl) ->
+                        val sel = iso in selectedWeekDays
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (sel) colors.accent.copy(alpha = 0.22f) else colors.surface)
+                                .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    selectedWeekDays = if (sel && selectedWeekDays.size > 1) selectedWeekDays - iso else selectedWeekDays + iso
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (sel) colors.accent else colors.textSecondary)
+                        }
+                    }
+                }
+            }
+
             // Duration: Ongoing vs Fixed
             Text("Duration", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -359,7 +407,7 @@ fun CreateChallengeScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val quickIcons = listOf("trophy", "fitness", "run", "book", "water", "sun", "code", "meditate", "alarm", "star")
+                val quickIcons = listOf("trophy", "dumbbell", "run", "book", "water", "sun", "code", "meditate", "alarm", "star")
                 quickIcons.forEach { key ->
                     val sel = iconKey == key
                     Box(
@@ -434,6 +482,8 @@ fun CreateChallengeScreen(
                         countUnit = countUnit.trim(),
                         timerTargetMinutes = timerMinsStr.toIntOrNull()?.coerceAtLeast(1) ?: 15,
                         checklistItemsJson = if (trackingType == TrackingType.CHECKLIST) HabitEntity.encodeChecklist(checklistItems) else "[]",
+                        frequencyType = frequencyType.name,
+                        frequencyDaysCsv = if (frequencyType == FrequencyType.SPECIFIC_DAYS_OF_WEEK) selectedWeekDays.sorted().joinToString(",") else "",
                         durationType = durationType.name,
                         durationDays = if (durationType == ChallengeDurationType.FIXED) durationDaysStr.toIntOrNull()?.coerceIn(1, 365) ?: 7 else null,
                         timezone = ZoneId.systemDefault().id,

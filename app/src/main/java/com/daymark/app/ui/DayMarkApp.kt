@@ -157,6 +157,13 @@ fun DayMarkApp(
         }
     }
 
+    LaunchedEffect(authGate) {
+        if (authGate is AuthGateState.Unauthenticated) {
+            activeTab = 0
+            backStack = listOf(ScreenRoute.Home)
+        }
+    }
+
     DayMarkTheme(
         appearanceMode = uiState.settings.appearanceMode,
         accentColorHex = uiState.settings.accentColorHex
@@ -260,6 +267,8 @@ fun DayMarkApp(
                                 when (activeTab) {
                                     0 -> HabitsDashboardScreen(
                                         uiState = uiState,
+                                        isRefreshing = socialState.isSyncing,
+                                        onRefresh = { viewModel.triggerBackgroundSync(showToast = true) },
                                         onSelectDate = viewModel::selectDate,
                                         onToggleHabit = { habit, date -> viewModel.toggleHabit(habit, date) },
                                         onSetHabitCount = { habit, date, c -> viewModel.setHabitCount(habit, date, c) },
@@ -318,7 +327,10 @@ fun DayMarkApp(
                                             navigateTo(ScreenRoute.CreateChallenge)
                                         },
                                         onRespondInvite = viewModel::respondChallengeInvite,
-                                        onOpenChallenge = { cid -> navigateTo(ScreenRoute.ChallengeDetail(cid)) }
+                                        onOpenChallenge = { cid ->
+                                            viewModel.refreshFriends()
+                                            navigateTo(ScreenRoute.ChallengeDetail(cid))
+                                        }
                                     )
                                 }
                             }
@@ -604,11 +616,22 @@ fun DayMarkApp(
                             is ScreenRoute.ChallengeDetail -> {
                                 ChallengeDetailScreen(
                                     challengeId = route.challengeId,
+                                    currentUserId = gate.user.id,
                                     detail = socialState.activeChallengeDetail?.takeIf { it.challenge.id == route.challengeId },
+                                    friends = socialState.friends,
                                     isLoading = socialState.challengeDetailLoading,
-                                    onLoad = { viewModel.loadChallengeDetail(route.challengeId) },
+                                    onLoad = {
+                                        viewModel.loadChallengeDetail(route.challengeId)
+                                        if (socialState.friends.isEmpty()) viewModel.refreshFriends()
+                                    },
                                     onSubmitProgress = { req -> viewModel.submitChallengeProgress(route.challengeId, req) },
                                     onUncheckToday = { viewModel.uncheckChallengeToday(route.challengeId) },
+                                    onInviteFriends = { ids -> viewModel.inviteFriendsToChallenge(route.challengeId, ids) },
+                                    onDeleteOrLeave = { isCreator ->
+                                        viewModel.deleteOrLeaveChallenge(route.challengeId, isCreator) {
+                                            navigateBack()
+                                        }
+                                    },
                                     onBack = ::navigateBack
                                 )
                             }

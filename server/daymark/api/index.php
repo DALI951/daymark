@@ -107,6 +107,12 @@ if (class_exists('ChallengesController')) {
     if ($method === 'GET' && preg_match('#^/challenges/(\d+)$#', $path, $m)) {
         ChallengesController::detail((int)$m[1]);
     }
+    if ($method === 'POST' && preg_match('#^/challenges/(\d+)/invite$#', $path, $m)) {
+        ChallengesController::inviteFriends((int)$m[1]);
+    }
+    if ($method === 'DELETE' && preg_match('#^/challenges/(\d+)$#', $path, $m)) {
+        ChallengesController::deleteOrLeave((int)$m[1]);
+    }
     if ($method === 'POST' && preg_match('#^/challenges/(\d+)/progress$#', $path, $m)) {
         ChallengesController::upsertProgress((int)$m[1]);
     }
