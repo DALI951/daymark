@@ -88,7 +88,7 @@ final class Jwt
             return null;
         }
         $expectedAud = trim(Config::get('GOOGLE_WEB_CLIENT_ID', ''));
-        if ($expectedAud !== '' && ($claims['aud'] ?? '') !== $expectedAud) {
+        if ($expectedAud === '' || ($claims['aud'] ?? '') !== $expectedAud) {
             return null;
         }
         return [

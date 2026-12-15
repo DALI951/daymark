@@ -59,7 +59,7 @@ class HabitRepository(
     }
 
     suspend fun archiveHabit(habitId: Long, archived: Boolean) {
-        dao.setArchived(habitId, archived)
+        dao.setArchived(habitId, archived, System.currentTimeMillis())
         if (archived) {
             HabitReminderScheduler.cancel(context, habitId)
         } else {
@@ -70,11 +70,13 @@ class HabitRepository(
         DayMarkWidgetUpdater.updateAll(context)
     }
 
-    suspend fun deleteHabitPermanently(habitId: Long) {
+    suspend fun deleteHabitPermanently(habitId: Long): String? {
+        val deletedUuid = dao.getHabitById(habitId)?.clientUuid?.takeIf { it.isNotBlank() }
         HabitReminderScheduler.cancel(context, habitId)
         dao.deleteLogsForHabit(habitId)
         dao.deleteHabitById(habitId)
         DayMarkWidgetUpdater.updateAll(context)
+        return deletedUuid
     }
 
     suspend fun reorderHabits(orderedIds: List<Long>) {

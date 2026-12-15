@@ -11,6 +11,7 @@ final class SyncController
 
         $habits = is_array($in['habits'] ?? null) ? $in['habits'] : [];
         $logs = is_array($in['logs'] ?? null) ? $in['logs'] : [];
+        $deletedUuids = is_array($in['deletedHabitUuids'] ?? null) ? $in['deletedHabitUuids'] : [];
 
         $pdo = Db::pdo();
         $pdo->beginTransaction();
@@ -19,6 +20,15 @@ final class SyncController
         $syncedLogCount = 0;
 
         try {
+            if (!empty($deletedUuids)) {
+                $delStmt = $pdo->prepare('DELETE FROM dm_habits WHERE user_id = ? AND client_uuid = ?');
+                foreach ($deletedUuids as $du) {
+                    $cleanUuid = trim((string)$du);
+                    if ($cleanUuid !== '') {
+                        $delStmt->execute([$userId, substr($cleanUuid, 0, 64)]);
+                    }
+                }
+            }
             $upsertHabit = $pdo->prepare(
                 'INSERT INTO dm_habits (
                     user_id, client_uuid, title, description, color_hex, icon_key,

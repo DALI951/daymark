@@ -219,11 +219,16 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun handlePossibleSuspension(err: Throwable) {
-        if (err is ApiException && err.errorCode == "ACCOUNT_SUSPENDED") {
+        if (err is ApiException && (err.errorCode == "ACCOUNT_SUSPENDED" || err.httpCode == 401)) {
+            val suspended = err.errorCode == "ACCOUNT_SUSPENDED"
             viewModelScope.launch {
                 sessionStore.clearSession()
-                _authGate.value = AuthGateState.Unauthenticated(suspended = true)
-                notifyUser("Your account has been suspended.", longToast = true)
+                _socialState.value = SocialUiState()
+                _authGate.value = AuthGateState.Unauthenticated(suspended = suspended)
+                notifyUser(
+                    if (suspended) "Your account has been suspended." else "Session expired. Please sign in again.",
+                    longToast = true
+                )
             }
         }
     }
@@ -466,15 +471,24 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun loadFriendProfileAndPrivacy(friendUserId: Long) {
         viewModelScope.launch {
-            _socialState.value = _socialState.value.copy(friendProfileLoading = true)
+            _socialState.value = _socialState.value.copy(
+                friendProfileLoading = true,
+                activeFriendProfile = null,
+                activeFriendPrivacy = emptyList()
+            )
             // Ensure local habits are pushed so privacy list is up-to-date
             runCatching { syncManager.syncNow() }
-            val prof = runCatching { api.getFriendProfile(friendUserId) }.getOrNull()
-            val priv = runCatching { api.getFriendPrivacy(friendUserId) }.getOrDefault(emptyList())
+            val profRes = runCatching { api.getFriendProfile(friendUserId) }
+            val privRes = runCatching { api.getFriendPrivacy(friendUserId) }
+            profRes.onFailure { err ->
+                handlePossibleSuspension(err)
+                notifyUser(err.message ?: "Could not load friend profile")
+            }
+            privRes.onFailure { err -> handlePossibleSuspension(err) }
             _socialState.value = _socialState.value.copy(
                 friendProfileLoading = false,
-                activeFriendProfile = prof,
-                activeFriendPrivacy = priv
+                activeFriendProfile = profRes.getOrNull(),
+                activeFriendPrivacy = privRes.getOrDefault(emptyList())
             )
         }
     }
@@ -790,8 +804,12 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteHabitPermanently(habitId: Long) {
         viewModelScope.launch {
-            repository.deleteHabitPermanently(habitId)
+            val deletedUuid = repository.deleteHabitPermanently(habitId)
+            if (!deletedUuid.isNullOrBlank()) {
+                sessionStore.addPendingDeletedHabitUuid(deletedUuid)
+            }
             notifyUser("Habit deleted")
+            triggerBackgroundSync()
         }
     }
 

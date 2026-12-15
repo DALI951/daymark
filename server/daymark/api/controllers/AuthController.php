@@ -66,7 +66,7 @@ final class AuthController
         }
 
         $pdo = Db::pdo();
-        $stmt = $pdo->prepare('SELECT * FROM dm_users WHERE google_sub = ? OR email = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT * FROM dm_users WHERE google_sub = ? OR (email = ? AND is_admin = 0) LIMIT 1');
         $stmt->execute([$google['sub'], $google['email']]);
         $user = $stmt->fetch();
 
@@ -75,8 +75,11 @@ final class AuthController
                 Http::error('ACCOUNT_SUSPENDED', 'Your account has been suspended.', 403);
             }
             if (empty($user['google_sub'])) {
-                $pdo->prepare('UPDATE dm_users SET google_sub = ?, last_active_at = UTC_TIMESTAMP() WHERE id = ?')
+                // Google verified ownership of this email: clear any unverified pre-registered password and revoke its tokens
+                $pdo->prepare('UPDATE dm_users SET google_sub = ?, password_hash = NULL, last_active_at = UTC_TIMESTAMP() WHERE id = ?')
                     ->execute([$google['sub'], (int)$user['id']]);
+                $pdo->prepare('UPDATE dm_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ?')
+                    ->execute([(int)$user['id']]);
             } else {
                 $pdo->prepare('UPDATE dm_users SET last_active_at = UTC_TIMESTAMP() WHERE id = ?')
                     ->execute([(int)$user['id']]);

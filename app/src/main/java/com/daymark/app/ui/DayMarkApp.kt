@@ -566,10 +566,11 @@ fun DayMarkApp(
                             }
 
                             is ScreenRoute.FriendProfile -> {
+                                val matchedProfile = socialState.activeFriendProfile?.takeIf { it.friend.userId == route.friendUserId }
                                 FriendProfileScreen(
                                     friendUserId = route.friendUserId,
-                                    profile = socialState.activeFriendProfile,
-                                    privacyItems = socialState.activeFriendPrivacy,
+                                    profile = matchedProfile,
+                                    privacyItems = if (matchedProfile != null) socialState.activeFriendPrivacy else emptyList(),
                                     isLoading = socialState.friendProfileLoading,
                                     onLoad = { viewModel.loadFriendProfileAndPrivacy(route.friendUserId) },
                                     onToggleHabitVisibility = { hid, canView ->

@@ -43,16 +43,22 @@ class SyncManager(
                 val habitUuidById = localHabits.associate { it.id to it.clientUuid }
                 val localLogs = dao.getAllLogsSync()
 
-                // 2. Push local habits & logs (notes intentionally stripped by toSyncPayload)
+                val pendingDeletedUuids = sessionStore.getPendingDeletedHabitUuids()
+
+                // 2. Push local habits, logs (notes stripped), and any permanently deleted habit UUIDs
                 val pushReq = SyncPushRequest(
                     habits = localHabits.map { it.toSyncPayload() },
                     logs = localLogs.mapNotNull { log ->
                         val uuid = habitUuidById[log.habitId] ?: return@mapNotNull null
                         log.toSyncPayload(uuid)
-                    }
+                    },
+                    deletedHabitUuids = pendingDeletedUuids
                 )
-                if (pushReq.habits.isNotEmpty() || pushReq.logs.isNotEmpty()) {
+                if (pushReq.habits.isNotEmpty() || pushReq.logs.isNotEmpty() || pushReq.deletedHabitUuids.isNotEmpty()) {
                     api.pushSync(pushReq)
+                    if (pendingDeletedUuids.isNotEmpty()) {
+                        sessionStore.removePendingDeletedHabitUuids(pendingDeletedUuids)
+                    }
                 }
 
                 // 3. Pull remote habits & logs (supports multi-device & reinstall recovery)

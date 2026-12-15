@@ -138,7 +138,24 @@ def main():
         habit_server_id = pushed["syncedHabitIds"][habit_uuid]
         _, pulled = users["a"]["client"].request("GET", "/sync/pull?since=0", expect_status=200)
         assert "TOP_SECRET_PERSONAL_NOTE" not in json.dumps(pulled)
-        print("[PASS] 3. Sync strips private notes cleanly")
+
+        # Verify deletedHabitUuids permanently removes habit on server so it cannot resurrect
+        temp_uuid = f"uuid-del-{suffix}"
+        users["a"]["client"].request(
+            "POST",
+            "/sync/push",
+            {"habits": [{"clientUuid": temp_uuid, "title": "To Be Deleted", "createdDateEpochDay": today_epoch, "updatedAtMillis": int(time.time() * 1000)}], "logs": []},
+            expect_status=200,
+        )
+        users["a"]["client"].request(
+            "POST",
+            "/sync/push",
+            {"habits": [], "logs": [], "deletedHabitUuids": [temp_uuid]},
+            expect_status=200,
+        )
+        _, pulled_after_del = users["a"]["client"].request("GET", "/sync/pull?since=0", expect_status=200)
+        assert all(h["clientUuid"] != temp_uuid for h in pulled_after_del["habits"]), "Deleted habit resurrected!"
+        print("[PASS] 3. Sync strips private notes & honors deletedHabitUuids cleanly")
 
         # 4. Friends + Per-friend privacy isolation + Unfriend revocation
         # A sends friend requests to B (by friendCode) and C (by username)
@@ -212,6 +229,13 @@ def main():
             "POST", f"/challenges/{cid}/progress", {"epochDay": srv_today - 1, "completedCount": 8, "isCompleted": True}, expect_status=400
         )
         assert past["error"]["code"] == "TODAY_ONLY"
+
+        # A tries to spoof COUNT completion with completedCount=0 and isCompleted=True -> must NOT complete or earn points
+        _, spoof = users["a"]["client"].request(
+            "POST", f"/challenges/{cid}/progress", {"epochDay": srv_today, "completedCount": 0, "isCompleted": True}, expect_status=200
+        )
+        spoof_a = next(m for m in spoof["leaderboard"] if m["userId"] == users["a"]["user"]["id"])
+        assert spoof_a["todayCompleted"] is False and spoof_a["totalPoints"] == 0, f"Spoofed completion succeeded: {spoof_a}"
 
         # A finishes 1st (10), B finishes 2nd (7), C finishes 3rd (5)
         users["a"]["client"].request("POST", f"/challenges/{cid}/progress", {"epochDay": srv_today, "completedCount": 8, "isCompleted": True}, expect_status=200)

@@ -3,6 +3,7 @@ package com.daymark.app
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.NotificationStyle
 import com.daymark.app.data.remote.SyncLogPayload
+import com.daymark.app.data.remote.SyncPushRequest
 import com.daymark.app.data.remote.toSyncPayload
 import com.daymark.app.reminders.GenderedNotificationCopy
 import kotlinx.serialization.encodeToString
@@ -87,5 +88,17 @@ class SocialAndNotificationsUnitTest {
             seed = 2L
         )
         assertTrue("$ssTitle $ssBody".contains("Gym"))
+    }
+
+    @Test
+    fun syncPushRequestSerializesDeletedHabitUuids() {
+        val req = SyncPushRequest(
+            habits = emptyList(),
+            logs = emptyList(),
+            deletedHabitUuids = listOf("del-uuid-1", "del-uuid-2")
+        )
+        val encoded = Json.encodeToString(req)
+        assertTrue(encoded.contains("del-uuid-1"))
+        assertTrue(encoded.contains("del-uuid-2"))
     }
 }

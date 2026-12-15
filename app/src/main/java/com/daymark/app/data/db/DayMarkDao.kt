@@ -49,8 +49,8 @@ interface DayMarkDao {
     @Update
     suspend fun updateHabit(habit: HabitEntity)
 
-    @Query("UPDATE habits SET isArchived = :archived WHERE id = :habitId")
-    suspend fun setArchived(habitId: Long, archived: Boolean)
+    @Query("UPDATE habits SET isArchived = :archived, updatedAtMillis = :updatedAtMillis WHERE id = :habitId")
+    suspend fun setArchived(habitId: Long, archived: Boolean, updatedAtMillis: Long = System.currentTimeMillis())
 
     @Query("UPDATE habits SET sortOrder = :sortOrder WHERE id = :habitId")
     suspend fun updateSortOrder(habitId: Long, sortOrder: Int)

@@ -2,6 +2,8 @@ package com.daymark.app.data.remote
 
 import com.daymark.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -36,6 +38,7 @@ class DayMarkApiClient(
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val refreshMutex = Mutex()
 
     // --- Auth ---
 
@@ -209,7 +212,7 @@ class DayMarkApiClient(
         response.close()
 
         if (code == 401 && auth && !retriedAfterRefresh && session != null) {
-            val refreshed = tryRefreshToken(session.refreshToken)
+            val refreshed = tryRefreshToken(session.accessToken, session.refreshToken)
             if (refreshed) {
                 return@withContext requestRaw(method, path, bodyJson, auth = true, retriedAfterRefresh = true)
             }
@@ -227,23 +230,30 @@ class DayMarkApiClient(
         respBody
     }
 
-    private suspend fun tryRefreshToken(refreshToken: String): Boolean {
-        return runCatching {
-            val req = Request.Builder()
-                .url("${baseUrl.trimEnd('/')}/auth/refresh")
-                .post(json.encodeToString(RefreshRequest(refreshToken)).toRequestBody(jsonMediaType))
-                .build()
-            val resp = client.newCall(req).execute()
-            val ok = resp.isSuccessful
-            val body = resp.body?.string().orEmpty()
-            resp.close()
-            if (ok) {
-                val parsed = json.decodeFromString<RefreshResponse>(body)
-                sessionStore.updateTokens(parsed.accessToken, parsed.refreshToken)
-                true
-            } else {
-                false
+    private suspend fun tryRefreshToken(failedAccessToken: String, refreshToken: String): Boolean =
+        refreshMutex.withLock {
+            // If another concurrent request already rotated the token while we waited, reuse it immediately
+            val latest = sessionStore.currentSession()
+            if (latest != null && latest.accessToken != failedAccessToken && latest.accessToken.isNotBlank()) {
+                return@withLock true
             }
-        }.getOrDefault(false)
-    }
+            val tokenToUse = latest?.refreshToken?.takeIf { it.isNotBlank() } ?: refreshToken
+            runCatching {
+                val req = Request.Builder()
+                    .url("${baseUrl.trimEnd('/')}/auth/refresh")
+                    .post(json.encodeToString(RefreshRequest(tokenToUse)).toRequestBody(jsonMediaType))
+                    .build()
+                val resp = client.newCall(req).execute()
+                val ok = resp.isSuccessful
+                val body = resp.body?.string().orEmpty()
+                resp.close()
+                if (ok) {
+                    val parsed = json.decodeFromString<RefreshResponse>(body)
+                    sessionStore.updateTokens(parsed.accessToken, parsed.refreshToken)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+        }
 }

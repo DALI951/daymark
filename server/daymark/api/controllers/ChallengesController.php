@@ -262,19 +262,29 @@ final class ChallengesController
             $completedChecklistJson = is_string($in['completedChecklistJson'] ?? null) ? $in['completedChecklistJson'] : '[]';
             $timerSeconds = max(0, (int)($in['timerSecondsSpent'] ?? 0));
 
-            // Determine completion based on tracking type
+            // Determine completion strictly server-side from actual progress for COUNT/TIMER/CHECKLIST
             $trackingType = (string)$challenge['tracking_type'];
-            $isCompleted = !empty($in['isCompleted']);
             if ($trackingType === 'COUNT') {
-                $isCompleted = $isCompleted || ($completedCount >= max(1, (int)$challenge['target_count']));
+                $isCompleted = $completedCount >= max(1, (int)$challenge['target_count']);
             } elseif ($trackingType === 'TIMER') {
-                $isCompleted = $isCompleted || ($timerSeconds >= max(1, (int)$challenge['timer_target_minutes']) * 60);
+                $isCompleted = $timerSeconds >= max(1, (int)$challenge['timer_target_minutes']) * 60;
             } elseif ($trackingType === 'CHECKLIST') {
                 $items = json_decode((string)$challenge['checklist_items_json'], true);
                 $checked = json_decode($completedChecklistJson, true);
-                if (is_array($items) && count($items) > 0 && is_array($checked)) {
-                    $isCompleted = $isCompleted || (count(array_unique($checked)) >= count($items));
+                $itemCount = is_array($items) ? count($items) : 0;
+                $validChecked = [];
+                if ($itemCount > 0 && is_array($checked)) {
+                    foreach ($checked as $idx) {
+                        if (is_int($idx) && $idx >= 0 && $idx < $itemCount) {
+                            $validChecked[$idx] = true;
+                        }
+                    }
                 }
+                $completedChecklistJson = json_encode(array_keys($validChecked));
+                $completedCount = count($validChecked);
+                $isCompleted = $itemCount > 0 && $completedCount >= $itemCount;
+            } else {
+                $isCompleted = !empty($in['isCompleted']);
             }
 
             $existingStmt = $pdo->prepare(

@@ -163,7 +163,8 @@ fun HabitLogEntity.toSyncPayload(habitClientUuid: String): SyncLogPayload = Sync
 @Serializable
 data class SyncPushRequest(
     val habits: List<SyncHabitPayload>,
-    val logs: List<SyncLogPayload>
+    val logs: List<SyncLogPayload>,
+    val deletedHabitUuids: List<String> = emptyList()
 )
 
 @Serializable
