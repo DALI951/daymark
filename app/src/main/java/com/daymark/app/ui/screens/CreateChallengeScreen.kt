@@ -7,11 +7,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daymark.app.data.model.ChallengeDurationType
@@ -116,7 +119,15 @@ fun CreateChallengeScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
             }
-            Text("Create Challenge Habit", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+            Text(
+                text = "New Challenge",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Column(
@@ -178,32 +189,47 @@ fun CreateChallengeScreen(
                             .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(t.label, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (sel) colors.accent else colors.textSecondary)
+                        Text(
+                            text = t.label,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = if (sel) colors.accent else colors.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
 
-            // Tracking Type: TICK / COUNT / TIMER / CHECKLIST
-            Text("Tracking Mode (All Types Supported)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                TrackingType.entries.forEach { tt ->
-                    val sel = trackingType == tt
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (sel) colors.accent else colors.surface)
-                            .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
-                            .clickable { trackingType = tt }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            tt.label,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = if (sel) colors.onAccent else colors.textSecondary
-                        )
+            // Tracking Type: 2x2 grid so Tick / Count / Timer / Checklist never cramp on narrow phones
+            Text("Tracking Mode", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TrackingType.entries.chunked(2).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowItems.forEach { tt ->
+                            val sel = trackingType == tt
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (sel) colors.accent else colors.surface)
+                                    .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
+                                    .clickable { trackingType = tt }
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tt.label,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (sel) colors.onAccent else colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -302,7 +328,15 @@ fun CreateChallengeScreen(
                             .padding(11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(lbl, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (sel) colors.onAccent else colors.textSecondary)
+                        Text(
+                            text = lbl,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = if (sel) colors.onAccent else colors.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -344,35 +378,54 @@ fun CreateChallengeScreen(
                             .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(d.label, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (sel) colors.onAccent else colors.textSecondary)
+                        Text(
+                            text = d.label,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = if (sel) colors.onAccent else colors.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
 
             if (durationType == ChallengeDurationType.FIXED) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf(7, 14, 30).forEach { preset ->
-                        val sel = durationDaysStr == preset.toString()
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (sel) colors.accent.copy(alpha = 0.2f) else colors.surface)
-                                .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(10.dp))
-                                .clickable { durationDaysStr = preset.toString() }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Text("${preset}d", color = if (sel) colors.accent else colors.textPrimary, fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(7, 14, 30).forEach { preset ->
+                            val sel = durationDaysStr == preset.toString()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (sel) colors.accent.copy(alpha = 0.2f) else colors.surface)
+                                    .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(10.dp))
+                                    .clickable { durationDaysStr = preset.toString() }
+                                    .padding(vertical = 11.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$preset Days",
+                                    color = if (sel) colors.accent else colors.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                     OutlinedTextField(
                         value = durationDaysStr,
                         onValueChange = { durationDaysStr = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Days") },
+                        label = { Text("Custom Duration (Days)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors = fieldColors,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -494,11 +547,18 @@ fun CreateChallengeScreen(
                 enabled = !isLoading,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
                 shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .heightIn(min = 52.dp)
             ) {
-                Text(if (isLoading) "Creating..." else "Launch Challenge", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                Text(
+                    text = if (isLoading) "Creating..." else "Launch Challenge",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             Spacer(Modifier.height(28.dp))

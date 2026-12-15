@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daymark.app.data.remote.FriendProfileResponse
@@ -94,10 +96,18 @@ fun FriendProfileScreen(
                     text = profile?.friend?.displayName ?: "Friend Profile",
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 20.sp,
-                    color = colors.textPrimary
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 profile?.friend?.username?.let {
-                    Text("@$it", fontSize = 12.sp, color = colors.textSecondary)
+                    Text(
+                        text = "@$it",
+                        fontSize = 12.sp,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             IconButton(onClick = { showUnfriendDialog = true }) {
@@ -186,17 +196,19 @@ fun FriendProfileScreen(
                         onClick = { onSetAllVisibility(true) },
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp)
                     ) {
-                        Text("Share All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Share All", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = { onSetAllVisibility(false) },
                         colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceElevated, contentColor = colors.textPrimary),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp)
                     ) {
-                        Text("Hide All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Hide All", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -243,8 +255,11 @@ fun FriendProfileScreen(
                             text = item.title,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        Spacer(Modifier.width(8.dp))
                         DayMarkSwitch(
                             checked = item.canView,
                             onCheckedChange = { onToggleHabitVisibility(item.habitId, it) }
@@ -311,13 +326,23 @@ private fun FriendSharedHabitCard(habit: FriendSharedHabitDto) {
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(habit.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = colors.textPrimary)
                 Text(
-                    "Best: ${habit.bestStreak}d · Rate: ${(habit.completionRate * 100).roundToInt()}% · Total: ${habit.totalCompleted}",
+                    text = habit.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Best: ${habit.bestStreak}d · Rate: ${(habit.completionRate * 100).roundToInt()}% · Total: ${habit.totalCompleted}",
                     fontSize = 11.sp,
-                    color = colors.textSecondary
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(Modifier.width(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier

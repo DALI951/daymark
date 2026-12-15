@@ -6,11 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -176,9 +178,10 @@ fun ProfileSetupScreen(
                 contentColor = colors.onAccent
             ),
             shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .heightIn(min = 52.dp)
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
@@ -205,7 +208,7 @@ private fun GenderChoiceCard(
     val colors = LocalDayMarkColors.current
     Box(
         modifier = modifier
-            .height(110.dp)
+            .heightIn(min = 106.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(if (selected) accentColor.copy(alpha = 0.16f) else colors.surface)
             .border(
@@ -213,7 +216,8 @@ private fun GenderChoiceCard(
                 color = if (selected) accentColor else colors.border,
                 shape = RoundedCornerShape(18.dp)
             )
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(12.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

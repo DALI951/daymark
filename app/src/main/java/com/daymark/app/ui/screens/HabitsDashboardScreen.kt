@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.AcUnit
@@ -472,7 +473,10 @@ private fun PerfectDayPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(
                 imageVector = Icons.Rounded.AutoAwesome,
                 contentDescription = null,
@@ -484,14 +488,19 @@ private fun PerfectDayPill(
                 text = if (isToday) "Perfect Day · All $count habits done!" else "Perfect Day · $count/$count completed",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.accent
+                color = colors.accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(Modifier.width(8.dp))
         Text(
             text = "Share",
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = colors.accent
+            color = colors.accent,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -716,14 +725,14 @@ private fun FilterAndScoreRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom
     ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text("Filter", fontSize = 12.sp, color = colors.textSecondary)
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.background)
                     .border(1.dp, colors.border, RoundedCornerShape(10.dp))
@@ -751,8 +760,10 @@ private fun FilterAndScoreRow(
             }
         }
 
+        Spacer(Modifier.width(10.dp))
+
         Column(horizontalAlignment = Alignment.End) {
-            Text("Habit Score", fontSize = 12.sp, color = colors.textSecondary)
+            Text("Habit Score", fontSize = 12.sp, color = colors.textSecondary, maxLines = 1, softWrap = false)
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier
@@ -774,7 +785,9 @@ private fun FilterAndScoreRow(
                     text = scoreText,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -800,7 +813,9 @@ private fun FilterSegmentTab(
             text = label,
             fontSize = if (compact) 13.sp else 14.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.onAccent else colors.textPrimary
+            color = if (selected) colors.onAccent else colors.textPrimary,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -1200,9 +1215,14 @@ fun DayMarkTopBar(
                     append(dateText)
                 }
             },
-            fontSize = 25.sp,
-            modifier = if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier
+            fontSize = 24.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .then(if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier)
         )
+        Spacer(Modifier.width(8.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TopCircleIconButton(
@@ -1319,7 +1339,8 @@ private fun EmptyHabitsState(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

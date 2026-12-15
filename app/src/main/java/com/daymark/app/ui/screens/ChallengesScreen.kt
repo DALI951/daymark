@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,10 +25,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daymark.app.data.remote.ChallengeSummaryDto
@@ -69,41 +70,51 @@ fun ChallengesScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column {
-                Text("Challenges", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    "1st: 10 pts · 2nd: 7 · 3rd: 5 · 4th+: 2 · No Freezes",
-                    fontSize = 11.sp,
-                    color = colors.accent,
-                    fontWeight = FontWeight.SemiBold
+                    text = "Challenges",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onRefresh) {
-                    if (isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.accent)
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = colors.textPrimary)
-                    }
-                }
+                Spacer(Modifier.width(12.dp))
                 Button(
                     onClick = onCreateChallenge,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.heightIn(min = 40.dp)
                 ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("New", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "New Challenge",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
+            Text(
+                text = "1st: 10 pts · 2nd: 7 · 3rd: 5 · 4th+: 2 · No Freezes",
+                fontSize = 11.sp,
+                color = colors.accent,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2
+            )
         }
 
         PullToRefreshBox(
@@ -131,11 +142,20 @@ fun ChallengesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(inv.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = colors.textPrimary)
                             Text(
-                                "By ${inv.creatorName} · ${inv.trackingType} · ${inv.durationType}",
+                                text = inv.title,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "By ${inv.creatorName} · ${inv.trackingType} · ${inv.durationType}",
                                 fontSize = 12.sp,
-                                color = colors.textSecondary
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         IconButton(onClick = { onRespondInvite(inv.id, true) }) {
@@ -169,15 +189,18 @@ fun ChallengesScreen(
                         Text(
                             "Start a Challenge Habit with friends and race for 1st place points every day!",
                             fontSize = 13.sp,
-                            color = colors.textSecondary
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(14.dp))
                         Button(
                             onClick = onCreateChallenge,
                             colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                            modifier = Modifier.heightIn(min = 44.dp)
                         ) {
-                            Text("Create Challenge", fontWeight = FontWeight.Bold)
+                            Text("Create Challenge", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -232,14 +255,24 @@ private fun ChallengeSummaryCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(challenge.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = colors.textPrimary)
                 Text(
-                    "${challenge.memberCount} players · ${challenge.trackingType} · ${challenge.durationType}",
+                    text = challenge.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${challenge.memberCount} players · ${challenge.trackingType} · ${challenge.durationType}",
                     fontSize = 12.sp,
-                    color = colors.textSecondary
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (challenge.todayCompleted) {
+                Spacer(Modifier.width(8.dp))
                 Icon(Icons.Rounded.CheckCircle, contentDescription = "Done Today", tint = accent, modifier = Modifier.size(24.dp))
             }
         }
@@ -252,7 +285,6 @@ private fun ChallengeSummaryCard(
                 .clip(RoundedCornerShape(12.dp))
                 .background(colors.surfaceElevated)
                 .padding(horizontal = 12.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -263,13 +295,19 @@ private fun ChallengeSummaryCard(
                     "Leader: ${challenge.leaderName} (${challenge.leaderPoints} pts)"
                 },
                 fontSize = 12.sp,
-                color = colors.textSecondary
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = "#${challenge.myRank} · ${challenge.myPoints} pts",
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 13.sp,
-                color = colors.accent
+                color = colors.accent,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

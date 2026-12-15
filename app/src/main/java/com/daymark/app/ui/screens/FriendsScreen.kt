@@ -7,15 +7,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -61,7 +65,7 @@ import com.daymark.app.data.remote.UserDto
 import com.daymark.app.data.remote.UserSearchHitDto
 import com.daymark.app.ui.theme.LocalDayMarkColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FriendsScreen(
     currentUser: UserDto?,
@@ -137,10 +141,9 @@ fun FriendsScreen(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Your Invite Code",
                                         fontSize = 12.sp,
@@ -154,11 +157,15 @@ fun FriendsScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFamily = FontFamily.Monospace,
                                         letterSpacing = 2.sp,
-                                        color = colors.accent
+                                        color = colors.accent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                Spacer(Modifier.width(10.dp))
                                 Box(
                                     modifier = Modifier
+                                        .widthIn(max = 150.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(colors.surfaceElevated)
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -167,7 +174,9 @@ fun FriendsScreen(
                                         text = "@${currentUser.username.orEmpty()}",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = colors.textPrimary
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -189,13 +198,21 @@ fun FriendsScreen(
                                         contentColor = colors.onAccent
                                     ),
                                     shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(46.dp)
+                                        .heightIn(min = 46.dp)
                                 ) {
                                     Icon(Icons.Rounded.Share, null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Share Invite", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Share Invite",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                                 Button(
                                     onClick = {
@@ -207,11 +224,18 @@ fun FriendsScreen(
                                         contentColor = colors.textPrimary
                                     ),
                                     shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.height(46.dp)
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.heightIn(min = 46.dp)
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Copy", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(
+                                        text = "Copy",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }
@@ -304,9 +328,23 @@ fun FriendsScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(hit.displayName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = colors.textPrimary)
-                                Text("@${hit.username.orEmpty()}", fontSize = 12.sp, color = colors.textSecondary)
+                                Text(
+                                    text = hit.displayName,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "@${hit.username.orEmpty()}",
+                                    fontSize = 12.sp,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
+                            Spacer(Modifier.width(8.dp))
                             Button(
                                 onClick = {
                                     onSendRequestByUserId(hit.userId)
@@ -316,9 +354,10 @@ fun FriendsScreen(
                                     containerColor = colors.accent,
                                     contentColor = colors.onAccent
                                 ),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                             ) {
-                                Text("Add", fontWeight = FontWeight.Bold)
+                                Text("Add", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -360,9 +399,23 @@ fun FriendsScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(req.displayName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = colors.textPrimary)
-                                Text("@${req.username.orEmpty()}", fontSize = 12.sp, color = colors.textSecondary)
+                                Text(
+                                    text = req.displayName,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "@${req.username.orEmpty()}",
+                                    fontSize = 12.sp,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
+                            Spacer(Modifier.width(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(
                                     modifier = Modifier
@@ -461,7 +514,9 @@ fun FriendsScreen(
                                     Text(
                                         text = "@${friend.username.orEmpty()}",
                                         fontSize = 13.sp,
-                                        color = colors.textSecondary
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Icon(
@@ -472,9 +527,9 @@ fun FriendsScreen(
                                 )
                             }
 
-                            Row(
+                            FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -532,8 +587,20 @@ fun FriendsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(req.displayName, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
-                                Text("Pending · @${req.username.orEmpty()}", fontSize = 12.sp, color = colors.textMuted)
+                                Text(
+                                    text = req.displayName,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Pending · @${req.username.orEmpty()}",
+                                    fontSize = 12.sp,
+                                    color = colors.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             IconButton(onClick = { onDeclineRequest(req.requestId) }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = colors.textSecondary)

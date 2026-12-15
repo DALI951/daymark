@@ -121,9 +121,11 @@ fun ChallengeDetailScreen(
                 )
                 detail?.challenge?.let { c ->
                     Text(
-                        "${c.habitType} · ${c.trackingType} · ${c.durationType} · No Freezes",
+                        text = "${c.habitType} · ${c.trackingType} · ${c.durationType} · No Freezes",
                         fontSize = 11.sp,
-                        color = colors.textSecondary
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -140,9 +142,6 @@ fun ChallengeDetailScreen(
                         tint = colors.danger
                     )
                 }
-            }
-            IconButton(onClick = onLoad) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = colors.textPrimary)
             }
         }
 
@@ -187,21 +186,26 @@ fun ChallengeDetailScreen(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (isEnded) "Challenge Finished" else "Today's Check-In",
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
-                            color = colors.textPrimary
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         if (myProg?.todayCompleted == true && myProg.todayRank != null) {
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "#${myProg.todayRank} Today (+${myProg.todayPoints} pts)",
+                                text = "#${myProg.todayRank} (+${myProg.todayPoints} pts)",
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp,
-                                color = accent
+                                color = accent,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -236,11 +240,13 @@ fun ChallengeDetailScreen(
                                         contentColor = if (done) colors.textPrimary else Color.Black
                                     ),
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
                                     Text(
-                                        if (done) "✓ Completed Today (Tap to Uncheck)" else "Check In Now & Claim Speed Points!",
-                                        fontWeight = FontWeight.Bold
+                                        text = if (done) "✓ Done Today · Tap to Undo" else "Check In & Claim Points",
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
@@ -311,11 +317,13 @@ fun ChallengeDetailScreen(
                                         contentColor = if (done) colors.textPrimary else Color.Black
                                     ),
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
                                     Text(
-                                        if (done) "✓ ${targetMins}m Completed Today (Tap to Uncheck)" else "Log ${targetMins}m Session & Claim Points",
-                                        fontWeight = FontWeight.Bold
+                                        text = if (done) "✓ ${targetMins}m Done · Tap to Undo" else "Log ${targetMins}m & Claim Points",
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
@@ -414,10 +422,23 @@ fun ChallengeDetailScreen(
                             modifier = Modifier.width(34.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(entry.displayName, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                            Text("@${entry.username.orEmpty()}", fontSize = 11.sp, color = colors.textSecondary)
+                            Text(
+                                text = entry.displayName,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "@${entry.username.orEmpty()}",
+                                fontSize = 11.sp,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text("+${entry.todayPoints} pts", fontWeight = FontWeight.ExtraBold, color = accent)
+                        Spacer(Modifier.width(8.dp))
+                        Text("+${entry.todayPoints} pts", fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -447,19 +468,24 @@ fun ChallengeDetailScreen(
                         Text(
                             text = (if (row.isWinner) "👑 " else "") + row.displayName,
                             fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.LocalFireDepartment, null, tint = colors.accent, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(3.dp))
                             Text(
-                                "${row.currentStreak}d streak · ${if (row.todayCompleted) "Done today ✓" else "Pending"}",
+                                text = "${row.currentStreak}d streak · ${if (row.todayCompleted) "Done today ✓" else "Pending"}",
                                 fontSize = 11.sp,
-                                color = colors.textSecondary
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    Text("${row.totalPoints} pts", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = colors.accent)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${row.totalPoints} pts", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = colors.accent, maxLines = 1, softWrap = false)
                 }
             }
 

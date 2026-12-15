@@ -295,11 +295,11 @@ fun HabitDetailScreen(
                     // Row: (i) Schedule > pill on left | Trophy, Chart, Calendar square buttons on right
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             modifier = Modifier
+                                .weight(1f, fill = false)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.06f))
                                 .clickable(onClick = onEdit)
@@ -316,7 +316,10 @@ fun HabitDetailScreen(
                             Text(
                                 text = habit.frequencyTypeEnum().label,
                                 fontSize = 13.sp,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = Color.White.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(Modifier.width(4.dp))
                             Icon(
@@ -326,6 +329,8 @@ fun HabitDetailScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
+
+                        Spacer(Modifier.width(10.dp))
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DetailActionSquare(

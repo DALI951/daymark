@@ -104,6 +104,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daymark.app.BuildConfig
@@ -261,10 +262,10 @@ fun SettingsScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             TextButton(onClick = onSyncNow, modifier = Modifier.weight(1f)) {
-                                Text("Sync Cloud Now", color = colors.accent, fontWeight = FontWeight.Bold)
+                                Text("Sync Now", color = colors.accent, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                             TextButton(onClick = onSignOut, modifier = Modifier.weight(1f)) {
-                                Text("Sign Out", color = colors.danger, fontWeight = FontWeight.Bold)
+                                Text("Sign Out", color = colors.danger, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -513,10 +514,13 @@ private fun SettingsRow(
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (!subtitle.isNullOrBlank()) {
-            Text(subtitle, fontSize = 13.sp, color = colors.textSecondary)
+            Spacer(Modifier.width(8.dp))
+            Text(subtitle, fontSize = 13.sp, color = colors.textSecondary, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(6.dp))
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))

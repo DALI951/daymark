@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daymark.app.data.model.CategoryEntity
@@ -226,6 +228,7 @@ fun AddEditHabitScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
+            .imePadding()
     ) {
         // Top App Bar matching reference: Back arrow | Add Habit | Save ✓
         Row(
@@ -241,6 +244,8 @@ fun AddEditHabitScreen(
                 text = if (existingHabit == null) "Add Habit" else "Edit Habit",
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             if (existingHabit == null) {
@@ -254,7 +259,7 @@ fun AddEditHabitScreen(
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = "Templates", tint = selectedColor, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Templates", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                    Text("Templates", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.width(4.dp))
             }
@@ -262,14 +267,16 @@ fun AddEditHabitScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { submitSave() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Save",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.Rounded.Check, contentDescription = "Save", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
