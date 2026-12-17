@@ -17,7 +17,7 @@ object GenderedNotificationCopy {
         offsetMinutes: Int,
         seed: Long = System.currentTimeMillis()
     ): Pair<String, String> {
-        val idx = abs(seed).toInt()
+        val idx = Math.floorMod(seed, Int.MAX_VALUE.toLong()).toInt()
         return when (style) {
             NotificationStyle.FEMALE -> buildFemaleHabitReminder(habitTitle, timeStr, cueSuffix, offsetMinutes, idx)
             NotificationStyle.MALE -> buildMaleHabitReminder(habitTitle, timeStr, cueSuffix, offsetMinutes, idx)
@@ -30,7 +30,7 @@ object GenderedNotificationCopy {
         atRiskTitles: List<String>,
         seed: Long = System.currentTimeMillis()
     ): Pair<String, String> {
-        val idx = abs(seed).toInt()
+        val idx = Math.floorMod(seed, Int.MAX_VALUE.toLong()).toInt()
         val preview = (if (atRiskTitles.isNotEmpty()) atRiskTitles else dueTodayTitles)
             .take(3)
             .joinToString(", ")
