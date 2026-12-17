@@ -12,6 +12,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -93,11 +94,17 @@ private suspend fun loadWidgetSnapshot(context: Context): Pair<List<HabitEntity>
         dao.getActiveHabitsSync() to dao.getAllLogsSync()
     }
 
+private fun resolveWidgetHabit(context: Context, glanceId: GlanceId, habits: List<HabitEntity>): HabitEntity? {
+    val widgetId = runCatching { GlanceAppWidgetManager(context).getAppWidgetId(glanceId) }.getOrNull()
+    val pickedId = widgetId?.let { WidgetHabitStore.getHabitId(context, it) }
+    return pickedId?.let { id -> habits.firstOrNull { it.id == id } } ?: habits.firstOrNull()
+}
+
 // 1. Toggle Widget (2x2)
 class ToggleHabitWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val (habits, logs) = loadWidgetSnapshot(context)
-        val habit = habits.firstOrNull()
+        val habit = resolveWidgetHabit(context, id, habits)
         val today = LocalDate.now()
         val stats = habit?.let { HabitStreakEngine.computeStats(it, logs, today) }
 
@@ -176,7 +183,7 @@ class ToggleHabitWidgetReceiver : GlanceAppWidgetReceiver() {
 class MonthHabitWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val (habits, logs) = loadWidgetSnapshot(context)
-        val habit = habits.firstOrNull()
+        val habit = resolveWidgetHabit(context, id, habits)
         val today = LocalDate.now()
         val ym = YearMonth.from(today)
         val stats = habit?.let { HabitStreakEngine.computeStats(it, logs, today) }
@@ -263,7 +270,7 @@ class MonthHabitWidgetReceiver : GlanceAppWidgetReceiver() {
 class StreakHabitWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val (habits, logs) = loadWidgetSnapshot(context)
-        val habit = habits.firstOrNull()
+        val habit = resolveWidgetHabit(context, id, habits)
         val today = LocalDate.now()
         val stats = habit?.let { HabitStreakEngine.computeStats(it, logs, today) }
         val doneDays = habit?.let { h ->

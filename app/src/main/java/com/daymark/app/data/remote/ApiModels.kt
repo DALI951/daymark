@@ -433,3 +433,75 @@ data class ChallengeDetailResponse(
     val leaderboard: List<LeaderboardEntryDto> = emptyList(),
     val todayRace: List<LeaderboardEntryDto> = emptyList()
 )
+
+// --- Telemetry, Crash Reporting, Feedback & Public Roadmap ---
+
+@Serializable
+data class TelemetryPingRequest(
+    val appVersion: String,
+    val osVersion: String,
+    val deviceBrand: String,
+    val deviceModel: String,
+    val layoutMode: String,
+    val habitCount: Int,
+    val buildCount: Int,
+    val quitCount: Int,
+    val tickCount: Int,
+    val countTypeCount: Int,
+    val timerCount: Int,
+    val checklistCount: Int,
+    val everydayCount: Int,
+    val weeklyCount: Int,
+    val monthlyCount: Int,
+    val xdaysCount: Int,
+    val remindersEnabledCount: Int,
+    val appLockEnabled: Boolean,
+    val widgetsCount: Int,
+    val freezesUsedTotal: Int,
+    val focusSessionsTotal: Int,
+    val notifPermissionGranted: Boolean
+)
+
+@Serializable
+data class CrashReportRequest(
+    val appVersion: String,
+    val osVersion: String,
+    val deviceModel: String,
+    val exceptionType: String,
+    val message: String,
+    val stackTrace: String
+)
+
+@Serializable
+data class FeedbackSubmitRequest(
+    val category: String,
+    val message: String,
+    val showUsernamePublicly: Boolean = false,
+    val metadata: Map<String, String> = emptyMap()
+)
+
+@Serializable
+data class RoadmapItemDto(
+    val id: Long,
+    val category: String = "IDEA",
+    val title: String = "",
+    val description: String = "",
+    val status: String = "PLANNED",
+    val adminNote: String = "",
+    val authorHandle: String? = null,
+    val voteCount: Int = 0,
+    val hasVoted: Boolean = false,
+    val createdAt: String = ""
+)
+
+@Serializable
+data class RoadmapResponse(
+    val items: List<RoadmapItemDto> = emptyList()
+)
+
+@Serializable
+data class RoadmapVoteResponse(
+    val id: Long,
+    val hasVoted: Boolean,
+    val voteCount: Int
+)

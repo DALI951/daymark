@@ -10,11 +10,11 @@ plugins {
 
 val appVersionName = (project.findProperty("daymarkVersionName") as String?)
     ?: System.getenv("DAYMARK_VERSION_NAME")
-    ?: "1.2.4"
+    ?: "1.3.0"
 
 val appVersionCode = (project.findProperty("daymarkVersionCode") as String?)?.toIntOrNull()
     ?: System.getenv("DAYMARK_VERSION_CODE")?.toIntOrNull()
-    ?: 10204
+    ?: 10300
 
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {

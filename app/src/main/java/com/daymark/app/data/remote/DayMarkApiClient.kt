@@ -170,6 +170,26 @@ class DayMarkApiClient(
     suspend fun uncheckChallengeToday(challengeId: Long): ChallengeDetailResponse =
         request("DELETE", "/challenges/$challengeId/progress/today")
 
+    // --- Telemetry, Crash Reporting, Feedback & Roadmap ---
+
+    suspend fun sendTelemetryPing(req: TelemetryPingRequest) {
+        requestRaw("POST", "/telemetry/ping", json.encodeToString(req), auth = true)
+    }
+
+    suspend fun sendCrashReport(req: CrashReportRequest) {
+        requestRaw("POST", "/telemetry/crash", json.encodeToString(req), auth = true)
+    }
+
+    suspend fun submitFeedback(req: FeedbackSubmitRequest) {
+        requestRaw("POST", "/feedback", json.encodeToString(req), auth = true)
+    }
+
+    suspend fun fetchRoadmap(): RoadmapResponse =
+        request("GET", "/roadmap")
+
+    suspend fun toggleRoadmapVote(feedbackId: Long): RoadmapVoteResponse =
+        request("POST", "/roadmap/$feedbackId/vote")
+
     // --- Core HTTP + Auto Refresh ---
 
     private suspend inline fun <reified T> request(

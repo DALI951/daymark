@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -47,8 +48,10 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -143,6 +146,9 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
     onOpenShareProgress: () -> Unit,
+    onOpenWrapped: () -> Unit = {},
+    onOpenGuideHub: () -> Unit = {},
+    onOpenFeedbackRoadmap: () -> Unit = {},
     onOpenThemeSheet: () -> Unit,
     onOpenLayoutSheet: () -> Unit,
     onOpenWidgetsSheet: () -> Unit,
@@ -272,9 +278,15 @@ fun SettingsScreen(
                 }
             }
 
-            // Group 1: Share Progress
+            // Group 1: Share, Wrapped, Guide & Feedback
             SettingsGroupCard {
                 SettingsRow(Icons.Rounded.Share, "Share Progress", onClick = onOpenShareProgress)
+                SettingsDivider()
+                SettingsRow(Icons.Rounded.AutoAwesome, "Weekly & Monthly Wrapped", onClick = onOpenWrapped)
+                SettingsDivider()
+                SettingsRow(Icons.Rounded.HelpOutline, "How to Use DayMark", onClick = onOpenGuideHub)
+                SettingsDivider()
+                SettingsRow(Icons.Rounded.Feedback, "Feedback & Roadmap", onClick = onOpenFeedbackRoadmap)
             }
 
             // Group 2: Theme, Layout, Widgets

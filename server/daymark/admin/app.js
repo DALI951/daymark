@@ -91,10 +91,156 @@
 
   async function loadActiveTab() {
     if (activeTab === 'overview') return loadOverview();
+    if (activeTab === 'analytics') return loadAnalytics();
+    if (activeTab === 'feedback') return loadFeedback();
     if (activeTab === 'users') return loadUsers();
     if (activeTab === 'challenges') return loadChallenges();
     if (activeTab === 'broadcast') return loadBroadcasts();
   }
+
+  function renderMiniBars(items, color = '#ffd600') {
+    if (!items.length) return '<div class="muted small">No data yet.</div>';
+    const maxVal = Math.max(1, ...items.map((x) => x.value));
+    return items
+      .map((item) => {
+        const pct = Math.max(4, Math.round((item.value / maxVal) * 100));
+        return `<div style="margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;">
+            <span>${escapeHtml(item.label)}</span>
+            <strong>${item.value}</strong>
+          </div>
+          <div style="height:8px;background:#1d202d;border-radius:999px;overflow:hidden;">
+            <div style="height:100%;width:${pct}%;background:${color};border-radius:999px;"></div>
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  async function loadAnalytics() {
+    const d = await api('/admin/analytics');
+    const kpis = [
+      ['Telemetry DAU', d.dau],
+      ['Telemetry WAU', d.wau],
+      ['Telemetry MAU', d.mau],
+      ['Avg Habits / User', d.avgHabitsPerUser],
+      ['Crashes (7d)', d.crashes7d],
+      ['Tracked Users (30d)', d.usersTracked],
+    ];
+    $('analyticsKpiGrid').innerHTML = kpis
+      .map(([lbl, val]) => `<div class="kpi-card"><div class="kpi-label">${lbl}</div><div class="kpi-value">${val}</div></div>`)
+      .join('');
+
+    $('versionBars').innerHTML = renderMiniBars(d.versions.map((v) => ({ label: `v${v.version.replace(/^v/, '')}`, value: v.count })));
+    $('layoutBars').innerHTML = renderMiniBars(d.layouts.map((l) => ({ label: `Layout: ${l.layout}`, value: l.count })), '#60a5fa');
+    $('brandBars').innerHTML = renderMiniBars(d.brands.map((b) => ({ label: `Brand: ${b.brand}`, value: b.count })), '#34d399');
+
+    $('featureBars').innerHTML = renderMiniBars([
+      { label: 'Build Habits', value: d.habitTypes.build },
+      { label: 'Quit Habits', value: d.habitTypes.quit },
+      { label: 'Tick Mode', value: d.trackingModes.tick },
+      { label: 'Count Mode', value: d.trackingModes.count },
+      { label: 'Focus Timer Mode', value: d.trackingModes.timer },
+      { label: 'Checklist Mode', value: d.trackingModes.checklist },
+      { label: 'Everyday Schedule', value: d.schedules.everyday },
+      { label: 'Weekly Schedule', value: d.schedules.weekly },
+      { label: 'Monthly Schedule', value: d.schedules.monthly },
+      { label: 'X-Days/Period', value: d.schedules.xdays },
+    ]);
+
+    const pf = d.powerFeatures;
+    $('powerFeatureBars').innerHTML = renderMiniBars([
+      { label: 'Users w/ Reminders', value: pf.usersWithReminders },
+      { label: 'Users w/ Notif Permission', value: pf.usersWithNotifPerm },
+      { label: 'Users w/ App Lock', value: pf.usersWithAppLock },
+      { label: 'Users w/ Home Widgets', value: pf.usersWithWidgets },
+      { label: 'Streak Freezes Used', value: pf.freezesUsedTotal },
+      { label: 'Focus Sessions Completed', value: pf.focusSessionsTotal },
+    ], '#f472b6');
+
+    if (!d.recentCrashes.length) {
+      $('crashList').innerHTML = '<div class="muted small">Zero crashes reported. Smooth sailing!</div>';
+    } else {
+      $('crashList').innerHTML = d.recentCrashes
+        .map((c) => `<div class="history-item">
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <strong>${escapeHtml(c.exceptionType)}</strong>
+            <span class="pill pill-danger">v${escapeHtml(c.appVersion)} · Android ${escapeHtml(c.osVersion)}</span>
+          </div>
+          <div class="muted small" style="margin:4px 0;">${escapeHtml(c.message)}</div>
+          <div class="muted small">${escapeHtml(c.deviceModel)} · ${escapeHtml(c.userEmail || 'Unknown')} · ${escapeHtml(c.createdAt)}</div>
+          <details style="margin-top:6px;"><summary class="muted small" style="cursor:pointer;">Stack trace</summary>
+            <pre style="white-space:pre-wrap;font-size:11px;background:#0a0b10;padding:8px;border-radius:8px;overflow:auto;max-height:180px;">${escapeHtml(c.stackTrace)}</pre>
+          </details>
+        </div>`)
+        .join('');
+    }
+  }
+
+  $('fbCategoryFilter').addEventListener('change', loadFeedback);
+  $('fbStatusFilter').addEventListener('change', loadFeedback);
+
+  async function loadFeedback() {
+    const cat = encodeURIComponent($('fbCategoryFilter').value);
+    const st = encodeURIComponent($('fbStatusFilter').value);
+    const d = await api(`/admin/feedback?category=${cat}&status=${st}`);
+    if (!d.items.length) {
+      $('feedbackList').innerHTML = '<div class="panel muted">No feedback submissions yet.</div>';
+      return;
+    }
+    $('feedbackList').innerHTML = d.items
+      .map((item) => {
+        const metaStr = Object.entries(item.metadata || {})
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(' · ');
+        const authorPref = item.showUsernamePublicly ? 'Wants @username shown' : 'Prefers anonymous';
+        return `<div class="challenge-card" data-fb-id="${item.id}">
+          <div class="challenge-head">
+            <div>
+              <span class="pill pill-gold">${escapeHtml(item.category)}</span>
+              <span class="pill ${item.isPublicRoadmap ? 'pill-ok' : 'pill-male'}">${item.isPublicRoadmap ? 'Public Roadmap' : 'Private'}</span>
+              <span class="muted small" style="margin-left:6px;">▲ ${item.voteCount} votes</span>
+            </div>
+            <span class="muted small">${escapeHtml(item.createdAt)}</span>
+          </div>
+          <p style="margin:10px 0 6px;font-size:14px;line-height:1.5;">${escapeHtml(item.message)}</p>
+          <div class="muted small">From: <strong>${escapeHtml(item.userEmail)}</strong> ${item.username ? '(@' + escapeHtml(item.username) + ')' : ''} · ${authorPref}</div>
+          ${metaStr ? `<div class="muted small" style="margin-top:4px;opacity:0.85;">Metadata: ${escapeHtml(metaStr)}</div>` : ''}
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center;">
+            <select class="fb-status" style="padding:6px 8px;border-radius:8px;background:#10121a;color:#fff;border:1px solid #2b3044;">
+              ${['NEW', 'UNDER_REVIEW', 'PLANNED', 'IN_PROGRESS', 'SHIPPED'].map((s) => `<option value="${s}" ${item.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+            <input type="text" class="fb-title" value="${escapeHtml(item.publicTitle)}" placeholder="Public Roadmap Title (optional)" style="flex:1;min-width:160px;padding:6px 10px;border-radius:8px;background:#10121a;color:#fff;border:1px solid #2b3044;" />
+            <label style="display:flex;align-items:center;gap:5px;font-size:12px;margin:0;cursor:pointer;">
+              <input type="checkbox" class="fb-public" ${item.isPublicRoadmap ? 'checked' : ''} /> Show on Roadmap
+            </label>
+            <button class="btn btn-primary btn-sm fb-save-btn">Save</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  $('feedbackList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.fb-save-btn');
+    if (!btn) return;
+    const card = btn.closest('[data-fb-id]');
+    const id = Number(card.dataset.fbId);
+    try {
+      await api(`/admin/feedback/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: card.querySelector('.fb-status').value,
+          publicTitle: card.querySelector('.fb-title').value.trim(),
+          isPublicRoadmap: card.querySelector('.fb-public').checked,
+        }),
+      });
+      btn.textContent = 'Saved ✓';
+      setTimeout(() => { btn.textContent = 'Save'; loadFeedback(); }, 700);
+    } catch (err) {
+      alert(err.message);
+    }
+  });
 
   async function loadOverview() {
     const d = await api('/admin/overview');

@@ -195,3 +195,77 @@ CREATE TABLE IF NOT EXISTS dm_admin_broadcasts (
     KEY idx_broadcast_created (created_at),
     CONSTRAINT fk_dm_broadcast_admin FOREIGN KEY (admin_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS dm_telemetry_daily (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    day_date DATE NOT NULL,
+    app_version VARCHAR(32) NOT NULL DEFAULT '',
+    os_version VARCHAR(32) NOT NULL DEFAULT '',
+    device_brand VARCHAR(64) NOT NULL DEFAULT '',
+    device_model VARCHAR(96) NOT NULL DEFAULT '',
+    layout_mode VARCHAR(24) NOT NULL DEFAULT 'GRID',
+    habit_count INT NOT NULL DEFAULT 0,
+    build_count INT NOT NULL DEFAULT 0,
+    quit_count INT NOT NULL DEFAULT 0,
+    tick_count INT NOT NULL DEFAULT 0,
+    count_type_count INT NOT NULL DEFAULT 0,
+    timer_count INT NOT NULL DEFAULT 0,
+    checklist_count INT NOT NULL DEFAULT 0,
+    everyday_count INT NOT NULL DEFAULT 0,
+    weekly_count INT NOT NULL DEFAULT 0,
+    monthly_count INT NOT NULL DEFAULT 0,
+    xdays_count INT NOT NULL DEFAULT 0,
+    reminders_enabled_count INT NOT NULL DEFAULT 0,
+    app_lock_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    widgets_count INT NOT NULL DEFAULT 0,
+    freezes_used_total INT NOT NULL DEFAULT 0,
+    focus_sessions_total INT NOT NULL DEFAULT 0,
+    notif_permission_granted TINYINT(1) NOT NULL DEFAULT 0,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_telemetry_user_day (user_id, day_date),
+    KEY idx_telemetry_day (day_date),
+    KEY idx_telemetry_version (app_version),
+    CONSTRAINT fk_dm_telemetry_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS dm_crash_reports (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NULL,
+    app_version VARCHAR(32) NOT NULL DEFAULT '',
+    os_version VARCHAR(32) NOT NULL DEFAULT '',
+    device_model VARCHAR(96) NOT NULL DEFAULT '',
+    exception_type VARCHAR(160) NOT NULL DEFAULT '',
+    message VARCHAR(500) NOT NULL DEFAULT '',
+    stack_trace TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_crash_created (created_at),
+    CONSTRAINT fk_dm_crash_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS dm_feedback (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    category ENUM('IDEA', 'BUG', 'GENERAL') NOT NULL DEFAULT 'IDEA',
+    message TEXT NOT NULL,
+    metadata_json TEXT NOT NULL,
+    show_username_publicly TINYINT(1) NOT NULL DEFAULT 0,
+    status ENUM('NEW', 'UNDER_REVIEW', 'PLANNED', 'IN_PROGRESS', 'SHIPPED') NOT NULL DEFAULT 'NEW',
+    is_public_roadmap TINYINT(1) NOT NULL DEFAULT 0,
+    public_title VARCHAR(180) NOT NULL DEFAULT '',
+    admin_note VARCHAR(500) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_feedback_status (status),
+    KEY idx_feedback_public (is_public_roadmap, status),
+    CONSTRAINT fk_dm_feedback_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS dm_feedback_votes (
+    feedback_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (feedback_id, user_id),
+    CONSTRAINT fk_dm_fv_feedback FOREIGN KEY (feedback_id) REFERENCES dm_feedback(id) ON DELETE CASCADE,
+    CONSTRAINT fk_dm_fv_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

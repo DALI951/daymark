@@ -22,10 +22,13 @@ import com.daymark.app.data.remote.ChallengeDetailResponse
 import com.daymark.app.data.remote.ChallengeProgressRequest
 import com.daymark.app.data.remote.ChallengeSummaryDto
 import com.daymark.app.data.remote.CreateChallengeRequest
+import com.daymark.app.data.remote.FeedbackSubmitRequest
 import com.daymark.app.data.remote.FriendItemDto
 import com.daymark.app.data.remote.FriendProfileResponse
 import com.daymark.app.data.remote.FriendRequestDto
 import com.daymark.app.data.remote.HabitPrivacyItemDto
+import com.daymark.app.data.remote.RoadmapItemDto
+import com.daymark.app.data.remote.TelemetryManager
 import com.daymark.app.data.remote.UserDto
 import com.daymark.app.data.remote.UserSearchHitDto
 import com.daymark.app.domain.HabitStats
@@ -40,6 +43,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -94,7 +98,15 @@ data class SocialUiState(
     val challengeInvites: List<ChallengeSummaryDto> = emptyList(),
     val challengeDetailLoading: Boolean = false,
     val activeChallengeDetail: ChallengeDetailResponse? = null,
-    val pendingInviteCode: String? = null
+    val pendingInviteCode: String? = null,
+    val roadmapItems: List<RoadmapItemDto> = emptyList(),
+    val roadmapLoading: Boolean = false,
+    val feedbackSubmitting: Boolean = false
+)
+
+data class UndoEvent(
+    val message: String,
+    val onUndo: () -> Unit
 )
 
 class DayMarkViewModel(application: Application) : AndroidViewModel(application) {
@@ -128,6 +140,9 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
 
     private val _isLocked = MutableStateFlow(false)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
+
+    private val _undoEvents = MutableSharedFlow<UndoEvent>(extraBufferCapacity = 4)
+    val undoEvents: SharedFlow<UndoEvent> = _undoEvents.asSharedFlow()
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
@@ -288,6 +303,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         if (user.profileCompleted) {
             triggerBackgroundSync()
             registerFcmTokenIfAvailable()
+            sendDailyTelemetryAndFlushCrashes()
         }
     }
 
@@ -766,6 +782,100 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
         if (checkUpdates) {
             checkForUpdates(silent = true)
+            sendDailyTelemetryAndFlushCrashes()
+        }
+    }
+
+    fun completeWalkthrough() {
+        viewModelScope.launch {
+            prefs.setWalkthroughCompleted(true)
+        }
+    }
+
+    fun sendDailyTelemetryAndFlushCrashes() {
+        viewModelScope.launch {
+            if (_authGate.value !is AuthGateState.Authenticated) return@launch
+            runCatching { TelemetryManager.flushPendingCrash(app, api) }
+            val todayEpoch = LocalDate.now().toEpochDay()
+            val settings = prefs.currentSettings()
+            if (settings.lastTelemetryEpochDay == todayEpoch) return@launch
+            val state = uiState.value
+            val ping = TelemetryManager.buildPing(
+                context = app,
+                settings = settings,
+                habits = state.habits.map { it.habit },
+                logs = state.allLogs
+            )
+            runCatching { api.sendTelemetryPing(ping) }
+                .onSuccess { prefs.setLastTelemetryEpochDay(todayEpoch) }
+        }
+    }
+
+    fun refreshRoadmap() {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(roadmapLoading = true)
+            runCatching { api.fetchRoadmap() }
+                .onSuccess { res ->
+                    _socialState.value = _socialState.value.copy(roadmapLoading = false, roadmapItems = res.items)
+                }
+                .onFailure {
+                    _socialState.value = _socialState.value.copy(roadmapLoading = false)
+                }
+        }
+    }
+
+    fun submitFeedback(
+        category: String,
+        message: String,
+        showUsernamePublicly: Boolean,
+        onSuccess: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(feedbackSubmitting = true)
+            val meta = TelemetryManager.buildFeedbackMetadata(app, uiState.value.settings, uiState.value.habits.size)
+            runCatching {
+                api.submitFeedback(
+                    FeedbackSubmitRequest(
+                        category = category,
+                        message = message,
+                        showUsernamePublicly = showUsernamePublicly,
+                        metadata = meta
+                    )
+                )
+            }.onSuccess {
+                _socialState.value = _socialState.value.copy(feedbackSubmitting = false)
+                notifyUser("Thank you! Your feedback was sent.")
+                onSuccess()
+                refreshRoadmap()
+            }.onFailure { err ->
+                _socialState.value = _socialState.value.copy(feedbackSubmitting = false)
+                notifyUser(err.message ?: "Could not send feedback")
+            }
+        }
+    }
+
+    fun toggleRoadmapVote(feedbackId: Long) {
+        // Doherty Threshold: instant optimistic UI update before server round-trip
+        val current = _socialState.value.roadmapItems
+        val optimistic = current.map { item ->
+            if (item.id == feedbackId) {
+                val nowVoted = !item.hasVoted
+                item.copy(hasVoted = nowVoted, voteCount = (item.voteCount + if (nowVoted) 1 else -1).coerceAtLeast(0))
+            } else item
+        }
+        _socialState.value = _socialState.value.copy(roadmapItems = optimistic)
+        viewModelScope.launch {
+            runCatching { api.toggleRoadmapVote(feedbackId) }
+                .onSuccess { res ->
+                    _socialState.value = _socialState.value.copy(
+                        roadmapItems = _socialState.value.roadmapItems.map { item ->
+                            if (item.id == res.id) item.copy(hasVoted = res.hasVoted, voteCount = res.voteCount) else item
+                        }
+                    )
+                }
+                .onFailure {
+                    _socialState.value = _socialState.value.copy(roadmapItems = current)
+                }
         }
     }
 
@@ -781,11 +891,19 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // Habit CRUD & check-ins
-    fun toggleHabit(habit: HabitEntity, date: LocalDate = LocalDate.now()) {
+    fun toggleHabit(habit: HabitEntity, date: LocalDate = LocalDate.now(), emitUndo: Boolean = true) {
         viewModelScope.launch {
             val becameCompleted = repository.toggleOrIncrementHabit(habit, date)
             if (becameCompleted) {
                 triggerCelebration()
+            }
+            if (emitUndo) {
+                _undoEvents.tryEmit(
+                    UndoEvent(
+                        message = if (becameCompleted) "Marked \"${habit.title}\" done" else "Unchecked \"${habit.title}\"",
+                        onUndo = { toggleHabit(habit, date, emitUndo = false) }
+                    )
+                )
             }
             triggerBackgroundSync()
         }

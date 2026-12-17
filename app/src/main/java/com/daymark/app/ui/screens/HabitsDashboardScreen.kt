@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -114,6 +115,8 @@ fun HabitsDashboardScreen(
     onOpenHabitScore: () -> Unit,
     onSelectCategory: (Long?) -> Unit,
     onOpenShareProgress: () -> Unit,
+    onOpenGuide: () -> Unit = {},
+    onStartRoutine: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenAddHabit: () -> Unit,
     onOpenTemplates: () -> Unit,
@@ -216,11 +219,12 @@ fun HabitsDashboardScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
-        // Exact Top Bar: "Today, 1st Dec" + Share + Settings (no Crown)
+        // Exact Top Bar: "Today, 1st Dec" + Guide + Share + Settings
         DayMarkTopBar(
             prefixText = headerPrefix,
             dateText = HabitStreakEngine.formatOrdinalDayMonth(selectedDate),
             onTitleClick = { if (selectedDate != today) onSelectDate(today) },
+            onOpenGuide = onOpenGuide,
             onOpenShareProgress = onOpenShareProgress,
             onOpenSettings = onOpenSettings
         )
@@ -331,6 +335,32 @@ fun HabitsDashboardScreen(
                     isToday = selectedDate == today,
                     onShareClick = onOpenShareProgress
                 )
+            } else if (selectedDate == today && dueHabits.isNotEmpty()) {
+                val routineName = selectedRoutine?.let { "${it.label} Routine" } ?: "Today's Routine"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .clickable { onStartRoutine(routineName) }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Start $routineName (${dueHabits.size} due)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("Go", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = colors.accent)
+                }
             }
 
             if (displayedHabits.isEmpty()) {
@@ -1195,6 +1225,7 @@ fun DayMarkTopBar(
     dateText: String,
     prefixText: String = "Today",
     onTitleClick: (() -> Unit)? = null,
+    onOpenGuide: (() -> Unit)? = null,
     onOpenShareProgress: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -1224,7 +1255,16 @@ fun DayMarkTopBar(
         )
         Spacer(Modifier.width(8.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onOpenGuide != null) {
+                TopCircleIconButton(
+                    icon = Icons.Rounded.HelpOutline,
+                    contentDescription = "How to Use DayMark",
+                    tint = colors.textPrimary,
+                    bgColor = colors.surface,
+                    onClick = onOpenGuide
+                )
+            }
             TopCircleIconButton(
                 icon = Icons.Rounded.Share,
                 contentDescription = "Share Progress",

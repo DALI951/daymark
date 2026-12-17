@@ -446,7 +446,7 @@ fun AuthScreen(
                 ) {
                     if (isPrivacy) {
                         Text(
-                            "• What we collect: Your email, display name, @username, friend code, gender preference, synced habits/completions, friend connections, challenge scores, and optional push token.",
+                            "• What we collect: Your email, display name, @username, friend code, profile preferences, synced habits/completions, friend connections, challenge scores, and standard app usage, performance, and crash diagnostics to keep DayMark reliable.",
                             color = colors.textSecondary,
                             fontSize = 13.sp
                         )

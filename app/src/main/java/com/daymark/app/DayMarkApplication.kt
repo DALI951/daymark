@@ -5,6 +5,7 @@ import com.daymark.app.data.db.DayMarkDatabase
 import com.daymark.app.data.prefs.UserPreferences
 import com.daymark.app.data.remote.AuthSessionStore
 import com.daymark.app.data.remote.DayMarkApiClient
+import com.daymark.app.data.remote.TelemetryManager
 import com.daymark.app.domain.HabitRepository
 import com.daymark.app.domain.SyncManager
 import com.daymark.app.reminders.DayMarkFirebaseMessagingService
@@ -33,6 +34,7 @@ class DayMarkApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        TelemetryManager.installCrashHandler(this)
         database = DayMarkDatabase.getInstance(this)
         preferences = UserPreferences(this)
         repository = HabitRepository(this, database.dao(), preferences)

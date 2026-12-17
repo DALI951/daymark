@@ -39,7 +39,9 @@ data class UserSettings(
     val streakSaverHour: Int = 21,
     val streakSaverMinute: Int = 0,
     val hapticsEnabled: Boolean = true,
-    val notificationStyle: NotificationStyle = NotificationStyle.MALE
+    val notificationStyle: NotificationStyle = NotificationStyle.MALE,
+    val hasCompletedWalkthrough: Boolean = false,
+    val lastTelemetryEpochDay: Long = 0L
 ) {
     val hasPin: Boolean get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
 }
@@ -67,6 +69,8 @@ class UserPreferences(private val context: Context) {
         val STREAK_SAVER_MINUTE = intPreferencesKey("streak_saver_minute")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val NOTIFICATION_STYLE = stringPreferencesKey("notification_style")
+        val WALKTHROUGH_DONE = booleanPreferencesKey("walkthrough_done")
+        val LAST_TELEMETRY_DAY = longPreferencesKey("last_telemetry_day")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dayMarkDataStore.data.map { p ->
@@ -94,7 +98,9 @@ class UserPreferences(private val context: Context) {
             streakSaverMinute = p[Keys.STREAK_SAVER_MINUTE] ?: 0,
             hapticsEnabled = p[Keys.HAPTICS_ENABLED] ?: true,
             notificationStyle = NotificationStyle.entries.firstOrNull { it.name == p[Keys.NOTIFICATION_STYLE] }
-                ?: NotificationStyle.MALE
+                ?: NotificationStyle.MALE,
+            hasCompletedWalkthrough = p[Keys.WALKTHROUGH_DONE] ?: false,
+            lastTelemetryEpochDay = p[Keys.LAST_TELEMETRY_DAY] ?: 0L
         )
     }
 
@@ -183,5 +189,13 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setNotificationStyle(style: NotificationStyle) {
         context.dayMarkDataStore.edit { it[Keys.NOTIFICATION_STYLE] = style.name }
+    }
+
+    suspend fun setWalkthroughCompleted(done: Boolean = true) {
+        context.dayMarkDataStore.edit { it[Keys.WALKTHROUGH_DONE] = done }
+    }
+
+    suspend fun setLastTelemetryEpochDay(epochDay: Long) {
+        context.dayMarkDataStore.edit { it[Keys.LAST_TELEMETRY_DAY] = epochDay }
     }
 }

@@ -121,6 +121,24 @@ if (class_exists('ChallengesController')) {
     }
 }
 
+// --- Telemetry & Feedback / Roadmap ---
+if (class_exists('TelemetryController')) {
+    if ($method === 'POST' && $path === '/telemetry/ping') { TelemetryController::ping(); }
+    if ($method === 'POST' && $path === '/telemetry/crash') { TelemetryController::crash(); }
+    if ($method === 'GET' && $path === '/admin/analytics') { TelemetryController::adminAnalytics(); }
+}
+if (class_exists('FeedbackController')) {
+    if ($method === 'POST' && $path === '/feedback') { FeedbackController::submit(); }
+    if ($method === 'GET' && $path === '/roadmap') { FeedbackController::roadmap(); }
+    if ($method === 'POST' && preg_match('#^/roadmap/(\d+)/vote$#', $path, $m)) {
+        FeedbackController::toggleVote((int)$m[1]);
+    }
+    if ($method === 'GET' && $path === '/admin/feedback') { FeedbackController::adminList(); }
+    if ($method === 'PATCH' && preg_match('#^/admin/feedback/(\d+)$#', $path, $m)) {
+        FeedbackController::adminUpdate((int)$m[1]);
+    }
+}
+
 // --- Admin ---
 if (class_exists('AdminController')) {
     if ($method === 'POST' && $path === '/admin/login') { AdminController::login(); }

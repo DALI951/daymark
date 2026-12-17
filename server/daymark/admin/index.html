@@ -38,6 +38,8 @@
       </div>
       <nav class="nav">
         <button class="nav-item active" data-tab="overview">Overview</button>
+        <button class="nav-item" data-tab="analytics">Analytics &amp; Health</button>
+        <button class="nav-item" data-tab="feedback">Feedback &amp; Roadmap</button>
         <button class="nav-item" data-tab="users">Users</button>
         <button class="nav-item" data-tab="challenges">Challenges &amp; Leaderboards</button>
         <button class="nav-item" data-tab="broadcast">Push Broadcast</button>
@@ -68,6 +70,57 @@
             <p class="muted small" style="margin-top:16px;">Personal daily notes stay strictly on users' devices and are never stored or visible here.</p>
           </div>
         </div>
+      </section>
+
+      <!-- Analytics & Health Tab -->
+      <section id="tab-analytics" class="tab-panel hidden">
+        <div class="kpi-grid" id="analyticsKpiGrid"></div>
+        <div class="two-col" style="margin-bottom:16px;">
+          <div class="panel">
+            <h3>App Version Adoption</h3>
+            <div id="versionBars"></div>
+          </div>
+          <div class="panel">
+            <h3>Layout &amp; Device Brands</h3>
+            <div id="layoutBars"></div>
+            <div id="brandBars" style="margin-top:14px;"></div>
+          </div>
+        </div>
+        <div class="two-col" style="margin-bottom:16px;">
+          <div class="panel">
+            <h3>Habit Types &amp; Tracking Modes</h3>
+            <div id="featureBars"></div>
+          </div>
+          <div class="panel">
+            <h3>Power Features &amp; Permissions</h3>
+            <div id="powerFeatureBars"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Recent Crash Reports</h3>
+          <div id="crashList" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- Feedback & Roadmap Tab -->
+      <section id="tab-feedback" class="tab-panel hidden">
+        <div class="toolbar">
+          <select id="fbCategoryFilter">
+            <option value="">All Categories</option>
+            <option value="IDEA">Feature Ideas</option>
+            <option value="BUG">Bug Reports</option>
+            <option value="GENERAL">General Feedback</option>
+          </select>
+          <select id="fbStatusFilter">
+            <option value="">All Statuses</option>
+            <option value="NEW">New</option>
+            <option value="UNDER_REVIEW">Under Review</option>
+            <option value="PLANNED">Planned</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="SHIPPED">Shipped</option>
+          </select>
+        </div>
+        <div id="feedbackList" class="challenges-grid"></div>
       </section>
 
       <!-- Users Tab -->

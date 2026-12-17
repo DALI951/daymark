@@ -25,8 +25,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,10 +58,12 @@ import com.daymark.app.ui.screens.CategoriesScreen
 import com.daymark.app.ui.screens.ChallengeDetailScreen
 import com.daymark.app.ui.screens.ChallengesScreen
 import com.daymark.app.ui.screens.CreateChallengeScreen
+import com.daymark.app.ui.screens.FeedbackRoadmapScreen
 import com.daymark.app.ui.screens.FocusTimerScreen
 import com.daymark.app.ui.screens.FriendProfileScreen
 import com.daymark.app.ui.screens.FriendsScreen
 import com.daymark.app.ui.screens.GeneralSettingsScreen
+import com.daymark.app.ui.screens.GuideHubScreen
 import com.daymark.app.ui.screens.HabitAnalyticsScreen
 import com.daymark.app.ui.screens.HabitDetailScreen
 import com.daymark.app.ui.screens.HabitScoreScreen
@@ -69,11 +73,14 @@ import com.daymark.app.ui.screens.LayoutBottomSheet
 import com.daymark.app.ui.screens.NoteEditorScreen
 import com.daymark.app.ui.screens.ProfileSetupScreen
 import com.daymark.app.ui.screens.RearrangeHabitsScreen
+import com.daymark.app.ui.screens.RoutineRunnerScreen
 import com.daymark.app.ui.screens.SettingsScreen
 import com.daymark.app.ui.screens.ShareProgressScreen
 import com.daymark.app.ui.screens.ThemeBottomSheet
 import com.daymark.app.ui.screens.TimelineAnalyticsScreen
+import com.daymark.app.ui.screens.WalkthroughScreen
 import com.daymark.app.ui.screens.WidgetsGalleryBottomSheet
+import com.daymark.app.ui.screens.WrappedReviewScreen
 import com.daymark.app.ui.theme.DayMarkTheme
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import com.daymark.app.update.UpdateCheckState
@@ -99,6 +106,11 @@ private sealed interface ScreenRoute {
     data class FriendProfile(val friendUserId: Long) : ScreenRoute
     data object CreateChallenge : ScreenRoute
     data class ChallengeDetail(val challengeId: Long) : ScreenRoute
+    data object Walkthrough : ScreenRoute
+    data object GuideHub : ScreenRoute
+    data object FeedbackRoadmap : ScreenRoute
+    data object WrappedReview : ScreenRoute
+    data class RoutineRunner(val routineLabel: String) : ScreenRoute
 }
 
 @Composable
@@ -157,10 +169,34 @@ fun DayMarkApp(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.undoEvents.collect { undo ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val res = snackbarHostState.showSnackbar(
+                message = undo.message,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short
+            )
+            if (res == SnackbarResult.ActionPerformed) {
+                undo.onUndo()
+            }
+        }
+    }
+
     LaunchedEffect(authGate) {
         if (authGate is AuthGateState.Unauthenticated) {
             activeTab = 0
             backStack = listOf(ScreenRoute.Home)
+        }
+    }
+
+    var promptedWalkthrough by remember { mutableStateOf(false) }
+    LaunchedEffect(authGate, uiState.settings.hasCompletedWalkthrough) {
+        if (authGate is AuthGateState.Authenticated && !uiState.settings.hasCompletedWalkthrough && !promptedWalkthrough) {
+            promptedWalkthrough = true
+            if (currentRoute == ScreenRoute.Home) {
+                navigateTo(ScreenRoute.Walkthrough)
+            }
         }
     }
 
@@ -286,6 +322,8 @@ fun DayMarkApp(
                                         onOpenHabitScore = { navigateTo(ScreenRoute.HabitScore) },
                                         onSelectCategory = { viewModel.selectCategoryFilter(it) },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
+                                        onOpenGuide = { navigateTo(ScreenRoute.GuideHub) },
+                                        onStartRoutine = { label -> navigateTo(ScreenRoute.RoutineRunner(label)) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) },
                                         onOpenAddHabit = { navigateTo(ScreenRoute.AddEditHabit(null)) },
                                         onOpenTemplates = { showTemplatesSheet = true },
@@ -488,6 +526,9 @@ fun DayMarkApp(
                                         viewModel.deleteMyAccount()
                                     },
                                     onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
+                                    onOpenWrapped = { navigateTo(ScreenRoute.WrappedReview) },
+                                    onOpenGuideHub = { navigateTo(ScreenRoute.GuideHub) },
+                                    onOpenFeedbackRoadmap = { navigateTo(ScreenRoute.FeedbackRoadmap) },
                                     onOpenThemeSheet = { showThemeSheet = true },
                                     onOpenLayoutSheet = { showLayoutSheet = true },
                                     onOpenWidgetsSheet = { showWidgetsSheet = true },
@@ -632,6 +673,74 @@ fun DayMarkApp(
                                             navigateBack()
                                         }
                                     },
+                                    onBack = ::navigateBack
+                                )
+                            }
+
+                            ScreenRoute.Walkthrough -> {
+                                WalkthroughScreen(
+                                    onAllowNotifications = { onRequestNotificationPermission(false, null) },
+                                    onCreateFirstHabit = {
+                                        viewModel.completeWalkthrough()
+                                        backStack = listOf(ScreenRoute.Home, ScreenRoute.AddEditHabit(null))
+                                    },
+                                    onBrowseTemplates = {
+                                        viewModel.completeWalkthrough()
+                                        backStack = listOf(ScreenRoute.Home)
+                                        showTemplatesSheet = true
+                                    },
+                                    onFinish = {
+                                        viewModel.completeWalkthrough()
+                                        navigateBack()
+                                    }
+                                )
+                            }
+
+                            ScreenRoute.GuideHub -> {
+                                GuideHubScreen(
+                                    onReplayWalkthrough = { navigateTo(ScreenRoute.Walkthrough) },
+                                    onOpenFeedback = { navigateTo(ScreenRoute.FeedbackRoadmap) },
+                                    onBack = ::navigateBack
+                                )
+                            }
+
+                            ScreenRoute.FeedbackRoadmap -> {
+                                FeedbackRoadmapScreen(
+                                    roadmapItems = socialState.roadmapItems,
+                                    isLoading = socialState.roadmapLoading,
+                                    isSubmitting = socialState.feedbackSubmitting,
+                                    onRefreshRoadmap = viewModel::refreshRoadmap,
+                                    onSubmitFeedback = viewModel::submitFeedback,
+                                    onToggleVote = viewModel::toggleRoadmapVote,
+                                    onBack = ::navigateBack
+                                )
+                            }
+
+                            ScreenRoute.WrappedReview -> {
+                                WrappedReviewScreen(
+                                    uiState = uiState,
+                                    onSharePng = { uri ->
+                                        onShareFile(uri, "image/png", "Share DayMark Wrapped")
+                                    },
+                                    onBack = ::navigateBack
+                                )
+                            }
+
+                            is ScreenRoute.RoutineRunner -> {
+                                val dueNow = uiState.habits.filter { item ->
+                                    com.daymark.app.domain.HabitStreakEngine.isDueOn(
+                                        item.habit,
+                                        uiState.allLogs,
+                                        uiState.today,
+                                        uiState.settings.weekStartDay
+                                    )
+                                }
+                                RoutineRunnerScreen(
+                                    routineLabel = route.routineLabel,
+                                    habits = dueNow,
+                                    today = uiState.today,
+                                    onCompleteHabit = { habit -> viewModel.toggleHabit(habit, uiState.today, emitUndo = false) },
+                                    onLaunchTimer = { hid -> navigateTo(ScreenRoute.FocusTimer(hid, uiState.today.toEpochDay())) },
                                     onBack = ::navigateBack
                                 )
                             }

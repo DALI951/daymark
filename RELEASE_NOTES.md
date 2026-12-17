@@ -1,5 +1,6 @@
 ## New Features
-- Fixed cramped "New Challenge" button & responsive headers
-- Ensured all buttons stay visible on compact screens & large fonts
-- Clean 2x2 tracking mode & spacious duration pickers
-- Text ellipsis & overflow polish across Habits, Friends & Challenges
+- Interactive Tour & searchable "How to Use DayMark" Guide Hub
+- Feedback & Public Roadmap voting right inside Settings
+- Weekly & Monthly Wrapped Review shareable PNG cards
+- Daily Routines runner, Per-Habit Widget Picker & Quick Undo
+- Upgraded tactile animations & micro-interactions throughout
