@@ -62,7 +62,7 @@
   - Deploy live to `modali.powerpme.com/daymark/`.
 - **Done when:** Sharing `https://modali.powerpme.com/daymark/` on WhatsApp/Discord/X renders a clean rich card and `?ref=` tags propagate into every download button.
 
-### [ ] Step 6 — Build & Deploy 20+ Programmatic SEO Landing Pages
+### [x] Step 6 — Build & Deploy 20+ Programmatic SEO Landing Pages
 - **Why:** Capture people already searching Google for free habit trackers, friend accountability apps, and alternatives to paid subscriptions — free traffic that compounds every month.
 - **What we'll do:**
   - Generate a clean, fast static HTML template matching DayMark's dark/gold design (`server/daymark/guides/` or `/features/`) targeting high-intent keywords:
