@@ -6,6 +6,7 @@ require_once __DIR__ . '/lib/Db.php';
 require_once __DIR__ . '/lib/Http.php';
 require_once __DIR__ . '/lib/Jwt.php';
 require_once __DIR__ . '/lib/AuthMiddleware.php';
+require_once __DIR__ . '/lib/ChallengeRules.php';
 
 if (is_file(__DIR__ . '/lib/NotificationTemplates.php')) {
     require_once __DIR__ . '/lib/NotificationTemplates.php';
