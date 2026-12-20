@@ -76,7 +76,7 @@
   - Regenerate `sitemap.xml` with all pages and submit to **Google Search Console** (free).
 - **Done when:** All 20+ pages return `200 OK`, are listed in `sitemap.xml`, and track downloads by slug.
 
-### [ ] Step 7 — Free Android Store Submissions (No $25 Play Store Fee)
+### [x] Step 7 — Free Android Store Submissions (No $25 Play Store Fee)
 - **Why:** Downloading from a recognized free Android directory removes the "random website APK" fear and unlocks organic in-store search traffic for **$0**.
 - **What we'll do:**
   - Prepare a complete store listing kit in `docs/store-listing/` (short/long descriptions, keywords, icon, feature banner, phone screenshots, changelog).
