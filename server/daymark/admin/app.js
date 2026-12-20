@@ -5,6 +5,8 @@
 
   let activeTab = 'overview';
   let resetTargetId = null;
+  let managedChallengeId = null;
+  let suspendTarget = null; // { challengeId, userId, name }
 
   const $ = (id) => document.getElementById(id);
 
@@ -389,25 +391,252 @@
         const badge = c.status === 'ACTIVE'
           ? '<span class="pill pill-ok">ACTIVE</span>'
           : '<span class="pill pill-gold">COMPLETED</span>';
+        const windowLabel = c.checkinWindowLabel || 'All day';
         const lbHtml = item.leaderboard
-          .map((m) => `<div class="lb-row">
-            <span>#${m.position} ${m.isWinner ? '👑 ' : ''}${escapeHtml(m.displayName || m.username || 'User')}</span>
-            <span><strong>${m.totalPoints} pts</strong> · ${m.currentStreak}d ${m.todayCompleted ? '✅' : '⏳'}</span>
-          </div>`)
+          .map((m) => {
+            const suspBadge = m.suspendedUntil
+              ? ' <span class="pill pill-danger">Suspended</span>'
+              : '';
+            return `<div class="lb-row">
+              <span>#${m.position} ${m.isWinner ? '👑 ' : ''}${escapeHtml(m.displayName || m.username || 'User')}${suspBadge}</span>
+              <span><strong>${m.totalPoints} pts</strong> · ${m.currentStreak}d ${m.todayCompleted ? '✅' : '⏳'}</span>
+            </div>`;
+          })
           .join('');
         return `<div class="challenge-card">
           <div class="challenge-head">
             <div>
               <strong>${escapeHtml(c.title)}</strong>
               <div class="muted small">${escapeHtml(c.habitType)} · ${escapeHtml(c.trackingType)} · ${escapeHtml(c.durationType)} · by ${escapeHtml(c.creatorName)}</div>
+              <div class="muted small" style="margin-top:4px;">Window: <strong>${escapeHtml(windowLabel)}</strong> (${escapeHtml(c.timezone || 'UTC')})</div>
             </div>
-            ${badge}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+              ${badge}
+              <button class="btn btn-ghost btn-sm" data-manage-id="${c.id}">Manage</button>
+            </div>
           </div>
           ${lbHtml || '<div class="muted small">No accepted members yet</div>'}
         </div>`;
       })
       .join('');
   }
+
+  function toDatetimeLocalValue(date) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function formatShortUntil(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return isoStr;
+    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderManageGrid(data) {
+    const c = data.challenge;
+    $('mcTitle').textContent = c.title;
+    $('mcMeta').textContent = `Check-in window: ${c.windowLabel} (${c.timezone}) · Status: ${c.status}`;
+
+    if (!data.members.length) {
+      $('mcGridWrap').innerHTML = '<div style="padding:18px;" class="muted small">No accepted members in this challenge yet.</div>';
+      return;
+    }
+
+    const headDays = data.days
+      .map((day) => {
+        const isToday = day === c.todayEpochDay;
+        const lbl = data.dateLabels?.[String(day)] || String(day);
+        return `<th class="${isToday ? 'today-col' : ''}">${escapeHtml(lbl)}${isToday ? '<br><span style="font-size:9px;">TODAY</span>' : ''}</th>`;
+      })
+      .join('');
+
+    const rowsHtml = data.members
+      .map((m) => {
+        const name = m.displayName || (m.username ? '@' + m.username : `User #${m.userId}`);
+        const suspTag = m.suspendedUntil
+          ? `<div class="member-suspended-tag" title="${escapeHtml(m.suspensionReason || '')}">Suspended until ${escapeHtml(formatShortUntil(m.suspendedUntil))}</div>`
+          : '';
+        const dayCells = data.days
+          .map((day) => {
+            const checked = !!m.cells?.[String(day)];
+            const isToday = day === c.todayEpochDay;
+            return `<td class="${isToday ? 'today-col' : ''}">
+              <button
+                type="button"
+                class="day-cell-btn ${checked ? 'checked' : ''}"
+                data-toggle-uid="${m.userId}"
+                data-toggle-day="${day}"
+                data-checked="${checked ? '1' : '0'}"
+                title="${checked ? 'Click to uncheck' : 'Click to check'}"
+              >${checked ? '✓' : '·'}</button>
+            </td>`;
+          })
+          .join('');
+
+        const suspBtn = m.suspendedUntil
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-member-lift="${m.userId}">Lift</button>`
+          : `<button type="button" class="btn btn-danger btn-sm" data-member-suspend="${m.userId}" data-member-name="${escapeHtml(name)}">Suspend…</button>`;
+
+        return `<tr>
+          <td class="sticky-col">
+            <div><strong>${escapeHtml(name)}</strong> <span class="muted">(${m.totalPoints} pts)</span></div>
+            ${suspTag}
+          </td>
+          ${dayCells}
+          <td>
+            <div class="actions-row" style="justify-content:flex-end;">
+              <button type="button" class="btn btn-ghost btn-sm" data-member-reset="${m.userId}" data-member-name="${escapeHtml(name)}">Reset</button>
+              ${suspBtn}
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join('');
+
+    $('mcGridWrap').innerHTML = `
+      <table class="grid-table">
+        <thead>
+          <tr>
+            <th class="sticky-col">Member</th>
+            ${headDays}
+            <th style="text-align:right;padding-right:12px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+  }
+
+  async function openManageChallenge(challengeId) {
+    managedChallengeId = challengeId;
+    $('mcTitle').textContent = 'Loading…';
+    $('mcMeta').textContent = '';
+    $('mcGridWrap').innerHTML = '<div style="padding:18px;" class="muted small">Loading check-in grid…</div>';
+    $('manageChallengeModal').classList.remove('hidden');
+    try {
+      const data = await api(`/admin/challenges/${challengeId}/grid?days=14`);
+      renderManageGrid(data);
+    } catch (err) {
+      $('mcGridWrap').innerHTML = `<div class="error-banner" style="margin:12px;">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  $('challengesList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-manage-id]');
+    if (!btn) return;
+    openManageChallenge(Number(btn.dataset.manageId));
+  });
+
+  $('mcCloseBtn').addEventListener('click', () => {
+    $('manageChallengeModal').classList.add('hidden');
+    managedChallengeId = null;
+    loadChallenges();
+  });
+
+  $('mcGridWrap').addEventListener('click', async (e) => {
+    const cellBtn = e.target.closest('button[data-toggle-uid]');
+    if (cellBtn && managedChallengeId) {
+      const uid = Number(cellBtn.dataset.toggleUid);
+      const day = Number(cellBtn.dataset.toggleDay);
+      const nextCompleted = cellBtn.dataset.checked !== '1';
+      cellBtn.disabled = true;
+      try {
+        const res = await api(`/admin/challenges/${managedChallengeId}/checkins`, {
+          method: 'POST',
+          body: JSON.stringify({ userId: uid, epochDay: day, completed: nextCompleted, days: 14 }),
+        });
+        if (res.grid) renderManageGrid(res.grid);
+      } catch (err) {
+        alert(err.message);
+        cellBtn.disabled = false;
+      }
+      return;
+    }
+
+    const resetBtn = e.target.closest('button[data-member-reset]');
+    if (resetBtn && managedChallengeId) {
+      const uid = Number(resetBtn.dataset.memberReset);
+      const name = resetBtn.dataset.memberName || `User #${uid}`;
+      if (!confirm(`Reset ALL check-ins and points for ${name} in this challenge? Ranks will be recalculated.`)) return;
+      try {
+        await api(`/admin/challenges/${managedChallengeId}/members/${uid}/reset`, { method: 'POST' });
+        const data = await api(`/admin/challenges/${managedChallengeId}/grid?days=14`);
+        renderManageGrid(data);
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
+
+    const suspBtn = e.target.closest('button[data-member-suspend]');
+    if (suspBtn && managedChallengeId) {
+      const uid = Number(suspBtn.dataset.memberSuspend);
+      const name = suspBtn.dataset.memberName || `User #${uid}`;
+      suspendTarget = { challengeId: managedChallengeId, userId: uid, name };
+      $('smTargetLabel').textContent = `Block ${name} from checking in to "${$('mcTitle').textContent}" until:`;
+      $('smUntilInput').value = toDatetimeLocalValue(new Date(Date.now() + 24 * 3600 * 1000));
+      $('smReasonInput').value = '';
+      $('suspendMemberModal').classList.remove('hidden');
+      return;
+    }
+
+    const liftBtn = e.target.closest('button[data-member-lift]');
+    if (liftBtn && managedChallengeId) {
+      const uid = Number(liftBtn.dataset.memberLift);
+      try {
+        await api(`/admin/challenges/${managedChallengeId}/members/${uid}/suspend`, {
+          method: 'POST',
+          body: JSON.stringify({ until: null }),
+        });
+        const data = await api(`/admin/challenges/${managedChallengeId}/grid?days=14`);
+        renderManageGrid(data);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+  });
+
+  document.querySelectorAll('.sm-quick').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const hours = Number(btn.dataset.hours || 24);
+      $('smUntilInput').value = toDatetimeLocalValue(new Date(Date.now() + hours * 3600 * 1000));
+    });
+  });
+
+  $('smCancelBtn').addEventListener('click', () => {
+    $('suspendMemberModal').classList.add('hidden');
+    suspendTarget = null;
+  });
+
+  $('smConfirmBtn').addEventListener('click', async () => {
+    if (!suspendTarget) return;
+    const raw = $('smUntilInput').value;
+    if (!raw) {
+      alert('Please pick a date and time.');
+      return;
+    }
+    const dt = new Date(raw);
+    if (Number.isNaN(dt.getTime()) || dt.getTime() <= Date.now()) {
+      alert('Suspension end time must be in the future.');
+      return;
+    }
+    try {
+      await api(`/admin/challenges/${suspendTarget.challengeId}/members/${suspendTarget.userId}/suspend`, {
+        method: 'POST',
+        body: JSON.stringify({
+          until: dt.toISOString(),
+          reason: $('smReasonInput').value.trim(),
+        }),
+      });
+      $('suspendMemberModal').classList.add('hidden');
+      const cid = suspendTarget.challengeId;
+      suspendTarget = null;
+      const data = await api(`/admin/challenges/${cid}/grid?days=14`);
+      renderManageGrid(data);
+    } catch (err) {
+      alert(err.message);
+    }
+  });
 
   $('bcTarget').addEventListener('change', () => {
     $('bcUserIdWrap').classList.toggle('hidden', $('bcTarget').value !== 'USER');

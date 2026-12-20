@@ -206,6 +206,46 @@
     </div>
   </div>
 
+  <!-- Manage Challenge Modal -->
+  <div id="manageChallengeModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-wide">
+      <div class="challenge-head" style="margin-bottom:10px;">
+        <div>
+          <h3 id="mcTitle" style="margin:0;">Manage Challenge</h3>
+          <div id="mcMeta" class="muted small" style="margin-top:4px;"></div>
+        </div>
+        <button id="mcCloseBtn" class="btn btn-ghost btn-sm">✕ Close</button>
+      </div>
+      <div id="mcNotice" class="muted small" style="margin-bottom:10px;">
+        Click any day cell to check or uncheck a member. Points &amp; ranks recalculate immediately.
+      </div>
+      <div id="mcGridWrap" class="grid-table-wrap"></div>
+    </div>
+  </div>
+
+  <!-- Suspend Challenge Member Modal -->
+  <div id="suspendMemberModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Suspend from Challenge</h3>
+      <p id="smTargetLabel" class="muted small"></p>
+      <div class="quick-chips">
+        <button type="button" class="btn btn-ghost btn-sm sm-quick" data-hours="24">+24 hours</button>
+        <button type="button" class="btn btn-ghost btn-sm sm-quick" data-hours="72">+3 days</button>
+        <button type="button" class="btn btn-ghost btn-sm sm-quick" data-hours="168">+7 days</button>
+      </div>
+      <label>Suspended Until (your local time)
+        <input type="datetime-local" id="smUntilInput" style="margin-top:0;" />
+      </label>
+      <label>Reason (optional, shown to user)
+        <input type="text" id="smReasonInput" maxlength="200" placeholder="e.g. Checking in without completing" style="margin-top:0;" />
+      </label>
+      <div class="modal-actions">
+        <button id="smCancelBtn" class="btn btn-ghost">Cancel</button>
+        <button id="smConfirmBtn" class="btn btn-danger">Suspend Member</button>
+      </div>
+    </div>
+  </div>
+
   <script src="./app.js"></script>
 </body>
 </html>

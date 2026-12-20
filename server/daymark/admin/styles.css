@@ -97,8 +97,23 @@ th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spa
 
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
 .modal-card { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 24px; }
+.modal-card-wide { max-width: 980px; max-height: 88vh; overflow-y: auto; }
 .modal-card input { width: 100%; margin-top: 12px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
+.quick-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.grid-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+.grid-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.grid-table th, .grid-table td { padding: 8px 6px; text-align: center; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.grid-table th.sticky-col, .grid-table td.sticky-col { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; padding-left: 12px; padding-right: 12px; min-width: 175px; border-right: 1px solid var(--border); }
+.grid-table th.sticky-col { background: var(--surface-2); }
+.grid-table th.today-col, .grid-table td.today-col { background: rgba(255,214,0,0.08); }
+.grid-table th.today-col { color: var(--accent); }
+.day-cell-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: transform 0.1s, background 0.15s; }
+.day-cell-btn:hover { border-color: var(--accent); transform: scale(1.06); }
+.day-cell-btn.checked { background: rgba(60,208,112,0.22); border-color: rgba(60,208,112,0.55); color: var(--ok); }
+.day-cell-btn:disabled { opacity: 0.45; cursor: wait; }
+.member-suspended-tag { display: inline-block; margin-top: 3px; font-size: 10px; padding: 2px 7px; border-radius: 999px; background: rgba(255,92,108,0.18); color: var(--danger); font-weight: 700; }
 
 @media (max-width: 860px) {
   .app-shell { grid-template-columns: 1fr; }
