@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,8 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
@@ -63,6 +66,7 @@ import com.daymark.app.ui.theme.HabitIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +81,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -89,6 +94,9 @@ import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import com.daymark.app.ui.theme.contrastContentColor
 import java.time.LocalDate
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -290,65 +298,296 @@ fun CategoriesGeometricIcon(tint: Color, size: Dp = 56.dp) {
     }
 }
 
+data class HabitGridMonthMarker(
+    val column: Int,
+    val label: String
+)
+
+data class HabitGridSpec(
+    val startDate: LocalDate,
+    val weekColumns: Int,
+    val filterYear: Int?,
+    val monthMarkers: List<HabitGridMonthMarker>,
+    val todayColumn: Int?
+)
+
 /**
- * Clean 23-column x 7-row habit heatmap matching Screenshot_20261201_231047 (no left weekday axis).
+ * Pure geometry calculator for the sideways-scrollable full-year (53-54 weeks) or continuous
+ * rolling 56-week habit heatmap grid. Pure display logic — never mutates logs or streaks.
+ */
+fun computeHabitGridSpec(
+    today: LocalDate,
+    yearMode: Boolean,
+    displayYear: Int = today.year,
+    rollingWeeks: Int = 56
+): HabitGridSpec {
+    if (yearMode) {
+        val jan1 = LocalDate.of(displayYear, 1, 1)
+        val dec31 = LocalDate.of(displayYear, 12, 31)
+        val startDate = jan1.minusDays((jan1.dayOfWeek.value % 7).toLong())
+        val endOfLastWeek = dec31.plusDays((6 - (dec31.dayOfWeek.value % 7)).toLong())
+        val weekColumns = ((ChronoUnit.DAYS.between(startDate, endOfLastWeek) + 1L) / 7L).toInt().coerceAtLeast(52)
+
+        val markers = (1..12).map { monthNum ->
+            val firstOfMonth = LocalDate.of(displayYear, monthNum, 1)
+            val col = (ChronoUnit.DAYS.between(startDate, firstOfMonth) / 7L).toInt()
+            HabitGridMonthMarker(
+                column = col,
+                label = firstOfMonth.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            )
+        }
+        val todayCol = if (today.year == displayYear) {
+            (ChronoUnit.DAYS.between(startDate, today) / 7L).toInt().coerceIn(0, weekColumns - 1)
+        } else {
+            null
+        }
+        return HabitGridSpec(
+            startDate = startDate,
+            weekColumns = weekColumns,
+            filterYear = displayYear,
+            monthMarkers = markers,
+            todayColumn = todayCol
+        )
+    } else {
+        val weeks = rollingWeeks.coerceAtLeast(1)
+        val sundayOffset = today.dayOfWeek.value % 7
+        val endOfWeek = today.plusDays((6 - sundayOffset).toLong())
+        val startDate = endOfWeek.minusDays(weeks * 7L - 1L)
+
+        val markers = mutableListOf<HabitGridMonthMarker>()
+        for (col in 0 until weeks) {
+            var firstOfMonthInCol: LocalDate? = null
+            for (row in 0 until 7) {
+                val d = startDate.plusDays(col * 7L + row)
+                if (!d.isAfter(today) && d.dayOfMonth == 1) {
+                    firstOfMonthInCol = d
+                    break
+                }
+            }
+            if (firstOfMonthInCol != null) {
+                markers.add(
+                    HabitGridMonthMarker(
+                        column = col,
+                        label = firstOfMonthInCol.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                    )
+                )
+            } else if (col == 0) {
+                // Only add col-0 label if col 1 doesn't already start a new month (avoids overlap)
+                val col1HasMonthStart = (0 until 7).any { r ->
+                    startDate.plusDays(7L + r).dayOfMonth == 1
+                }
+                if (!col1HasMonthStart) {
+                    markers.add(
+                        HabitGridMonthMarker(
+                            column = 0,
+                            label = startDate.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                        )
+                    )
+                }
+            }
+        }
+        return HabitGridSpec(
+            startDate = startDate,
+            weekColumns = weeks,
+            filterYear = null,
+            monthMarkers = markers,
+            todayColumn = weeks - 1
+        )
+    }
+}
+
+/**
+ * Sideways-scrollable full-year (or continuous 56-week) 7-row habit heatmap with optional
+ * month labels above each ~4-week block and a top-right year switcher in Year Mode.
  */
 @Composable
 fun HabitHeatmapGrid(
     habit: HabitEntity,
     logs: List<HabitLogEntity>,
     today: LocalDate,
-    weeks: Int = 23,
+    weeks: Int = 56,
+    showMonthLabels: Boolean = true,
+    yearMode: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDayMarkColors.current
     val habitColor = Color(habit.colorHex)
     val logMap = remember(logs) { logs.associateBy { it.epochDay } }
-    val totalDays = weeks * 7
-    val startDate = remember(today, weeks) {
-        val sundayOffset = today.dayOfWeek.value % 7
-        val endOfWeek = today.plusDays((6 - sundayOffset).toLong())
-        endOfWeek.minusDays((totalDays - 1).toLong())
+
+    var displayYear by remember(today.year, yearMode) { mutableIntStateOf(today.year) }
+    val earliestYear = remember(logs, today.year) {
+        val minLogYear = logs.minOfOrNull { LocalDate.ofEpochDay(it.epochDay).year } ?: today.year
+        minOf(today.year - 1, minLogYear)
     }
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(98.dp)
-    ) {
-        val gap = 2.6.dp.toPx()
-        val cellW = (size.width - gap * (weeks - 1)) / weeks
-        val cellH = (size.height - gap * 6) / 7f
-        val cellSize = minOf(cellW, cellH)
-        val totalGridW = cellSize * weeks + gap * (weeks - 1)
-        val offsetX = (size.width - totalGridW) / 2f
-        val cr = CornerRadius(2.4.dp.toPx(), 2.4.dp.toPx())
-        val emptyScheduledColor = if (colors.isDark) habitColor.copy(alpha = 0.15f) else habitColor.copy(alpha = 0.18f)
-        val restDayColor = if (colors.isDark) habitColor.copy(alpha = 0.045f) else habitColor.copy(alpha = 0.06f)
-        val freezeColor = Color(0xFF4FC3F7)
+    val spec = remember(today, yearMode, displayYear, weeks) {
+        computeHabitGridSpec(
+            today = today,
+            yearMode = yearMode,
+            displayYear = displayYear,
+            rollingWeeks = weeks
+        )
+    }
 
-        for (col in 0 until weeks) {
-            for (row in 0 until 7) {
-                val dayIndex = col * 7 + row
-                val date = startDate.plusDays(dayIndex.toLong())
-                if (date.isAfter(today)) continue
-                val x = offsetX + col * (cellSize + gap)
-                val y = row * (cellSize + gap)
-                val log = logMap[date.toEpochDay()]
-                val scheduled = HabitStreakEngine.isScheduledOn(habit, date)
-                val cellColor = when {
-                    log?.isCompleted == true -> habitColor
-                    log?.isFrozen == true -> freezeColor
-                    (log?.completedCount ?: 0) > 0 || (log?.timerSecondsSpent ?: 0) > 0 -> habitColor.copy(alpha = 0.52f)
-                    scheduled -> emptyScheduledColor
-                    else -> restDayColor
+    val cellDp = 11.dp
+    val gapDp = 2.6.dp
+    val stepDp = cellDp + gapDp
+    val gridWidthDp = stepDp * spec.weekColumns - gapDp
+    val gridHeightDp = cellDp * 7 + gapDp * 6
+
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+
+    LaunchedEffect(displayYear, yearMode, spec.weekColumns) {
+        val stepPx = with(density) { stepDp.toPx() }
+        val targetCol = spec.todayColumn
+        if (!yearMode) {
+            scrollState.scrollTo(scrollState.maxValue)
+        } else if (targetCol != null) {
+            // Keep Jan-Apr at left (0); scroll later months into view comfortably
+            val desiredPx = ((targetCol - 16).coerceAtLeast(0) * stepPx).toInt()
+            scrollState.scrollTo(desiredPx.coerceIn(0, scrollState.maxValue))
+        } else {
+            scrollState.scrollTo(0)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (yearMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val canPrev = displayYear > earliestYear - 3
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canPrev) { displayYear -= 1 },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronLeft,
+                            contentDescription = "Previous year",
+                            tint = if (canPrev) colors.textPrimary else colors.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = displayYear.toString(),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (displayYear == today.year) colors.textPrimary else colors.accent,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                    val canNext = displayYear < today.year
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canNext) { displayYear += 1 },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = "Next year",
+                            tint = if (canNext) colors.textPrimary else colors.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
-                drawRoundRect(
-                    color = cellColor,
-                    topLeft = Offset(x, y),
-                    size = Size(cellSize, cellSize),
-                    cornerRadius = cr
-                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState)
+        ) {
+            if (showMonthLabels) {
+                Box(
+                    modifier = Modifier
+                        .width(gridWidthDp)
+                        .height(16.dp)
+                ) {
+                    spec.monthMarkers.forEach { marker ->
+                        Text(
+                            text = marker.label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.offset(x = stepDp * marker.column)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .width(gridWidthDp)
+                    .height(gridHeightDp)
+            ) {
+                val cellSize = cellDp.toPx()
+                val gap = gapDp.toPx()
+                val cr = CornerRadius(2.4.dp.toPx(), 2.4.dp.toPx())
+                val emptyScheduledColor = if (colors.isDark) habitColor.copy(alpha = 0.16f) else habitColor.copy(alpha = 0.19f)
+                val futureEmptyColor = if (colors.isDark) habitColor.copy(alpha = 0.06f) else habitColor.copy(alpha = 0.07f)
+                val restDayColor = if (colors.isDark) habitColor.copy(alpha = 0.045f) else habitColor.copy(alpha = 0.06f)
+                val freezeColor = Color(0xFF4FC3F7)
+                val todayRingStroke = Stroke(width = 1.1.dp.toPx())
+
+                for (col in 0 until spec.weekColumns) {
+                    for (row in 0 until 7) {
+                        val dayIndex = col * 7 + row
+                        val date = spec.startDate.plusDays(dayIndex.toLong())
+                        if (spec.filterYear != null && date.year != spec.filterYear) continue
+                        if (spec.filterYear == null && date.isAfter(today)) continue
+
+                        val x = col * (cellSize + gap)
+                        val y = row * (cellSize + gap)
+                        val isFuture = date.isAfter(today)
+                        val log = if (isFuture) null else logMap[date.toEpochDay()]
+                        val scheduled = HabitStreakEngine.isScheduledOn(habit, date)
+
+                        val cellColor = when {
+                            isFuture -> futureEmptyColor
+                            log?.isCompleted == true -> habitColor
+                            log?.isFrozen == true -> freezeColor
+                            (log?.completedCount ?: 0) > 0 || (log?.timerSecondsSpent ?: 0) > 0 -> habitColor.copy(alpha = 0.52f)
+                            scheduled -> emptyScheduledColor
+                            else -> restDayColor
+                        }
+                        drawRoundRect(
+                            color = cellColor,
+                            topLeft = Offset(x, y),
+                            size = Size(cellSize, cellSize),
+                            cornerRadius = cr
+                        )
+                        if (date == today && log?.isCompleted != true) {
+                            drawRoundRect(
+                                color = habitColor.copy(alpha = 0.85f),
+                                topLeft = Offset(x, y),
+                                size = Size(cellSize, cellSize),
+                                cornerRadius = cr,
+                                style = todayRingStroke
+                            )
+                        }
+                    }
+                }
             }
         }
     }

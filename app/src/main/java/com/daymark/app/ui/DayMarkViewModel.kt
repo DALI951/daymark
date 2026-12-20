@@ -1076,6 +1076,8 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun setAccentColor(colorHex: Long) = viewModelScope.launch { prefs.setAccentColor(colorHex) }
     fun setAppearanceMode(mode: AppearanceMode) = viewModelScope.launch { prefs.setAppearanceMode(mode) }
     fun setDashboardLayout(layout: DashboardLayout) = viewModelScope.launch { prefs.setDashboardLayout(layout) }
+    fun setShowGridMonthLabels(enabled: Boolean) = viewModelScope.launch { prefs.setShowGridMonthLabels(enabled) }
+    fun setGridYearMode(enabled: Boolean) = viewModelScope.launch { prefs.setGridYearMode(enabled) }
     fun setWeekStartDay(dayIso: Int) = viewModelScope.launch { prefs.setWeekStartDay(dayIso) }
     fun setShowAddNoteButton(enabled: Boolean) = viewModelScope.launch { prefs.setShowAddNoteButton(enabled) }
     fun setConfettiEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setConfettiEnabled(enabled) }

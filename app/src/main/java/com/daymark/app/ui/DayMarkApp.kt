@@ -800,7 +800,11 @@ fun DayMarkApp(
             if (showLayoutSheet) {
                 LayoutBottomSheet(
                     currentLayout = uiState.settings.dashboardLayout,
+                    showGridMonthLabels = uiState.settings.showGridMonthLabels,
+                    gridYearMode = uiState.settings.gridYearMode,
                     onSelectLayout = viewModel::setDashboardLayout,
+                    onToggleGridMonthLabels = viewModel::setShowGridMonthLabels,
+                    onToggleGridYearMode = viewModel::setGridYearMode,
                     onDismiss = { showLayoutSheet = false }
                 )
             }

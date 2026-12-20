@@ -41,7 +41,9 @@ data class UserSettings(
     val hapticsEnabled: Boolean = true,
     val notificationStyle: NotificationStyle = NotificationStyle.MALE,
     val hasCompletedWalkthrough: Boolean = false,
-    val lastTelemetryEpochDay: Long = 0L
+    val lastTelemetryEpochDay: Long = 0L,
+    val showGridMonthLabels: Boolean = true,
+    val gridYearMode: Boolean = true
 ) {
     val hasPin: Boolean get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
 }
@@ -71,6 +73,8 @@ class UserPreferences(private val context: Context) {
         val NOTIFICATION_STYLE = stringPreferencesKey("notification_style")
         val WALKTHROUGH_DONE = booleanPreferencesKey("walkthrough_done")
         val LAST_TELEMETRY_DAY = longPreferencesKey("last_telemetry_day")
+        val GRID_SHOW_MONTHS = booleanPreferencesKey("grid_show_months")
+        val GRID_YEAR_MODE = booleanPreferencesKey("grid_year_mode")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dayMarkDataStore.data.map { p ->
@@ -100,7 +104,9 @@ class UserPreferences(private val context: Context) {
             notificationStyle = NotificationStyle.entries.firstOrNull { it.name == p[Keys.NOTIFICATION_STYLE] }
                 ?: NotificationStyle.MALE,
             hasCompletedWalkthrough = p[Keys.WALKTHROUGH_DONE] ?: false,
-            lastTelemetryEpochDay = p[Keys.LAST_TELEMETRY_DAY] ?: 0L
+            lastTelemetryEpochDay = p[Keys.LAST_TELEMETRY_DAY] ?: 0L,
+            showGridMonthLabels = p[Keys.GRID_SHOW_MONTHS] ?: true,
+            gridYearMode = p[Keys.GRID_YEAR_MODE] ?: true
         )
     }
 
@@ -197,5 +203,13 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setLastTelemetryEpochDay(epochDay: Long) {
         context.dayMarkDataStore.edit { it[Keys.LAST_TELEMETRY_DAY] = epochDay }
+    }
+
+    suspend fun setShowGridMonthLabels(enabled: Boolean) {
+        context.dayMarkDataStore.edit { it[Keys.GRID_SHOW_MONTHS] = enabled }
+    }
+
+    suspend fun setGridYearMode(enabled: Boolean) {
+        context.dayMarkDataStore.edit { it[Keys.GRID_YEAR_MODE] = enabled }
     }
 }

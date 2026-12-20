@@ -386,6 +386,8 @@ fun HabitsDashboardScreen(
                                     today = today,
                                     weekStartDay = weekStartDay,
                                     showAddNote = uiState.settings.showAddNoteButton,
+                                    showGridMonthLabels = uiState.settings.showGridMonthLabels,
+                                    gridYearMode = uiState.settings.gridYearMode,
                                     onCardClick = { onOpenHabitDetail(item.habit.id) },
                                     onCardLongClick = {
                                         performCheckHaptic()
@@ -858,6 +860,8 @@ private fun HabitGridCard(
     today: LocalDate,
     weekStartDay: Int,
     showAddNote: Boolean,
+    showGridMonthLabels: Boolean,
+    gridYearMode: Boolean,
     onCardClick: () -> Unit,
     onCardLongClick: () -> Unit,
     onNoteClick: () -> Unit,
@@ -881,12 +885,14 @@ private fun HabitGridCard(
                 onNoteClick = onNoteClick,
                 onCheckClick = onCheckClick
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             HabitHeatmapGrid(
                 habit = item.habit,
                 logs = item.logs,
                 today = today,
-                weeks = 23
+                weeks = 56,
+                showMonthLabels = showGridMonthLabels,
+                yearMode = gridYearMode
             )
         }
     }

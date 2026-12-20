@@ -687,7 +687,11 @@ fun ThemeBottomSheet(
 @Composable
 fun LayoutBottomSheet(
     currentLayout: DashboardLayout,
+    showGridMonthLabels: Boolean,
+    gridYearMode: Boolean,
     onSelectLayout: (DashboardLayout) -> Unit,
+    onToggleGridMonthLabels: (Boolean) -> Unit,
+    onToggleGridYearMode: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
@@ -696,7 +700,9 @@ fun LayoutBottomSheet(
         containerColor = if (colors.isDark) Color.Black else colors.surface
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -727,7 +733,7 @@ fun LayoutBottomSheet(
                         )
                         .clickable {
                             onSelectLayout(layout)
-                            onDismiss()
+                            if (layout != DashboardLayout.GRID) onDismiss()
                         }
                         .padding(horizontal = 18.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -745,6 +751,45 @@ fun LayoutBottomSheet(
                         Text(layout.subtitle, fontSize = 13.sp, color = colors.textSecondary)
                     }
                 }
+            }
+
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Grid Display",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.surface)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Show Month Labels", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                    Text("Show Jan–Dec above each 4-week block", fontSize = 12.sp, color = colors.textSecondary)
+                }
+                Spacer(Modifier.width(12.dp))
+                DayMarkSwitch(checked = showGridMonthLabels, onCheckedChange = onToggleGridMonthLabels)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.surface)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Year-by-Year View", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                    Text("Start fresh each January (with top-right year switcher). Off = continuous 56-week scroll.", fontSize = 12.sp, color = colors.textSecondary)
+                }
+                Spacer(Modifier.width(12.dp))
+                DayMarkSwitch(checked = gridYearMode, onCheckedChange = onToggleGridYearMode)
             }
             Spacer(Modifier.height(24.dp))
         }
