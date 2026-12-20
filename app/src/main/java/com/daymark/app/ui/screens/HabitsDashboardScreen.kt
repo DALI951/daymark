@@ -32,9 +32,11 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -116,6 +118,8 @@ fun HabitsDashboardScreen(
     onSelectCategory: (Long?) -> Unit,
     onOpenShareProgress: () -> Unit,
     onOpenGuide: () -> Unit = {},
+    onOpenFeedbackRoadmap: () -> Unit = {},
+    onDismissRoadmapBanner: () -> Unit = {},
     onStartRoutine: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenAddHabit: () -> Unit,
@@ -224,10 +228,58 @@ fun HabitsDashboardScreen(
             prefixText = headerPrefix,
             dateText = HabitStreakEngine.formatOrdinalDayMonth(selectedDate),
             onTitleClick = { if (selectedDate != today) onSelectDate(today) },
+            onOpenFeedbackRoadmap = onOpenFeedbackRoadmap,
             onOpenGuide = onOpenGuide,
             onOpenShareProgress = onOpenShareProgress,
             onOpenSettings = onOpenSettings
         )
+
+        if (!uiState.settings.dismissedRoadmapBanner) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.accent.copy(alpha = 0.12f))
+                    .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .clickable {
+                        onDismissRoadmapBanner()
+                        onOpenFeedbackRoadmap()
+                    }
+                    .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Lightbulb, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Help shape DayMark · Public Roadmap",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Vote on upcoming features or suggest your own idea →",
+                        fontSize = 11.sp,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable { onDismissRoadmapBanner() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
 
         PullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -1231,6 +1283,7 @@ fun DayMarkTopBar(
     dateText: String,
     prefixText: String = "Today",
     onTitleClick: (() -> Unit)? = null,
+    onOpenFeedbackRoadmap: (() -> Unit)? = null,
     onOpenGuide: (() -> Unit)? = null,
     onOpenShareProgress: () -> Unit,
     onOpenSettings: () -> Unit
@@ -1262,6 +1315,15 @@ fun DayMarkTopBar(
         Spacer(Modifier.width(8.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onOpenFeedbackRoadmap != null) {
+                TopCircleIconButton(
+                    icon = Icons.Rounded.Lightbulb,
+                    contentDescription = "Feedback & Roadmap",
+                    tint = colors.accent,
+                    bgColor = colors.surface,
+                    onClick = onOpenFeedbackRoadmap
+                )
+            }
             if (onOpenGuide != null) {
                 TopCircleIconButton(
                     icon = Icons.Rounded.HelpOutline,

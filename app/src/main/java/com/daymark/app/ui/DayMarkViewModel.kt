@@ -980,6 +980,11 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             val becameCompleted = repository.toggleOrIncrementHabit(habit, date)
             if (becameCompleted) {
                 triggerCelebration()
+                val prevStreak = uiState.value.habits.firstOrNull { it.habit.id == habit.id }?.stats?.currentStreak ?: 0
+                val estStreak = prevStreak + 1
+                if (date == LocalDate.now() && estStreak in setOf(3, 7, 14, 30, 50, 100)) {
+                    notifyUser("🔥 $estStreak-day streak on \"${habit.title}\"! Tap Share to celebrate or challenge a friend", longToast = true)
+                }
             }
             if (emitUndo) {
                 _undoEvents.tryEmit(
@@ -1125,6 +1130,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun setDashboardLayout(layout: DashboardLayout) = viewModelScope.launch { prefs.setDashboardLayout(layout) }
     fun setShowGridMonthLabels(enabled: Boolean) = viewModelScope.launch { prefs.setShowGridMonthLabels(enabled) }
     fun setGridYearMode(enabled: Boolean) = viewModelScope.launch { prefs.setGridYearMode(enabled) }
+    fun dismissRoadmapBanner() = viewModelScope.launch { prefs.setDismissedRoadmapBanner(true) }
     fun setWeekStartDay(dayIso: Int) = viewModelScope.launch { prefs.setWeekStartDay(dayIso) }
     fun setShowAddNoteButton(enabled: Boolean) = viewModelScope.launch { prefs.setShowAddNoteButton(enabled) }
     fun setConfettiEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setConfettiEnabled(enabled) }

@@ -407,7 +407,18 @@ private fun renderWrappedCardPng(context: Context, summary: WrappedSummary, acce
         canvas.drawText("MVP HABIT", 140f, 1060f, subPaint.apply { textSize = 26f })
         canvas.drawText(summary.topHabitTitle.take(26), 140f, 1130f, titlePaint.apply { textSize = 48f })
 
-        canvas.drawText("modali.powerpme.com/daymark", 100f, 1260f, subPaint.apply { textSize = 28f })
+        val brandLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = 32f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val brandRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF9AA3B8.toInt()
+            textSize = 26f
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("DayMark", 100f, 1264f, brandLeft)
+        canvas.drawText("modali.powerpme.com/daymark", w - 100f, 1264f, brandRight)
 
         val outFile = File(context.cacheDir, "daymark_wrapped_${System.currentTimeMillis()}.png")
         FileOutputStream(outFile).use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }

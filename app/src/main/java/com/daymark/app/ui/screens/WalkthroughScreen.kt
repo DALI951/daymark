@@ -288,6 +288,7 @@ private fun WalkthroughVisualPreview(page: Int, accent: Color) {
                 }
                 Text("100% On-Device Notes", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = colors.textPrimary)
                 Text("No Ads · No Paywalls · Instant Export", fontSize = 12.sp, color = colors.textSecondary)
+                Text("Have an idea? Tap 💡 anytime to vote on our Public Roadmap!", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
         }
     }

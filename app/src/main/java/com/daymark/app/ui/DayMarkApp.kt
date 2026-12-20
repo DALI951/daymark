@@ -336,6 +336,8 @@ fun DayMarkApp(
                                         onSelectCategory = { viewModel.selectCategoryFilter(it) },
                                         onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                         onOpenGuide = { navigateTo(ScreenRoute.GuideHub) },
+                                        onOpenFeedbackRoadmap = { navigateTo(ScreenRoute.FeedbackRoadmap) },
+                                        onDismissRoadmapBanner = viewModel::dismissRoadmapBanner,
                                         onStartRoutine = { label -> navigateTo(ScreenRoute.RoutineRunner(label)) },
                                         onOpenSettings = { navigateTo(ScreenRoute.Settings) },
                                         onOpenAddHabit = { navigateTo(ScreenRoute.AddEditHabit(null)) },

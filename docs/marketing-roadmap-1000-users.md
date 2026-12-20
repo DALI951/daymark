@@ -36,7 +36,7 @@
   - Add a **"Share Invite Link"** button on `ChallengeDetailScreen.kt`.
 - **Done when:** Sharing a challenge link in WhatsApp/Discord shows a sharp preview card, opens/downloads DayMark, and joins the friend automatically.
 
-### [ ] Step 4 — Watermark Share Cards, Milestone Prompts & Visible Roadmap/Feedback
+### [x] Step 4 — Watermark Share Cards, Milestone Prompts & Visible Roadmap/Feedback
 - **Why:** Every Instagram Story or group-chat screenshot of a streak, podium, or Wrapped review becomes a free ad. Making Feedback & Roadmap impossible to miss turns early users into co-builders who stay loyal and tell friends.
 - **What we'll do:**
   - Update `ShareProgressScreen.kt` and `WrappedReviewScreen.kt` to include a clean, subtle DayMark badge + short URL (`modali.powerpme.com/daymark`) on exported PNGs.

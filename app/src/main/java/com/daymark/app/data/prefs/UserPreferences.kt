@@ -43,7 +43,8 @@ data class UserSettings(
     val hasCompletedWalkthrough: Boolean = false,
     val lastTelemetryEpochDay: Long = 0L,
     val showGridMonthLabels: Boolean = true,
-    val gridYearMode: Boolean = true
+    val gridYearMode: Boolean = true,
+    val dismissedRoadmapBanner: Boolean = false
 ) {
     val hasPin: Boolean get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
 }
@@ -75,6 +76,7 @@ class UserPreferences(private val context: Context) {
         val LAST_TELEMETRY_DAY = longPreferencesKey("last_telemetry_day")
         val GRID_SHOW_MONTHS = booleanPreferencesKey("grid_show_months")
         val GRID_YEAR_MODE = booleanPreferencesKey("grid_year_mode")
+        val ROADMAP_BANNER_DISMISSED = booleanPreferencesKey("roadmap_banner_dismissed")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dayMarkDataStore.data.map { p ->
@@ -106,7 +108,8 @@ class UserPreferences(private val context: Context) {
             hasCompletedWalkthrough = p[Keys.WALKTHROUGH_DONE] ?: false,
             lastTelemetryEpochDay = p[Keys.LAST_TELEMETRY_DAY] ?: 0L,
             showGridMonthLabels = p[Keys.GRID_SHOW_MONTHS] ?: true,
-            gridYearMode = p[Keys.GRID_YEAR_MODE] ?: true
+            gridYearMode = p[Keys.GRID_YEAR_MODE] ?: true,
+            dismissedRoadmapBanner = p[Keys.ROADMAP_BANNER_DISMISSED] ?: false
         )
     }
 
@@ -211,5 +214,9 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setGridYearMode(enabled: Boolean) {
         context.dayMarkDataStore.edit { it[Keys.GRID_YEAR_MODE] = enabled }
+    }
+
+    suspend fun setDismissedRoadmapBanner(dismissed: Boolean = true) {
+        context.dayMarkDataStore.edit { it[Keys.ROADMAP_BANNER_DISMISSED] = dismissed }
     }
 }
