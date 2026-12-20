@@ -102,6 +102,12 @@ if (class_exists('FriendsController')) {
 if (class_exists('ChallengesController')) {
     if ($method === 'GET' && $path === '/challenges') { ChallengesController::listAll(); }
     if ($method === 'POST' && $path === '/challenges') { ChallengesController::create(); }
+    if ($method === 'GET' && preg_match('#^/challenges/invite/([A-Za-z0-9_-]+)$#', $path, $m)) {
+        ChallengesController::previewByInviteCode((string)$m[1]);
+    }
+    if ($method === 'POST' && preg_match('#^/challenges/invite/([A-Za-z0-9_-]+)/join$#', $path, $m)) {
+        ChallengesController::joinByInviteCode((string)$m[1]);
+    }
     if ($method === 'POST' && preg_match('#^/challenges/(\d+)/respond$#', $path, $m)) {
         ChallengesController::respond((int)$m[1]);
     }

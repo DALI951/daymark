@@ -101,6 +101,7 @@ final class ChallengesController
             : [];
 
         $pdo = Db::pdo();
+        $inviteCode = self::generateUniqueInviteCode($pdo);
         $pdo->beginTransaction();
         try {
             $ins = $pdo->prepare(
@@ -109,8 +110,8 @@ final class ChallengesController
                     tracking_type, target_count, count_unit, timer_target_minutes, checklist_items_json,
                     frequency_type, frequency_days_csv, target_days_per_period, period_unit,
                     duration_type, start_epoch_day, end_epoch_day, timezone,
-                    checkin_open_minute, checkin_close_minute, status
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "ACTIVE")'
+                    checkin_open_minute, checkin_close_minute, status, invite_code
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "ACTIVE", ?)'
             );
             $ins->execute([
                 $meId,
@@ -134,6 +135,7 @@ final class ChallengesController
                 $tzName,
                 $openMin,
                 $closeMin,
+                $inviteCode,
             ]);
             $challengeId = (int)$pdo->lastInsertId();
 
@@ -385,6 +387,102 @@ final class ChallengesController
         $meId = (int)$me['id'];
         $pdo = Db::pdo();
         self::assertChallengeMember($pdo, $challengeId, $meId, false);
+        Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+    }
+
+    public static function previewByInviteCode(string $rawCode): void
+    {
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', trim($rawCode)) ?: '');
+        if ($code === '') {
+            Http::error('NOT_FOUND', 'Challenge invite not found.', 404);
+        }
+        $pdo = Db::pdo();
+        $stmt = $pdo->prepare(
+            'SELECT c.*, u.display_name AS creator_name, u.username AS creator_username,
+                    (SELECT COUNT(*) FROM dm_challenge_members cm WHERE cm.challenge_id = c.id AND cm.status = "ACCEPTED") AS member_count
+             FROM dm_challenges c
+             JOIN dm_users u ON u.id = c.creator_id
+             WHERE c.invite_code = ? LIMIT 1'
+        );
+        $stmt->execute([$code]);
+        $c = $stmt->fetch();
+        if (!$c) {
+            Http::error('NOT_FOUND', 'Challenge invite not found.', 404);
+        }
+        $c = self::syncChallengeLifecycle($pdo, $c);
+        $openMin = $c['checkin_open_minute'] !== null ? (int)$c['checkin_open_minute'] : null;
+        $closeMin = $c['checkin_close_minute'] !== null ? (int)$c['checkin_close_minute'] : null;
+
+        Http::respond([
+            'id' => (int)$c['id'],
+            'inviteCode' => (string)$c['invite_code'],
+            'title' => (string)$c['title'],
+            'description' => (string)$c['description'],
+            'trackingType' => (string)$c['tracking_type'],
+            'durationType' => (string)$c['duration_type'],
+            'checkinWindowLabel' => ChallengeRules::windowLabel($openMin, $closeMin),
+            'timezone' => (string)$c['timezone'],
+            'status' => (string)$c['status'],
+            'creatorName' => (string)$c['creator_name'],
+            'memberCount' => (int)$c['member_count'],
+        ]);
+    }
+
+    public static function joinByInviteCode(string $rawCode): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', trim($rawCode)) ?: '');
+        if ($code === '') {
+            Http::error('NOT_FOUND', 'Challenge invite code not found.', 404);
+        }
+
+        $pdo = Db::pdo();
+        $stmt = $pdo->prepare('SELECT * FROM dm_challenges WHERE invite_code = ? LIMIT 1');
+        $stmt->execute([$code]);
+        $c = $stmt->fetch();
+        if (!$c) {
+            Http::error('NOT_FOUND', 'Challenge invite code not found.', 404);
+        }
+        $c = self::syncChallengeLifecycle($pdo, $c);
+        $challengeId = (int)$c['id'];
+        if ($c['status'] === 'COMPLETED') {
+            Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
+        }
+
+        $chk = $pdo->prepare('SELECT status FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1');
+        $chk->execute([$challengeId, $meId]);
+        $existing = $chk->fetch();
+        $newlyJoined = false;
+
+        if (!$existing) {
+            $pdo->prepare('INSERT INTO dm_challenge_members (challenge_id, user_id, status, total_points) VALUES (?, ?, "ACCEPTED", 0)')
+                ->execute([$challengeId, $meId]);
+            $newlyJoined = true;
+        } elseif ($existing['status'] !== 'ACCEPTED') {
+            $pdo->prepare('UPDATE dm_challenge_members SET status = "ACCEPTED" WHERE challenge_id = ? AND user_id = ?')
+                ->execute([$challengeId, $meId]);
+            $newlyJoined = true;
+        }
+
+        if ($newlyJoined) {
+            $myName = $me['display_name'] !== '' ? (string)$me['display_name'] : ('@' . (string)$me['username']);
+            $title = (string)$c['title'];
+            $mStmt = $pdo->prepare(
+                'SELECT u.id, u.notification_style FROM dm_challenge_members cm
+                 JOIN dm_users u ON u.id = cm.user_id
+                 WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED" AND cm.user_id != ? AND u.is_suspended = 0'
+            );
+            $mStmt->execute([$challengeId, $meId]);
+            foreach ($mStmt->fetchAll() as $target) {
+                $copy = NotificationTemplates::challengeMemberJoined((string)$target['notification_style'], $myName, $title);
+                FcmService::sendToUser((int)$target['id'], $copy['title'], $copy['body'], [
+                    'type' => 'CHALLENGE_JOINED',
+                    'challengeId' => (string)$challengeId,
+                ]);
+            }
+        }
+
         Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
     }
 
@@ -858,6 +956,8 @@ final class ChallengesController
         $openMin = $c['checkin_open_minute'] !== null ? (int)$c['checkin_open_minute'] : null;
         $closeMin = $c['checkin_close_minute'] !== null ? (int)$c['checkin_close_minute'] : null;
         $tzName = (string)$c['timezone'];
+        $inviteCode = self::ensureChallengeInviteCode($pdo, $c);
+        $baseUrl = rtrim(Config::get('PUBLIC_BASE_URL', 'https://modali.powerpme.com/daymark'), '/');
 
         return [
             'challenge' => [
@@ -888,6 +988,8 @@ final class ChallengesController
                 'checkinWindowLabel' => ChallengeRules::windowLabel($openMin, $closeMin),
                 'serverTodayEpochDay' => $todayEpoch,
                 'status' => (string)$c['status'],
+                'inviteCode' => $inviteCode,
+                'inviteUrl' => $baseUrl . '/c/' . rawurlencode($inviteCode),
                 'allowFreeze' => false,
                 'winnerUserIds' => $winnerUserIds,
             ],
@@ -936,6 +1038,8 @@ final class ChallengesController
         $openMin = $c['checkin_open_minute'] !== null ? (int)$c['checkin_open_minute'] : null;
         $closeMin = $c['checkin_close_minute'] !== null ? (int)$c['checkin_close_minute'] : null;
         $tzName = (string)$c['timezone'];
+        $inviteCode = self::ensureChallengeInviteCode($pdo, $c);
+        $baseUrl = rtrim(Config::get('PUBLIC_BASE_URL', 'https://modali.powerpme.com/daymark'), '/');
 
         return [
             'id' => $cid,
@@ -956,6 +1060,8 @@ final class ChallengesController
             'checkinWindowLabel' => ChallengeRules::windowLabel($openMin, $closeMin),
             'isCheckinOpenNow' => ChallengeRules::isWindowOpen($openMin, $closeMin, ChallengeRules::nowMinuteInTz($tzName)),
             'status' => (string)$c['status'],
+            'inviteCode' => $inviteCode,
+            'inviteUrl' => $baseUrl . '/c/' . rawurlencode($inviteCode),
             'creatorName' => (string)$c['creator_name'],
             'memberCount' => $memberCount,
             'myPoints' => (int)$c['my_points'],
@@ -990,6 +1096,35 @@ final class ChallengesController
         $now = new DateTimeImmutable('now', $tz);
         $dateOnly = new DateTimeImmutable($now->format('Y-m-d') . ' 00:00:00', new DateTimeZone('UTC'));
         return (int)floor($dateOnly->getTimestamp() / 86400);
+    }
+
+    private static function generateUniqueInviteCode(PDO $pdo): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $chk = $pdo->prepare('SELECT 1 FROM dm_challenges WHERE invite_code = ? LIMIT 1');
+        for ($attempt = 0; $attempt < 12; $attempt++) {
+            $code = '';
+            for ($i = 0; $i < 8; $i++) {
+                $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $chk->execute([$code]);
+            if (!$chk->fetch()) {
+                return $code;
+            }
+        }
+        return strtoupper(bin2hex(random_bytes(4)));
+    }
+
+    private static function ensureChallengeInviteCode(PDO $pdo, array $c): string
+    {
+        $existing = trim((string)($c['invite_code'] ?? ''));
+        if ($existing !== '') {
+            return $existing;
+        }
+        $code = self::generateUniqueInviteCode($pdo);
+        $pdo->prepare('UPDATE dm_challenges SET invite_code = ? WHERE id = ? AND (invite_code IS NULL OR invite_code = "")')
+            ->execute([$code, (int)$c['id']]);
+        return $code;
     }
 
     private static function assertNotSuspendedFromChallenge(PDO $pdo, int $challengeId, int $userId): void

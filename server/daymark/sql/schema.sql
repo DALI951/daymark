@@ -148,7 +148,9 @@ CREATE TABLE IF NOT EXISTS dm_challenges (
     checkin_open_minute SMALLINT NULL,
     checkin_close_minute SMALLINT NULL,
     status ENUM('ACTIVE', 'COMPLETED') NOT NULL DEFAULT 'ACTIVE',
+    invite_code VARCHAR(16) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_challenges_invite_code (invite_code),
     KEY idx_challenges_status (status),
     CONSTRAINT fk_dm_challenge_creator FOREIGN KEY (creator_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
