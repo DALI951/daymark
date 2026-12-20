@@ -10,7 +10,7 @@
 
 ## Option 1 — Fix Leaks, Viral Loop & Tracking (100% Automated by Code)
 
-### [ ] Step 1 — Fix the Repeating Walkthrough / Tutorial Bug
+### [x] Step 1 — Fix the Repeating Walkthrough / Tutorial Bug
 - **Why:** Users who already finished onboarding occasionally see the tutorial again on cold start because `DayMarkUiState` emits default `hasCompletedWalkthrough = false` before DataStore finishes loading. Fixing Day 1 UX friction prevents early uninstalls.
 - **What we'll do:**
   - Add `isSettingsLoaded: Boolean = false` to `DayMarkUiState` (`DayMarkViewModel.kt`), set to `true` only once `prefs.settingsFlow` emits.
