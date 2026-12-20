@@ -36,13 +36,18 @@
   - Add a **"Share Invite Link"** button on `ChallengeDetailScreen.kt`.
 - **Done when:** Sharing a challenge link in WhatsApp/Discord shows a sharp preview card, opens/downloads DayMark, and joins the friend automatically.
 
-### [ ] Step 4 — Watermark Share Cards & Add Milestone Share Prompts
-- **Why:** Every Instagram Story or group-chat screenshot of a streak, podium, or Wrapped review becomes a free ad with zero ongoing effort.
+### [ ] Step 4 — Watermark Share Cards, Milestone Prompts & Visible Roadmap/Feedback
+- **Why:** Every Instagram Story or group-chat screenshot of a streak, podium, or Wrapped review becomes a free ad. Making Feedback & Roadmap impossible to miss turns early users into co-builders who stay loyal and tell friends.
 - **What we'll do:**
   - Update `ShareProgressScreen.kt` and `WrappedReviewScreen.kt` to include a clean, subtle DayMark badge + short URL (`modali.powerpme.com/daymark`) on exported PNGs.
   - Add a subtle, non-annoying **"Challenge a friend"** / **"Share your win"** prompt when a user hits a 3-day, 7-day, or 30-day streak.
+  - **Surface Feedback & Public Roadmap clearly across the app:**
+    - Add a compact, dismissible **"Vote on what we build next"** banner/chip on the Home / Challenges screen (auto-hides after user taps or dismisses; reappears only when a new roadmap item is published).
+    - Add a quick **lightbulb / Feedback & Roadmap** icon button in the top header (or top of Settings with a badge showing new/unvoted roadmap items).
+    - Add a brief "Help shape DayMark" callout in the Walkthrough's final step pointing straight to the Roadmap.
+    - Add a **Roadmap & Ideas** link on the main website (`modali.powerpme.com/daymark/`) so web visitors see the app is actively built with the community.
   - Release `DayMark v1.4.1` (or `v1.5.0`) via GitHub Actions with Steps 1–4 included.
-- **Done when:** Exported share/wrapped PNGs carry the clean DayMark watermark and the new APK is live on `download.php`.
+- **Done when:** Exported share/wrapped PNGs carry the clean DayMark watermark, Roadmap & Feedback is discoverable within 1 tap from the main UI (without spamming users), and the new APK is live on `download.php`.
 
 ---
 
