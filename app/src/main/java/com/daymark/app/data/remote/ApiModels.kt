@@ -4,6 +4,10 @@ import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.NotificationStyle
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
 data class ApiErrorEnvelope(
@@ -312,6 +316,10 @@ data class ChallengeSummaryDto(
     val startEpochDay: Long = 0L,
     val endEpochDay: Long? = null,
     val serverTodayEpochDay: Long = 0L,
+    val checkinOpenMinute: Int? = null,
+    val checkinCloseMinute: Int? = null,
+    val checkinWindowLabel: String = "All day",
+    val isCheckinOpenNow: Boolean = true,
     val status: String = "ACTIVE",
     val creatorName: String = "",
     val memberCount: Int = 1,
@@ -350,8 +358,45 @@ data class CreateChallengeRequest(
     val durationType: String = "ONGOING",
     val durationDays: Int? = null,
     val timezone: String = "UTC",
+    val checkinOpenMinute: Int? = null,
+    val checkinCloseMinute: Int? = null,
     val inviteFriendIds: List<Long> = emptyList()
 )
+
+data class UpdateChallengeRequest(
+    val title: String,
+    val description: String = "",
+    val iconKey: String = "trophy",
+    val colorHex: Long = 0xFFFFD600L,
+    val checkinOpenMinute: Int? = null,
+    val checkinCloseMinute: Int? = null,
+    val endEpochDay: Long? = null
+) {
+    fun toPatchJson(): String = buildJsonObject {
+        put("title", title)
+        put("description", description)
+        put("iconKey", iconKey)
+        put("colorHex", colorHex)
+        put("checkinOpenMinute", checkinOpenMinute?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("checkinCloseMinute", checkinCloseMinute?.let { JsonPrimitive(it) } ?: JsonNull)
+        if (endEpochDay != null) {
+            put("endEpochDay", endEpochDay)
+        }
+    }.toString()
+}
+
+object ChallengeWindowFormat {
+    fun formatMinute(minute: Int): String {
+        val clamped = minute.coerceIn(0, 1439)
+        return "%02d:%02d".format(clamped / 60, clamped % 60)
+    }
+
+    fun label(open: Int?, close: Int?): String = when {
+        open == null -> "All day"
+        close == null -> "From ${formatMinute(open)}"
+        else -> "${formatMinute(open)}–${formatMinute(close)}"
+    }
+}
 
 @Serializable
 data class ChallengeRespondRequest(
@@ -402,6 +447,10 @@ data class ChallengeMetaDto(
     val startEpochDay: Long = 0L,
     val endEpochDay: Long? = null,
     val timezone: String = "UTC",
+    val checkinOpenMinute: Int? = null,
+    val checkinCloseMinute: Int? = null,
+    val isCheckinOpenNow: Boolean = true,
+    val checkinWindowLabel: String = "All day",
     val serverTodayEpochDay: Long = 0L,
     val status: String = "ACTIVE",
     val allowFreeze: Boolean = false,
@@ -423,7 +472,9 @@ data class LeaderboardEntryDto(
     val todayCheckedInAt: String? = null,
     val todayCount: Int = 0,
     val todayChecklistJson: String = "[]",
-    val todayTimerSeconds: Int = 0
+    val todayTimerSeconds: Int = 0,
+    val suspendedUntil: String? = null,
+    val suspensionReason: String = ""
 )
 
 @Serializable

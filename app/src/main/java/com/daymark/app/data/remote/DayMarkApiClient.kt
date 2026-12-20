@@ -157,6 +157,9 @@ class DayMarkApiClient(
     suspend fun getChallengeDetail(challengeId: Long): ChallengeDetailResponse =
         request("GET", "/challenges/$challengeId")
 
+    suspend fun updateChallenge(challengeId: Long, req: UpdateChallengeRequest): ChallengeDetailResponse =
+        request("PATCH", "/challenges/$challengeId", req.toPatchJson())
+
     suspend fun inviteFriendsToChallenge(challengeId: Long, friendIds: List<Long>): InviteChallengeResponse =
         request("POST", "/challenges/$challengeId/invite", json.encodeToString(InviteChallengeFriendsRequest(friendIds)))
 

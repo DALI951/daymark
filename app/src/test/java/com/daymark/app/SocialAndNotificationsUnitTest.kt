@@ -2,8 +2,11 @@ package com.daymark.app
 
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.NotificationStyle
+import com.daymark.app.data.remote.ChallengeDetailResponse
+import com.daymark.app.data.remote.ChallengeWindowFormat
 import com.daymark.app.data.remote.SyncLogPayload
 import com.daymark.app.data.remote.SyncPushRequest
+import com.daymark.app.data.remote.UpdateChallengeRequest
 import com.daymark.app.data.remote.toSyncPayload
 import com.daymark.app.reminders.GenderedNotificationCopy
 import kotlinx.serialization.encodeToString
@@ -11,6 +14,7 @@ import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -100,5 +104,87 @@ class SocialAndNotificationsUnitTest {
         val encoded = Json.encodeToString(req)
         assertTrue(encoded.contains("del-uuid-1"))
         assertTrue(encoded.contains("del-uuid-2"))
+    }
+
+    @Test
+    fun challengeDetailDecodesLegacyJsonWithSafeDefaults() {
+        val json = Json { ignoreUnknownKeys = true }
+        val legacy = """
+            {
+              "challenge": { "id": 10, "title": "Read" },
+              "myProgress": { "position": 1, "userId": 5, "displayName": "Sam" },
+              "leaderboard": [{ "position": 1, "userId": 5, "displayName": "Sam" }],
+              "todayRace": []
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString<ChallengeDetailResponse>(legacy)
+        assertNull(parsed.challenge.checkinOpenMinute)
+        assertNull(parsed.challenge.checkinCloseMinute)
+        assertTrue(parsed.challenge.isCheckinOpenNow)
+        assertEquals("All day", parsed.challenge.checkinWindowLabel)
+        assertNull(parsed.myProgress?.suspendedUntil)
+        assertEquals("", parsed.myProgress?.suspensionReason)
+    }
+
+    @Test
+    fun challengeDetailDecodesWindowAndSuspensionFields() {
+        val json = Json { ignoreUnknownKeys = true }
+        val payload = """
+            {
+              "challenge": {
+                "id": 11,
+                "title": "Wake Up",
+                "checkinOpenMinute": 360,
+                "checkinCloseMinute": 1320,
+                "isCheckinOpenNow": false,
+                "checkinWindowLabel": "06:00–22:00"
+              },
+              "myProgress": {
+                "position": 1,
+                "userId": 5,
+                "displayName": "Sam",
+                "suspendedUntil": "2026-12-22T10:00:00Z",
+                "suspensionReason": "Cheating"
+              },
+              "leaderboard": [],
+              "todayRace": []
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString<ChallengeDetailResponse>(payload)
+        assertEquals(360, parsed.challenge.checkinOpenMinute)
+        assertEquals(1320, parsed.challenge.checkinCloseMinute)
+        assertFalse(parsed.challenge.isCheckinOpenNow)
+        assertEquals("06:00–22:00", parsed.challenge.checkinWindowLabel)
+        assertEquals("2026-12-22T10:00:00Z", parsed.myProgress?.suspendedUntil)
+        assertEquals("Cheating", parsed.myProgress?.suspensionReason)
+    }
+
+    @Test
+    fun challengeWindowFormatLabelsAndMinutes() {
+        assertEquals("All day", ChallengeWindowFormat.label(null, null))
+        assertEquals("From 06:00", ChallengeWindowFormat.label(360, null))
+        assertEquals("06:00–22:00", ChallengeWindowFormat.label(360, 1320))
+        assertEquals("01:05", ChallengeWindowFormat.formatMinute(65))
+    }
+
+    @Test
+    fun updateChallengeRequestExplicitlyEmitsNullWindowToResetAllDay() {
+        val req = UpdateChallengeRequest(
+            title = "Morning Run",
+            description = "Let's go",
+            iconKey = "run",
+            colorHex = 0xFFFFD600L,
+            checkinOpenMinute = null,
+            checkinCloseMinute = null,
+            endEpochDay = null
+        )
+        val body = req.toPatchJson()
+        assertTrue("Must explicitly include null checkinOpenMinute: $body", body.contains("\"checkinOpenMinute\":null"))
+        assertTrue("Must explicitly include null checkinCloseMinute: $body", body.contains("\"checkinCloseMinute\":null"))
+        assertFalse("Should omit null endEpochDay: $body", body.contains("endEpochDay"))
+
+        val withEnd = req.copy(checkinOpenMinute = 420, endEpochDay = 20900L).toPatchJson()
+        assertTrue(withEnd.contains("\"checkinOpenMinute\":420"))
+        assertTrue(withEnd.contains("\"endEpochDay\":20900"))
     }
 }

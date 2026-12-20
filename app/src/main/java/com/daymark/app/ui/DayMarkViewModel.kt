@@ -22,6 +22,7 @@ import com.daymark.app.data.remote.ChallengeDetailResponse
 import com.daymark.app.data.remote.ChallengeProgressRequest
 import com.daymark.app.data.remote.ChallengeSummaryDto
 import com.daymark.app.data.remote.CreateChallengeRequest
+import com.daymark.app.data.remote.UpdateChallengeRequest
 import com.daymark.app.data.remote.FeedbackSubmitRequest
 import com.daymark.app.data.remote.FriendItemDto
 import com.daymark.app.data.remote.FriendProfileResponse
@@ -641,6 +642,27 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateChallenge(challengeId: Long, req: UpdateChallengeRequest, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            runCatching { api.updateChallenge(challengeId, req) }
+                .onSuccess { det ->
+                    _socialState.value = _socialState.value.copy(
+                        challengeDetailLoading = false,
+                        activeChallengeDetail = det
+                    )
+                    notifyUser("Challenge updated!")
+                    refreshChallenges()
+                    onDone()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
+                    notifyUser(err.message ?: "Could not update challenge", longToast = true)
+                }
+        }
+    }
+
     fun submitChallengeProgress(challengeId: Long, req: ChallengeProgressRequest) {
         viewModelScope.launch {
             _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
@@ -664,6 +686,9 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                     handlePossibleSuspension(err)
                     _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
                     notifyUser(err.message ?: "Check-in failed", longToast = true)
+                    if (err is ApiException && (err.errorCode == "CHECKIN_SUSPENDED" || err.errorCode == "CHECKIN_WINDOW_CLOSED")) {
+                        loadChallengeDetail(challengeId)
+                    }
                 }
         }
     }
@@ -683,7 +708,10 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                 .onFailure { err ->
                     handlePossibleSuspension(err)
                     _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
-                    notifyUser(err.message ?: "Could not uncheck")
+                    notifyUser(err.message ?: "Could not uncheck", longToast = true)
+                    if (err is ApiException && (err.errorCode == "CHECKIN_SUSPENDED" || err.errorCode == "CHECKIN_WINDOW_CLOSED")) {
+                        loadChallengeDetail(challengeId)
+                    }
                 }
         }
     }
