@@ -35,7 +35,15 @@ $deepLink = 'daymark://invite/' . rawurlencode($code);
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DayMark Friend Invite</title>
+  <title>Join <?= $safeName ?> on DayMark</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DayMark" />
+  <meta property="og:title" content="Join <?= $safeName ?> on DayMark" />
+  <meta property="og:description" content="Track habits together and compete in daily speed-ranked Challenge Habits on DayMark. 100% free &amp; zero ads." />
+  <meta property="og:image" content="https://modali.powerpme.com/daymark/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://modali.powerpme.com/daymark/og-image.png" />
+  <link rel="icon" type="image/svg+xml" href="/daymark/favicon.svg" />
   <style>
     body { margin:0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:radial-gradient(circle at top, #1d1a0d 0%, #07080c 58%); color:#f4f4f6; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; }
     .card { max-width:430px; width:100%; background:#12141c; border:1px solid #262938; border-radius:26px; padding:34px 28px; text-align:center; box-shadow:0 28px 80px rgba(0,0,0,0.55); }

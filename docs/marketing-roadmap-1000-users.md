@@ -53,7 +53,7 @@
 
 ## Option 2 — Free App Stores, Open Graph & Programmatic SEO
 
-### [ ] Step 5 — Upgrade Main Website Conversion & Social Previews
+### [x] Step 5 — Upgrade Main Website Conversion & Social Previews
 - **Why:** Visitors coming from TikTok, Reddit, or friend chats decide in 3 seconds whether to trust and download an APK.
 - **What we'll do:**
   - Add full Open Graph + Twitter Card tags, structured JSON-LD (`SoftwareApplication`), `favicon`, and crisp preview image (`og-image.png`) to `server/daymark/index.html`.

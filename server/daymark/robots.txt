@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /daymark/
+Disallow: /daymark/admin/
+Disallow: /daymark/api/
+Disallow: /daymark/sql/
+Disallow: /daymark/secrets/
+
+Sitemap: https://modali.powerpme.com/daymark/sitemap.xml
