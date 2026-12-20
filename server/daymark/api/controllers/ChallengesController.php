@@ -91,6 +91,11 @@ final class ChallengesController
             $endEpoch = $todayEpoch + $durationDays - 1;
         }
 
+        [$openMin, $closeMin] = ChallengeRules::normalizeWindow(
+            $in['checkinOpenMinute'] ?? null,
+            $in['checkinCloseMinute'] ?? null
+        );
+
         $inviteIds = is_array($in['inviteFriendIds'] ?? null)
             ? array_values(array_unique(array_filter(array_map('intval', $in['inviteFriendIds']), static fn($id) => $id > 0 && $id !== $meId)))
             : [];
@@ -103,8 +108,9 @@ final class ChallengesController
                     creator_id, title, description, icon_key, color_hex, habit_type,
                     tracking_type, target_count, count_unit, timer_target_minutes, checklist_items_json,
                     frequency_type, frequency_days_csv, target_days_per_period, period_unit,
-                    duration_type, start_epoch_day, end_epoch_day, timezone, status
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "ACTIVE")'
+                    duration_type, start_epoch_day, end_epoch_day, timezone,
+                    checkin_open_minute, checkin_close_minute, status
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "ACTIVE")'
             );
             $ins->execute([
                 $meId,
@@ -126,6 +132,8 @@ final class ChallengesController
                 $todayEpoch,
                 $endEpoch,
                 $tzName,
+                $openMin,
+                $closeMin,
             ]);
             $challengeId = (int)$pdo->lastInsertId();
 
@@ -380,6 +388,108 @@ final class ChallengesController
         Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
     }
 
+    public static function update(int $challengeId): void
+    {
+        $me = AuthMiddleware::requireUser();
+        $meId = (int)$me['id'];
+        $in = Http::jsonInput();
+        $pdo = Db::pdo();
+
+        $cStmt = $pdo->prepare('SELECT * FROM dm_challenges WHERE id = ? LIMIT 1');
+        $cStmt->execute([$challengeId]);
+        $c = $cStmt->fetch();
+        if (!$c) {
+            Http::error('NOT_FOUND', 'Challenge not found.', 404);
+        }
+        if ((int)$c['creator_id'] !== $meId) {
+            Http::error('NOT_CREATOR', 'Only the challenge creator can edit this challenge.', 403);
+        }
+
+        $c = self::syncChallengeLifecycle($pdo, $c);
+        if ($c['status'] === 'COMPLETED') {
+            Http::error('CHALLENGE_ENDED', 'Cannot edit a completed challenge.', 400);
+        }
+
+        $fields = [];
+        $params = [];
+        $newTitle = (string)$c['title'];
+
+        if (array_key_exists('title', $in)) {
+            $title = trim((string)$in['title']);
+            if ($title === '' || mb_strlen($title) > 160) {
+                Http::error('INVALID_TITLE', 'Challenge title is required (max 160 chars).', 400);
+            }
+            $newTitle = mb_substr($title, 0, 160);
+            $fields[] = 'title = ?';
+            $params[] = $newTitle;
+        }
+        if (array_key_exists('description', $in)) {
+            $fields[] = 'description = ?';
+            $params[] = mb_substr((string)$in['description'], 0, 500);
+        }
+        if (array_key_exists('iconKey', $in)) {
+            $icon = trim((string)$in['iconKey']);
+            if ($icon !== '') {
+                $fields[] = 'icon_key = ?';
+                $params[] = substr($icon, 0, 64);
+            }
+        }
+        if (array_key_exists('colorHex', $in) && is_numeric($in['colorHex'])) {
+            $fields[] = 'color_hex = ?';
+            $params[] = (int)$in['colorHex'];
+        }
+
+        $hasOpen = array_key_exists('checkinOpenMinute', $in);
+        $hasClose = array_key_exists('checkinCloseMinute', $in);
+        if ($hasOpen || $hasClose) {
+            $openVal = $hasOpen ? $in['checkinOpenMinute'] : $c['checkin_open_minute'];
+            $closeVal = $hasClose
+                ? $in['checkinCloseMinute']
+                : (($hasOpen && ($openVal === null || $openVal === '')) ? null : $c['checkin_close_minute']);
+            [$normOpen, $normClose] = ChallengeRules::normalizeWindow($openVal, $closeVal);
+            $fields[] = 'checkin_open_minute = ?';
+            $params[] = $normOpen;
+            $fields[] = 'checkin_close_minute = ?';
+            $params[] = $normClose;
+        }
+
+        if (array_key_exists('endEpochDay', $in) && $c['duration_type'] === 'FIXED') {
+            $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
+            if (!is_numeric($in['endEpochDay'])) {
+                Http::error('INVALID_END_DATE', 'End date must be a valid epoch day.', 400);
+            }
+            $newEnd = (int)$in['endEpochDay'];
+            if ($newEnd < $todayEpoch || $newEnd > $todayEpoch + 3650) {
+                Http::error('INVALID_END_DATE', 'End date cannot be earlier than today.', 400);
+            }
+            $fields[] = 'end_epoch_day = ?';
+            $params[] = $newEnd;
+        }
+
+        if (!empty($fields)) {
+            $params[] = $challengeId;
+            $pdo->prepare('UPDATE dm_challenges SET ' . implode(', ', $fields) . ' WHERE id = ?')->execute($params);
+
+            $mStmt = $pdo->prepare(
+                'SELECT u.id, u.notification_style
+                 FROM dm_challenge_members cm
+                 JOIN dm_users u ON u.id = cm.user_id
+                 WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED" AND cm.user_id != ? AND u.is_suspended = 0'
+            );
+            $mStmt->execute([$challengeId, $meId]);
+            $myName = $me['display_name'] !== '' ? (string)$me['display_name'] : ('@' . (string)$me['username']);
+            foreach ($mStmt->fetchAll() as $t) {
+                $copy = NotificationTemplates::challengeUpdated((string)$t['notification_style'], $myName, $newTitle);
+                FcmService::sendToUser((int)$t['id'], $copy['title'], $copy['body'], [
+                    'type' => 'CHALLENGE_UPDATED',
+                    'challengeId' => (string)$challengeId,
+                ]);
+            }
+        }
+
+        Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+    }
+
     public static function upsertProgress(int $challengeId): void
     {
         $me = AuthMiddleware::requireUser();
@@ -393,6 +503,7 @@ final class ChallengesController
 
         $pdo = Db::pdo();
         self::assertChallengeMember($pdo, $challengeId, $meId, true);
+        self::assertNotSuspendedFromChallenge($pdo, $challengeId, $meId);
 
         $newlyCompleted = false;
         $awardedRank = 0;
@@ -414,6 +525,15 @@ final class ChallengesController
             if ($challenge['status'] === 'COMPLETED') {
                 $pdo->rollBack();
                 Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
+            }
+
+            $openMin = $challenge['checkin_open_minute'] !== null ? (int)$challenge['checkin_open_minute'] : null;
+            $closeMin = $challenge['checkin_close_minute'] !== null ? (int)$challenge['checkin_close_minute'] : null;
+            $tzName = (string)$challenge['timezone'];
+            if (!ChallengeRules::isWindowOpen($openMin, $closeMin, ChallengeRules::nowMinuteInTz($tzName))) {
+                $pdo->rollBack();
+                $label = ChallengeRules::windowLabel($openMin, $closeMin);
+                Http::error('CHECKIN_WINDOW_CLOSED', "Check-ins are open {$label} ({$tzName}).", 400);
             }
 
             $challengeTitle = (string)$challenge['title'];
@@ -529,6 +649,7 @@ final class ChallengesController
         $meId = (int)$me['id'];
         $pdo = Db::pdo();
         self::assertChallengeMember($pdo, $challengeId, $meId, true);
+        self::assertNotSuspendedFromChallenge($pdo, $challengeId, $meId);
 
         $pdo->beginTransaction();
         try {
@@ -543,6 +664,14 @@ final class ChallengesController
             if ($challenge['status'] === 'COMPLETED') {
                 $pdo->rollBack();
                 Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
+            }
+            $openMin = $challenge['checkin_open_minute'] !== null ? (int)$challenge['checkin_open_minute'] : null;
+            $closeMin = $challenge['checkin_close_minute'] !== null ? (int)$challenge['checkin_close_minute'] : null;
+            $tzName = (string)$challenge['timezone'];
+            if (!ChallengeRules::isWindowOpen($openMin, $closeMin, ChallengeRules::nowMinuteInTz($tzName))) {
+                $pdo->rollBack();
+                $label = ChallengeRules::windowLabel($openMin, $closeMin);
+                Http::error('CHECKIN_WINDOW_CLOSED', "Check-ins are open {$label} ({$tzName}).", 400);
             }
             $todayEpoch = self::todayEpochDayInTz((string)$challenge['timezone']);
             $pdo->prepare('DELETE FROM dm_challenge_checkins WHERE challenge_id = ? AND user_id = ? AND epoch_day = ?')
@@ -560,7 +689,7 @@ final class ChallengesController
         Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
     }
 
-    private static function recalculateDayRanksAndTotals(PDO $pdo, int $challengeId, int $epochDay): array
+    public static function recalculateDayRanksAndTotals(PDO $pdo, int $challengeId, int $epochDay): array
     {
         $rowsStmt = $pdo->prepare(
             'SELECT id, user_id
@@ -645,7 +774,8 @@ final class ChallengesController
         $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
 
         $mStmt = $pdo->prepare(
-            'SELECT cm.user_id, cm.status, cm.total_points, u.username, u.display_name,
+            'SELECT cm.user_id, cm.status, cm.total_points, cm.suspended_until, cm.suspension_reason,
+                    u.username, u.display_name,
                     cc.is_completed AS today_completed, cc.rank_order AS today_rank,
                     cc.points_awarded AS today_points, cc.checked_in_at AS today_checked_in_at,
                     cc.completed_count AS today_count, cc.completed_checklist_json AS today_checklist_json,
@@ -690,6 +820,7 @@ final class ChallengesController
                 $cursor--;
             }
 
+            $suspIso = ChallengeRules::activeSuspendedIso($m['suspended_until'] ?? null);
             $entry = [
                 'position' => $pos++,
                 'userId' => $uid,
@@ -705,6 +836,8 @@ final class ChallengesController
                 'todayCount' => (int)($m['today_count'] ?? 0),
                 'todayChecklistJson' => $m['today_checklist_json'] ?? '[]',
                 'todayTimerSeconds' => (int)($m['today_timer_seconds'] ?? 0),
+                'suspendedUntil' => $suspIso,
+                'suspensionReason' => $suspIso !== null ? (string)($m['suspension_reason'] ?? '') : '',
             ];
             $leaderboard[] = $entry;
             if ($entry['todayCompleted']) {
@@ -721,6 +854,10 @@ final class ChallengesController
                 break;
             }
         }
+
+        $openMin = $c['checkin_open_minute'] !== null ? (int)$c['checkin_open_minute'] : null;
+        $closeMin = $c['checkin_close_minute'] !== null ? (int)$c['checkin_close_minute'] : null;
+        $tzName = (string)$c['timezone'];
 
         return [
             'challenge' => [
@@ -744,7 +881,11 @@ final class ChallengesController
                 'durationType' => (string)$c['duration_type'],
                 'startEpochDay' => (int)$c['start_epoch_day'],
                 'endEpochDay' => $c['end_epoch_day'] !== null ? (int)$c['end_epoch_day'] : null,
-                'timezone' => (string)$c['timezone'],
+                'timezone' => $tzName,
+                'checkinOpenMinute' => $openMin,
+                'checkinCloseMinute' => $closeMin,
+                'isCheckinOpenNow' => ChallengeRules::isWindowOpen($openMin, $closeMin, ChallengeRules::nowMinuteInTz($tzName)),
+                'checkinWindowLabel' => ChallengeRules::windowLabel($openMin, $closeMin),
                 'serverTodayEpochDay' => $todayEpoch,
                 'status' => (string)$c['status'],
                 'allowFreeze' => false,
@@ -792,6 +933,10 @@ final class ChallengesController
             }
         }
 
+        $openMin = $c['checkin_open_minute'] !== null ? (int)$c['checkin_open_minute'] : null;
+        $closeMin = $c['checkin_close_minute'] !== null ? (int)$c['checkin_close_minute'] : null;
+        $tzName = (string)$c['timezone'];
+
         return [
             'id' => $cid,
             'title' => (string)$c['title'],
@@ -806,6 +951,10 @@ final class ChallengesController
             'startEpochDay' => (int)$c['start_epoch_day'],
             'endEpochDay' => $c['end_epoch_day'] !== null ? (int)$c['end_epoch_day'] : null,
             'serverTodayEpochDay' => $todayEpoch,
+            'checkinOpenMinute' => $openMin,
+            'checkinCloseMinute' => $closeMin,
+            'checkinWindowLabel' => ChallengeRules::windowLabel($openMin, $closeMin),
+            'isCheckinOpenNow' => ChallengeRules::isWindowOpen($openMin, $closeMin, ChallengeRules::nowMinuteInTz($tzName)),
             'status' => (string)$c['status'],
             'creatorName' => (string)$c['creator_name'],
             'memberCount' => $memberCount,
@@ -841,6 +990,24 @@ final class ChallengesController
         $now = new DateTimeImmutable('now', $tz);
         $dateOnly = new DateTimeImmutable($now->format('Y-m-d') . ' 00:00:00', new DateTimeZone('UTC'));
         return (int)floor($dateOnly->getTimestamp() / 86400);
+    }
+
+    private static function assertNotSuspendedFromChallenge(PDO $pdo, int $challengeId, int $userId): void
+    {
+        $stmt = $pdo->prepare(
+            'SELECT suspended_until, suspension_reason FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? LIMIT 1'
+        );
+        $stmt->execute([$challengeId, $userId]);
+        $row = $stmt->fetch();
+        if ($row && ChallengeRules::isSuspendedNow($row['suspended_until'] ?? null)) {
+            $until = (new DateTimeImmutable((string)$row['suspended_until'], new DateTimeZone('UTC')))->format('Y-m-d H:i');
+            $reason = trim((string)($row['suspension_reason'] ?? ''));
+            $msg = "You're suspended from this challenge until {$until} UTC.";
+            if ($reason !== '') {
+                $msg .= " Reason: {$reason}";
+            }
+            Http::error('CHECKIN_SUSPENDED', $msg, 403);
+        }
     }
 
     private static function assertChallengeMember(PDO $pdo, int $challengeId, int $userId, bool $requireAccepted): void

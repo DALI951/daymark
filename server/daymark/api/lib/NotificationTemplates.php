@@ -90,6 +90,20 @@ final class NotificationTemplates
         ];
     }
 
+    public static function challengeUpdated(string $style, string $creatorName, string $habitTitle): array
+    {
+        if (strtoupper($style) === 'FEMALE') {
+            return [
+                'title' => "✨ Challenge Updated · {$habitTitle}",
+                'body' => "{$creatorName} updated the details for {$habitTitle} 🌸 Tap to see what changed!",
+            ];
+        }
+        return [
+            'title' => "⚡ Challenge Updated · {$habitTitle}",
+            'body' => "{$creatorName} updated {$habitTitle} — check the new rules so you don't slip 🔥",
+        ];
+    }
+
     public static function challengeDeleted(string $style, string $creatorName, string $habitTitle): array
     {
         if (strtoupper($style) === 'FEMALE') {
