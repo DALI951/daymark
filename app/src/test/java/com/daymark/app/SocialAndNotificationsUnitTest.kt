@@ -9,7 +9,9 @@ import com.daymark.app.data.remote.SyncPushRequest
 import com.daymark.app.data.remote.UpdateChallengeRequest
 import com.daymark.app.data.remote.toSyncPayload
 import com.daymark.app.reminders.GenderedNotificationCopy
+import com.daymark.app.ui.components.computeHabitGridSpec
 import com.daymark.app.ui.shouldAutoShowWalkthrough
+import java.time.LocalDate
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -236,5 +238,36 @@ class SocialAndNotificationsUnitTest {
                 alreadyPrompted = false
             )
         )
+    }
+
+    @Test
+    fun habitGridYearModeCoversFullYearWith12MonthMarkersAndPreviousYearSupport() {
+        val today = LocalDate.of(2026, 12, 20)
+        val currentYear = computeHabitGridSpec(today = today, yearMode = true, displayYear = 2026)
+        assertEquals(2026, currentYear.filterYear)
+        assertEquals(12, currentYear.monthMarkers.size)
+        assertEquals("Jan", currentYear.monthMarkers.first().label)
+        assertEquals("Dec", currentYear.monthMarkers.last().label)
+        assertEquals(0, currentYear.monthMarkers.first().column)
+        assertTrue(currentYear.weekColumns in 52..54)
+        assertTrue((currentYear.todayColumn ?: -1) in 50..53)
+
+        // Viewing previous year preserves full history without todayColumn
+        val prevYear = computeHabitGridSpec(today = today, yearMode = true, displayYear = 2025)
+        assertEquals(2025, prevYear.filterYear)
+        assertEquals(12, prevYear.monthMarkers.size)
+        assertNull(prevYear.todayColumn)
+    }
+
+    @Test
+    fun habitGridContinuousModeSpans56WeeksWithoutYearReset() {
+        val today = LocalDate.of(2027, 1, 5)
+        val continuous = computeHabitGridSpec(today = today, yearMode = false, rollingWeeks = 56)
+        assertNull(continuous.filterYear)
+        assertEquals(56, continuous.weekColumns)
+        assertEquals(55, continuous.todayColumn)
+        // Must include December 2026 and January 2027 continuously
+        assertTrue(continuous.monthMarkers.any { it.label == "Dec" })
+        assertTrue(continuous.monthMarkers.any { it.label == "Jan" })
     }
 }
