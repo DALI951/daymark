@@ -158,6 +158,18 @@ if (class_exists('AdminController')) {
         AdminController::deleteUser((int)$m[1]);
     }
     if ($method === 'GET' && $path === '/admin/challenges') { AdminController::listChallenges(); }
+    if ($method === 'GET' && preg_match('#^/admin/challenges/(\d+)/grid$#', $path, $m)) {
+        AdminController::challengeGrid((int)$m[1]);
+    }
+    if ($method === 'POST' && preg_match('#^/admin/challenges/(\d+)/checkins$#', $path, $m)) {
+        AdminController::setChallengeCheckin((int)$m[1]);
+    }
+    if ($method === 'POST' && preg_match('#^/admin/challenges/(\d+)/members/(\d+)/reset$#', $path, $m)) {
+        AdminController::resetChallengeMember((int)$m[1], (int)$m[2]);
+    }
+    if ($method === 'POST' && preg_match('#^/admin/challenges/(\d+)/members/(\d+)/suspend$#', $path, $m)) {
+        AdminController::suspendChallengeMember((int)$m[1], (int)$m[2]);
+    }
     if ($method === 'GET' && $path === '/admin/broadcasts') { AdminController::listBroadcasts(); }
     if ($method === 'POST' && $path === '/admin/broadcast') { AdminController::sendBroadcast(); }
 }

@@ -227,6 +227,299 @@ final class AdminController
         Http::respond(['challenges' => $items]);
     }
 
+    public static function challengeGrid(int $challengeId): void
+    {
+        AuthMiddleware::requireAdmin();
+        $daysParam = max(1, min(60, (int)($_GET['days'] ?? 14)));
+        $pdo = Db::pdo();
+        Http::respond(self::buildChallengeGrid($pdo, $challengeId, $daysParam));
+    }
+
+    public static function setChallengeCheckin(int $challengeId): void
+    {
+        AuthMiddleware::requireAdmin();
+        $in = Http::jsonInput();
+        $userId = (int)($in['userId'] ?? 0);
+        if ($userId <= 0 || !isset($in['epochDay']) || !is_numeric($in['epochDay'])) {
+            Http::error('INVALID_INPUT', 'userId and epochDay are required.', 400);
+        }
+        $epochDay = (int)$in['epochDay'];
+        $completed = !empty($in['completed']);
+        $daysParam = max(1, min(60, (int)($in['days'] ?? 14)));
+
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $cStmt = $pdo->prepare('SELECT * FROM dm_challenges WHERE id = ? FOR UPDATE');
+            $cStmt->execute([$challengeId]);
+            $c = $cStmt->fetch();
+            if (!$c) {
+                $pdo->rollBack();
+                Http::error('NOT_FOUND', 'Challenge not found.', 404);
+            }
+            $c = ChallengesController::syncChallengeLifecycle($pdo, $c);
+
+            $mStmt = $pdo->prepare('SELECT id FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? AND status = "ACCEPTED" LIMIT 1');
+            $mStmt->execute([$challengeId, $userId]);
+            if (!$mStmt->fetch()) {
+                $pdo->rollBack();
+                Http::error('MEMBER_NOT_FOUND', 'Accepted member not found in this challenge.', 404);
+            }
+
+            $todayEpoch = ChallengesController::todayEpochDayInTz((string)$c['timezone']);
+            $startEpoch = (int)$c['start_epoch_day'];
+            $maxDay = ($c['end_epoch_day'] !== null) ? min($todayEpoch, (int)$c['end_epoch_day']) : $todayEpoch;
+            if ($epochDay < $startEpoch || $epochDay > $maxDay) {
+                $pdo->rollBack();
+                Http::error('INVALID_DAY', 'Selected day is outside this challenge range.', 400);
+            }
+
+            if ($completed) {
+                $tracking = (string)$c['tracking_type'];
+                $compCount = 1;
+                $timerSec = 0;
+                $checklistJson = '[]';
+                if ($tracking === 'COUNT') {
+                    $compCount = max(1, (int)$c['target_count']);
+                } elseif ($tracking === 'TIMER') {
+                    $timerSec = max(1, (int)$c['timer_target_minutes']) * 60;
+                } elseif ($tracking === 'CHECKLIST') {
+                    $items = json_decode((string)$c['checklist_items_json'], true);
+                    $n = is_array($items) ? count($items) : 0;
+                    $checklistJson = json_encode($n > 0 ? range(0, $n - 1) : []);
+                    $compCount = $n;
+                }
+
+                $exStmt = $pdo->prepare(
+                    'SELECT id, is_completed, checked_in_at FROM dm_challenge_checkins
+                     WHERE challenge_id = ? AND user_id = ? AND epoch_day = ? LIMIT 1'
+                );
+                $exStmt->execute([$challengeId, $userId, $epochDay]);
+                $existing = $exStmt->fetch();
+
+                // Admin check-ins rank last for that day unless the member was already completed
+                $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+                $maxAtStmt = $pdo->prepare(
+                    'SELECT MAX(checked_in_at) FROM dm_challenge_checkins
+                     WHERE challenge_id = ? AND epoch_day = ? AND is_completed = 1'
+                );
+                $maxAtStmt->execute([$challengeId, $epochDay]);
+                $maxAt = $maxAtStmt->fetchColumn();
+                $checkedAt = $nowUtc->format('Y-m-d H:i:s.u');
+                if (is_string($maxAt) && $maxAt !== '' && $maxAt >= $checkedAt) {
+                    $maxDt = new DateTimeImmutable($maxAt, new DateTimeZone('UTC'));
+                    $checkedAt = $maxDt->modify('+1 millisecond')->format('Y-m-d H:i:s.u');
+                }
+
+                if ($existing) {
+                    $keepAt = ((int)$existing['is_completed'] === 1 && !empty($existing['checked_in_at']))
+                        ? (string)$existing['checked_in_at']
+                        : $checkedAt;
+                    $pdo->prepare(
+                        'UPDATE dm_challenge_checkins
+                         SET completed_count = ?, completed_checklist_json = ?, timer_seconds_spent = ?,
+                             is_completed = 1, checked_in_at = ?
+                         WHERE id = ?'
+                    )->execute([$compCount, $checklistJson, $timerSec, $keepAt, (int)$existing['id']]);
+                } else {
+                    $pdo->prepare(
+                        'INSERT INTO dm_challenge_checkins (
+                            challenge_id, user_id, epoch_day, completed_count, completed_checklist_json,
+                            timer_seconds_spent, is_completed, checked_in_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
+                    )->execute([$challengeId, $userId, $epochDay, $compCount, $checklistJson, $timerSec, $checkedAt]);
+                }
+            } else {
+                $pdo->prepare('DELETE FROM dm_challenge_checkins WHERE challenge_id = ? AND user_id = ? AND epoch_day = ?')
+                    ->execute([$challengeId, $userId, $epochDay]);
+            }
+
+            ChallengesController::recalculateDayRanksAndTotals($pdo, $challengeId, $epochDay);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        Http::respond(['ok' => true, 'grid' => self::buildChallengeGrid($pdo, $challengeId, $daysParam)]);
+    }
+
+    public static function resetChallengeMember(int $challengeId, int $userId): void
+    {
+        AuthMiddleware::requireAdmin();
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $cStmt = $pdo->prepare('SELECT id FROM dm_challenges WHERE id = ? FOR UPDATE');
+            $cStmt->execute([$challengeId]);
+            if (!$cStmt->fetch()) {
+                $pdo->rollBack();
+                Http::error('NOT_FOUND', 'Challenge not found.', 404);
+            }
+            $mStmt = $pdo->prepare('SELECT id FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? AND status = "ACCEPTED" LIMIT 1');
+            $mStmt->execute([$challengeId, $userId]);
+            if (!$mStmt->fetch()) {
+                $pdo->rollBack();
+                Http::error('MEMBER_NOT_FOUND', 'Accepted member not found in this challenge.', 404);
+            }
+
+            $daysStmt = $pdo->prepare('SELECT DISTINCT epoch_day FROM dm_challenge_checkins WHERE challenge_id = ? AND user_id = ?');
+            $daysStmt->execute([$challengeId, $userId]);
+            $affectedDays = array_map('intval', $daysStmt->fetchAll(PDO::FETCH_COLUMN));
+
+            $pdo->prepare('DELETE FROM dm_challenge_checkins WHERE challenge_id = ? AND user_id = ?')
+                ->execute([$challengeId, $userId]);
+
+            foreach ($affectedDays as $day) {
+                ChallengesController::recalculateDayRanksAndTotals($pdo, $challengeId, $day);
+            }
+            if (empty($affectedDays)) {
+                $pdo->prepare('UPDATE dm_challenge_members SET total_points = 0 WHERE challenge_id = ? AND user_id = ?')
+                    ->execute([$challengeId, $userId]);
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        Http::respond(['ok' => true, 'clearedDays' => count($affectedDays)]);
+    }
+
+    public static function suspendChallengeMember(int $challengeId, int $userId): void
+    {
+        AuthMiddleware::requireAdmin();
+        $in = Http::jsonInput();
+        $pdo = Db::pdo();
+
+        $mStmt = $pdo->prepare('SELECT id FROM dm_challenge_members WHERE challenge_id = ? AND user_id = ? AND status = "ACCEPTED" LIMIT 1');
+        $mStmt->execute([$challengeId, $userId]);
+        if (!$mStmt->fetch()) {
+            Http::error('MEMBER_NOT_FOUND', 'Accepted member not found in this challenge.', 404);
+        }
+
+        $untilRaw = $in['until'] ?? null;
+        if ($untilRaw === null || trim((string)$untilRaw) === '') {
+            $pdo->prepare('UPDATE dm_challenge_members SET suspended_until = NULL, suspension_reason = "" WHERE challenge_id = ? AND user_id = ?')
+                ->execute([$challengeId, $userId]);
+            Http::respond(['ok' => true, 'suspendedUntil' => null, 'suspensionReason' => '']);
+        }
+
+        try {
+            $untilUtc = (new DateTimeImmutable((string)$untilRaw))->setTimezone(new DateTimeZone('UTC'));
+        } catch (Throwable $e) {
+            Http::error('INVALID_DATE', 'Invalid suspension end date/time.', 400);
+            return;
+        }
+
+        $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        if ($untilUtc <= $nowUtc) {
+            Http::error('INVALID_DATE', 'Suspension end date/time must be in the future.', 400);
+        }
+
+        $reason = mb_substr(trim((string)($in['reason'] ?? '')), 0, 200);
+        $pdo->prepare('UPDATE dm_challenge_members SET suspended_until = ?, suspension_reason = ? WHERE challenge_id = ? AND user_id = ?')
+            ->execute([$untilUtc->format('Y-m-d H:i:s'), $reason, $challengeId, $userId]);
+
+        Http::respond([
+            'ok' => true,
+            'suspendedUntil' => $untilUtc->format('Y-m-d\TH:i:s\Z'),
+            'suspensionReason' => $reason,
+        ]);
+    }
+
+    private static function buildChallengeGrid(PDO $pdo, int $challengeId, int $daysParam): array
+    {
+        $cStmt = $pdo->prepare('SELECT * FROM dm_challenges WHERE id = ? LIMIT 1');
+        $cStmt->execute([$challengeId]);
+        $c = $cStmt->fetch();
+        if (!$c) {
+            Http::error('NOT_FOUND', 'Challenge not found.', 404);
+        }
+        $c = ChallengesController::syncChallengeLifecycle($pdo, $c);
+        $tz = (string)$c['timezone'];
+        $todayEpoch = ChallengesController::todayEpochDayInTz($tz);
+        $startEpoch = (int)$c['start_epoch_day'];
+        $endDay = ($c['end_epoch_day'] !== null) ? min($todayEpoch, (int)$c['end_epoch_day']) : $todayEpoch;
+        if ($endDay < $startEpoch) {
+            $endDay = $startEpoch;
+        }
+        $firstDay = max($startEpoch, $endDay - $daysParam + 1);
+        $days = range($firstDay, $endDay);
+
+        $dateLabels = [];
+        foreach ($days as $d) {
+            $dateLabels[(string)$d] = gmdate('M j', $d * 86400);
+        }
+
+        $mStmt = $pdo->prepare(
+            'SELECT cm.user_id, cm.status, cm.total_points, cm.suspended_until, cm.suspension_reason,
+                    u.username, u.display_name
+             FROM dm_challenge_members cm
+             JOIN dm_users u ON u.id = cm.user_id
+             WHERE cm.challenge_id = ? AND cm.status = "ACCEPTED"
+             ORDER BY cm.total_points DESC, cm.joined_at ASC'
+        );
+        $mStmt->execute([$challengeId]);
+        $members = $mStmt->fetchAll();
+
+        $chkStmt = $pdo->prepare(
+            'SELECT user_id, epoch_day FROM dm_challenge_checkins
+             WHERE challenge_id = ? AND epoch_day BETWEEN ? AND ? AND is_completed = 1'
+        );
+        $chkStmt->execute([$challengeId, $firstDay, $endDay]);
+        $doneMap = [];
+        foreach ($chkStmt->fetchAll() as $r) {
+            $doneMap[(int)$r['user_id']][(int)$r['epoch_day']] = true;
+        }
+
+        $membersOut = [];
+        foreach ($members as $m) {
+            $uid = (int)$m['user_id'];
+            $cells = [];
+            foreach ($days as $d) {
+                $cells[(string)$d] = !empty($doneMap[$uid][$d]);
+            }
+            $suspIso = ChallengeRules::activeSuspendedIso($m['suspended_until'] ?? null);
+            $membersOut[] = [
+                'userId' => $uid,
+                'username' => $m['username'],
+                'displayName' => (string)$m['display_name'],
+                'status' => (string)$m['status'],
+                'totalPoints' => (int)$m['total_points'],
+                'suspendedUntil' => $suspIso,
+                'suspensionReason' => $suspIso !== null ? (string)($m['suspension_reason'] ?? '') : '',
+                'cells' => $cells,
+            ];
+        }
+
+        $openMin = $c['checkin_open_minute'] !== null ? (int)$c['checkin_open_minute'] : null;
+        $closeMin = $c['checkin_close_minute'] !== null ? (int)$c['checkin_close_minute'] : null;
+
+        return [
+            'challenge' => [
+                'id' => (int)$c['id'],
+                'title' => (string)$c['title'],
+                'timezone' => $tz,
+                'todayEpochDay' => $todayEpoch,
+                'startEpochDay' => $startEpoch,
+                'endEpochDay' => $c['end_epoch_day'] !== null ? (int)$c['end_epoch_day'] : null,
+                'status' => (string)$c['status'],
+                'checkinOpenMinute' => $openMin,
+                'checkinCloseMinute' => $closeMin,
+                'windowLabel' => ChallengeRules::windowLabel($openMin, $closeMin),
+            ],
+            'days' => $days,
+            'dateLabels' => $dateLabels,
+            'members' => $membersOut,
+        ];
+    }
+
     public static function listBroadcasts(): void
     {
         AuthMiddleware::requireUser(true);
