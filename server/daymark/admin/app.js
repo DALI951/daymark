@@ -290,6 +290,22 @@
         <span><span class="pill pill-female">Women</span> ${f} (${fPct}%)</span>
         <span><span class="pill pill-male">Men</span> ${m} (${mPct}%)</span>
       </div>`;
+
+    try {
+      const dl = await api('/admin/downloads');
+      $('downloadsSummary').innerHTML =
+        `Total: <strong>${dl.totalDownloads}</strong> · Last 7d: <strong>${dl.downloads7d}</strong> · Last 30d: <strong>${dl.downloads30d}</strong>`;
+      $('downloadSourcesBars').innerHTML = renderMiniBars(
+        (dl.topSources30d || []).map((s) => ({ label: s.source, value: s.count })),
+        '#ffd600'
+      );
+      $('downloadPlatformBars').innerHTML = renderMiniBars(
+        (dl.platforms30d || []).map((p) => ({ label: p.platform, value: p.count })),
+        '#34d399'
+      );
+    } catch {
+      $('downloadsSummary').textContent = 'Download stats unavailable.';
+    }
   }
 
   let searchTimer = null;

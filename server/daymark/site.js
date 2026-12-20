@@ -1,4 +1,21 @@
 (() => {
+  // 0. Propagate ?ref= or ?utm_source= referral tag to every APK download link
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawRef = params.get('ref') || params.get('utm_source') || sessionStorage.getItem('dm_ref') || '';
+    const cleanRef = rawRef.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase().slice(0, 64);
+    if (cleanRef) {
+      sessionStorage.setItem('dm_ref', cleanRef);
+      document.querySelectorAll('a[href]').forEach((a) => {
+        const href = a.getAttribute('href') || '';
+        if (/(?:^|\/)download(?:\.php)?(?:\?|$)/i.test(href) && !/[?&]ref=/i.test(href)) {
+          const sep = href.includes('?') ? '&' : '?';
+          a.setAttribute('href', `${href}${sep}ref=${encodeURIComponent(cleanRef)}`);
+        }
+      });
+    }
+  } catch { /* ignore storage errors */ }
+
   // 1. Populate animated mini heatmaps inside the interactive phone showcase
   document.querySelectorAll('.heatmap').forEach((grid) => {
     const color = grid.dataset.color || 'gold';

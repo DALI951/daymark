@@ -105,6 +105,78 @@ final class AdminController
         ]);
     }
 
+    public static function downloads(): void
+    {
+        AuthMiddleware::requireAdmin();
+        $pdo = Db::pdo();
+
+        try {
+            $total = (int)$pdo->query('SELECT COUNT(*) FROM dm_download_events')->fetchColumn();
+            $last7d = (int)$pdo->query('SELECT COUNT(*) FROM dm_download_events WHERE created_at >= (UTC_TIMESTAMP() - INTERVAL 7 DAY)')->fetchColumn();
+            $last30d = (int)$pdo->query('SELECT COUNT(*) FROM dm_download_events WHERE created_at >= (UTC_TIMESTAMP() - INTERVAL 30 DAY)')->fetchColumn();
+
+            $top7d = array_map(
+                static fn(array $r) => ['source' => (string)$r['source_ref'], 'count' => (int)$r['cnt']],
+                $pdo->query(
+                    'SELECT source_ref, COUNT(*) AS cnt FROM dm_download_events
+                     WHERE created_at >= (UTC_TIMESTAMP() - INTERVAL 7 DAY)
+                     GROUP BY source_ref ORDER BY cnt DESC LIMIT 12'
+                )->fetchAll()
+            );
+            $top30d = array_map(
+                static fn(array $r) => ['source' => (string)$r['source_ref'], 'count' => (int)$r['cnt']],
+                $pdo->query(
+                    'SELECT source_ref, COUNT(*) AS cnt FROM dm_download_events
+                     WHERE created_at >= (UTC_TIMESTAMP() - INTERVAL 30 DAY)
+                     GROUP BY source_ref ORDER BY cnt DESC LIMIT 12'
+                )->fetchAll()
+            );
+            $platforms30d = array_map(
+                static fn(array $r) => ['platform' => (string)$r['platform'], 'count' => (int)$r['cnt']],
+                $pdo->query(
+                    'SELECT platform, COUNT(*) AS cnt FROM dm_download_events
+                     WHERE created_at >= (UTC_TIMESTAMP() - INTERVAL 30 DAY)
+                     GROUP BY platform ORDER BY cnt DESC'
+                )->fetchAll()
+            );
+
+            $trendRows = $pdo->query(
+                'SELECT DATE(created_at) AS d, COUNT(*) AS cnt FROM dm_download_events
+                 WHERE created_at >= (UTC_DATE() - INTERVAL 13 DAY)
+                 GROUP BY DATE(created_at) ORDER BY d ASC'
+            )->fetchAll();
+            $byDate = [];
+            foreach ($trendRows as $tr) {
+                $byDate[(string)$tr['d']] = (int)$tr['cnt'];
+            }
+            $daily = [];
+            for ($i = 13; $i >= 0; $i--) {
+                $day = gmdate('Y-m-d', time() - $i * 86400);
+                $daily[] = ['date' => $day, 'count' => $byDate[$day] ?? 0];
+            }
+
+            Http::respond([
+                'totalDownloads' => $total,
+                'downloads7d' => $last7d,
+                'downloads30d' => $last30d,
+                'topSources7d' => $top7d,
+                'topSources30d' => $top30d,
+                'platforms30d' => $platforms30d,
+                'dailyLast14Days' => $daily,
+            ]);
+        } catch (Throwable $e) {
+            Http::respond([
+                'totalDownloads' => 0,
+                'downloads7d' => 0,
+                'downloads30d' => 0,
+                'topSources7d' => [],
+                'topSources30d' => [],
+                'platforms30d' => [],
+                'dailyLast14Days' => [],
+            ]);
+        }
+    }
+
     public static function listUsers(): void
     {
         AuthMiddleware::requireUser(true);

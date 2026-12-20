@@ -273,3 +273,13 @@ CREATE TABLE IF NOT EXISTS dm_feedback_votes (
     CONSTRAINT fk_dm_fv_feedback FOREIGN KEY (feedback_id) REFERENCES dm_feedback(id) ON DELETE CASCADE,
     CONSTRAINT fk_dm_fv_user FOREIGN KEY (user_id) REFERENCES dm_users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS dm_download_events (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    source_ref VARCHAR(64) NOT NULL DEFAULT 'direct',
+    app_version VARCHAR(32) NOT NULL DEFAULT '',
+    platform VARCHAR(32) NOT NULL DEFAULT 'other',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_dl_created (created_at),
+    KEY idx_dl_source_created (source_ref, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

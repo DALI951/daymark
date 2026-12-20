@@ -56,9 +56,9 @@ $deepLink = 'daymark://invite/' . rawurlencode($code);
     <p><?= $safeHandle !== '' ? $safeHandle . ' invited you ' : 'You were invited ' ?>to track habits together and compete in daily Challenge Habits.</p>
     <div class="code" id="codeBox"><?= $safeCode !== '' ? $safeCode : 'DAYMARK' ?></div>
     <a class="btn" href="<?= htmlspecialchars($deepLink, ENT_QUOTES, 'UTF-8') ?>">Open in DayMark App</a>
-    <a class="btn btn-dl" href="/daymark/download">Don't have DayMark? Download APK</a>
+    <a class="btn btn-dl" href="/daymark/download?ref=friend_invite">Don't have DayMark? Download APK</a>
     <button class="btn btn-ghost" onclick="navigator.clipboard?.writeText(document.getElementById('codeBox').textContent.trim()).then(()=>this.textContent='Copied!')">Copy Friend Code</button>
-    <a class="back" href="/daymark/">Explore DayMark &rarr;</a>
+    <a class="back" href="/daymark/?ref=friend_invite">Explore DayMark &rarr;</a>
   </div>
 </body>
 </html>

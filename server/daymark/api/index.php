@@ -147,6 +147,7 @@ if (class_exists('FeedbackController')) {
 if (class_exists('AdminController')) {
     if ($method === 'POST' && $path === '/admin/login') { AdminController::login(); }
     if ($method === 'GET' && $path === '/admin/overview') { AdminController::overview(); }
+    if ($method === 'GET' && $path === '/admin/downloads') { AdminController::downloads(); }
     if ($method === 'GET' && $path === '/admin/users') { AdminController::listUsers(); }
     if ($method === 'POST' && preg_match('#^/admin/users/(\d+)/suspend$#', $path, $m)) {
         AdminController::setSuspended((int)$m[1]);

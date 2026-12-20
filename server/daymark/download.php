@@ -143,6 +143,35 @@ if (!$meta || empty($meta['downloadUrl'])) {
     exit;
 }
 
+// Log privacy-friendly ?ref= download event (never blocks APK delivery)
+(static function (string $version): void {
+    try {
+        require_once __DIR__ . '/api/lib/Config.php';
+        require_once __DIR__ . '/api/lib/Db.php';
+        $rawRef = (string)($_GET['ref'] ?? $_GET['utm_source'] ?? 'direct');
+        $cleanRef = strtolower(preg_replace('/[^a-zA-Z0-9_-]/', '', trim($rawRef)) ?: '');
+        if ($cleanRef === '') {
+            $cleanRef = 'direct';
+        }
+        $cleanRef = substr($cleanRef, 0, 64);
+
+        $ua = strtolower((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $platform = match (true) {
+            str_contains($ua, 'android') => 'android',
+            str_contains($ua, 'iphone') || str_contains($ua, 'ipad') => 'ios',
+            str_contains($ua, 'windows') || str_contains($ua, 'macintosh') || str_contains($ua, 'linux') => 'desktop',
+            default => 'other',
+        };
+
+        $stmt = Db::pdo()->prepare(
+            'INSERT INTO dm_download_events (source_ref, app_version, platform) VALUES (?, ?, ?)'
+        );
+        $stmt->execute([$cleanRef, substr($version, 0, 32), $platform]);
+    } catch (Throwable $e) {
+        // Ignore logging failures so downloads never fail
+    }
+})((string)($meta['tag'] ?? $meta['version'] ?? ''));
+
 // Stream APK directly to the browser without sending the user to GitHub!
 @set_time_limit(0);
 while (ob_get_level() > 0) {

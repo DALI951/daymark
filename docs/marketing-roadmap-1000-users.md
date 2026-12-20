@@ -18,7 +18,7 @@
   - Add a unit test if applicable, rebuild, and verify.
 - **Done when:** Returning users never see the Walkthrough on startup, even on slow cold starts.
 
-### [ ] Step 2 — Add Install & Referral Tracking (`?ref=`) to Website & Admin
+### [x] Step 2 — Add Install & Referral Tracking (`?ref=`) to Website & Admin
 - **Why:** You can't scale what you can't measure. We need to know which video, Reddit post, SEO page, or friend invite actually drives APK downloads.
 - **What we'll do:**
   - Create a lightweight `dm_download_events` table in `modalidb` (logs timestamp, `?ref=` source tag, optional user-agent family — zero personal data).
