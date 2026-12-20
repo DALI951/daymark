@@ -1,0 +1,15 @@
+{
+  "name": "DayMark — Habits & Friend Challenges",
+  "short_name": "DayMark",
+  "description": "100% free, ad-free habit tracker with full-year heatmaps, daily speed-ranked friend challenges, and private on-device notes.",
+  "start_url": "/daymark/app/",
+  "scope": "/daymark/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07080c",
+  "theme_color": "#07080c",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

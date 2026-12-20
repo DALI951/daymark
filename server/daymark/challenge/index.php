@@ -115,8 +115,9 @@ $deepLink = htmlspecialchars('daymark://challenge/' . rawurlencode($code), ENT_Q
     <?php endif; ?>
 
     <div class="code" id="codeBox"><?= $safeCode ?></div>
-    <a class="btn" href="<?= $deepLink ?>">Open &amp; Join in DayMark</a>
-    <a class="btn btn-dl" href="/daymark/download?ref=challenge_invite">Don't have DayMark? Download Free APK</a>
+    <a class="btn" href="<?= $deepLink ?>">Open &amp; Join in Android App</a>
+    <a class="btn btn-dl" href="/daymark/app/?join=<?= rawurlencode($code) ?>">📱 On iPhone? Join in Web App</a>
+    <a class="btn btn-ghost" href="/daymark/download?ref=challenge_invite">Download Free Android APK</a>
     <button class="btn btn-ghost" onclick="navigator.clipboard?.writeText(document.getElementById('codeBox').textContent.trim()).then(()=>this.textContent='Code Copied!')">Copy Invite Code</button>
     <div class="foot">100% Free · Zero Ads · <a href="/daymark/?ref=challenge_invite">Explore DayMark &rarr;</a></div>
   </div>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>DayMark</title>
+  <meta name="description" content="DayMark — 100% free, ad-free habit tracker & friend challenges for iPhone and Web." />
+  <meta name="theme-color" content="#07080c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DayMark" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+  <!-- iOS Safari Add-to-Home-Screen Banner (shown only on iOS when not yet installed) -->
+  <div id="iosInstallBanner" class="ios-banner hidden">
+    <div class="ios-banner-text">
+      <strong>Install DayMark on iPhone</strong>
+      <span>Tap <strong>Share ↑</strong> in Safari → <strong>Add to Home Screen</strong> for full-screen app mode.</span>
+    </div>
+    <button id="iosBannerDismiss" class="icon-btn-sm" aria-label="Dismiss">✕</button>
+  </div>
+
+  <!-- Auth View -->
+  <div id="authView" class="auth-shell hidden">
+    <div class="auth-card">
+      <div class="logo-row">
+        <img src="./icon-180.png" alt="DayMark" class="app-icon-sm" />
+        <span class="brand-title">DayMark</span>
+      </div>
+      <h1 id="authHeading">Welcome back</h1>
+      <p class="muted" id="authSub">100% free · Zero ads · Syncs with Android &amp; iPhone</p>
+
+      <div class="seg-tabs">
+        <button type="button" class="seg-btn active" data-auth-mode="login">Sign In</button>
+        <button type="button" class="seg-btn" data-auth-mode="register">Create Account</button>
+      </div>
+
+      <form id="authForm">
+        <label>Email
+          <input type="email" id="authEmail" required autocomplete="email" placeholder="you@example.com" />
+        </label>
+        <label>Password
+          <input type="password" id="authPassword" required minlength="6" autocomplete="current-password" placeholder="••••••••" />
+        </label>
+        <div id="authError" class="banner-danger hidden"></div>
+        <button type="submit" id="authSubmitBtn" class="btn btn-primary full">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Profile Setup View -->
+  <div id="setupView" class="auth-shell hidden">
+    <div class="auth-card">
+      <div class="pill-gold-tag">ALMOST READY</div>
+      <h1>Set up your profile</h1>
+      <p class="muted">Pick your display name, unique @username, and notification vibe.</p>
+      <form id="setupForm">
+        <label>Display Name
+          <input type="text" id="setupName" required maxlength="60" placeholder="e.g. Alex" />
+        </label>
+        <label>Username (@handle)
+          <input type="text" id="setupUsername" required pattern="[A-Za-z0-9_]{3,24}" placeholder="alex_fit" />
+        </label>
+        <label>Notification Style
+          <select id="setupStyle">
+            <option value="MALE">Men (Competitive Banter)</option>
+            <option value="FEMALE">Women (Warm &amp; Encouraging)</option>
+          </select>
+        </label>
+        <div id="setupError" class="banner-danger hidden"></div>
+        <button type="submit" class="btn btn-primary full">Continue to DayMark</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div>
+        <div id="topbarTitle" class="topbar-title">Today</div>
+        <div id="topbarSub" class="topbar-sub"></div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnSync" class="circle-btn" title="Sync">↻</button>
+        <button id="btnRoadmapTop" class="circle-btn accent" title="Feedback &amp; Roadmap">💡</button>
+        <button id="btnSettings" class="circle-btn" title="Account">⚙</button>
+      </div>
+    </header>
+
+    <main class="main-scroll">
+      <!-- TAB 0: HABITS -->
+      <section id="tab-habits" class="tab-view">
+        <div class="section-bar">
+          <span class="section-label">Your Habits</span>
+          <button id="btnNewHabit" class="btn btn-primary btn-sm">+ Habit</button>
+        </div>
+        <div id="habitsList" class="card-stack"></div>
+      </section>
+
+      <!-- TAB 1: CHALLENGES -->
+      <section id="tab-challenges" class="tab-view hidden">
+        <div class="section-bar">
+          <span class="section-label">Challenges</span>
+          <div class="row-gap">
+            <button id="btnJoinCode" class="btn btn-ghost btn-sm">Join Code</button>
+            <button id="btnNewChallenge" class="btn btn-primary btn-sm">+ New</button>
+          </div>
+        </div>
+        <div id="challengeInvitesWrap" class="card-stack"></div>
+        <div id="challengesList" class="card-stack"></div>
+      </section>
+
+      <!-- TAB 2: FRIENDS -->
+      <section id="tab-friends" class="tab-view hidden">
+        <div class="card">
+          <div class="row-between">
+            <div>
+              <div class="muted small">Your Friend Code</div>
+              <div id="myFriendCode" class="code-big">------</div>
+            </div>
+            <button id="btnShareFriendCode" class="btn btn-primary btn-sm">Share Link</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-label" style="margin-bottom:8px;">Add a Friend</div>
+          <form id="addFriendForm" class="row-gap">
+            <input type="text" id="addFriendInput" placeholder="@username or friend code" style="flex:1;margin:0;" />
+            <button type="submit" class="btn btn-primary btn-sm" style="margin:0;">Add</button>
+          </form>
+        </div>
+
+        <div id="friendRequestsWrap" class="card-stack"></div>
+        <div id="friendsList" class="card-stack"></div>
+      </section>
+
+      <!-- TAB 3: ROADMAP & FEEDBACK -->
+      <section id="tab-roadmap" class="tab-view hidden">
+        <div class="seg-tabs" style="margin-bottom:14px;">
+          <button type="button" class="seg-btn active" data-rm-tab="vote">Public Roadmap</button>
+          <button type="button" class="seg-btn" data-rm-tab="send">Send Feedback</button>
+        </div>
+        <div id="rmVotePane" class="card-stack"></div>
+        <div id="rmSendPane" class="card hidden">
+          <form id="feedbackForm">
+            <label>Category
+              <select id="fbCategory">
+                <option value="IDEA">Feature Idea</option>
+                <option value="BUG">Bug Report</option>
+                <option value="GENERAL">General Feedback</option>
+              </select>
+            </label>
+            <label>Your Message
+              <textarea id="fbMessage" rows="4" required minlength="4" maxlength="1800" placeholder="What should we build or improve next?"></textarea>
+            </label>
+            <label class="check-inline">
+              <input type="checkbox" id="fbCredit" /> Credit my @username on the Public Roadmap
+            </label>
+            <button type="submit" class="btn btn-primary full">Send Feedback</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Bar -->
+    <nav class="bottom-nav">
+      <button class="bnav-item active" data-tab="habits"><span>⊞</span><small>Habits</small></button>
+      <button class="bnav-item" data-tab="challenges"><span>🏆</span><small>Challenges</small></button>
+      <button class="bnav-item" data-tab="friends"><span>👥</span><small>Friends</small></button>
+      <button class="bnav-item" data-tab="roadmap"><span>💡</span><small>Roadmap</small></button>
+    </nav>
+  </div>
+
+  <!-- Generic Modal Sheet -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div id="modalSheet" class="modal-sheet"></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
