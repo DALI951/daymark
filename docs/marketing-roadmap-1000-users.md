@@ -92,7 +92,7 @@
 
 ## Option 3 — Automated Content Factory & Scaling to 1,000 Users
 
-### [ ] Step 8 — Set Up the Automated Content Factory (`/automation`)
+### [x] Step 8 — Set Up the Automated Content Factory (`/automation`)
 - **Why:** Short-form video (TikTok, Instagram Reels, YouTube Shorts) is the fastest $0 channel to hit 500–1,000 users. One video at 50k views × 1–2% install rate = 500–1,000 installs.
 - **What we'll do:**
   - Create `docs/marketing-content/` with a structured **21-day starter bank**:
@@ -104,7 +104,7 @@
   - Set up a **weekly recurring automation** (using `/automation`) that delivers fresh scripts, hooks, and community post drafts based on your latest `?ref=` download winners.
 - **Done when:** The 21-day starter pack exists and the recurring weekly content generator is active.
 
-### [ ] Step 9 — Community Seeding & Launch Kit (First 200–400 Users)
+### [x] Step 9 — Community Seeding & Launch Kit (First 200–400 Users)
 - **Why:** Real founder stories in focused communities bring high-retention early adopters and real screenshots for social proof.
 - **What we'll do:**
   - Draft tailored, non-spammy launch posts + FAQ replies for:
@@ -115,7 +115,7 @@
   - Seed **5–10 real friend groups** into a 7-day challenge first so leaderboards feel alive and you have real clips to record.
 - **Done when:** Launch drafts are ready in `docs/marketing-content/launch-kit.md` and the first posts/friend groups are live.
 
-### [ ] Step 10 — Public Community Challenges & Weekly Optimization Loop
+### [~] Step 10 — Public Community Challenges & Weekly Optimization Loop
 - **Why:** Turn the flywheel to cross **1,000 users** by repeating what actually works.
 - **What we'll do:**
   - Launch 2–3 recurring **public community challenges** (e.g., *"30-Day No Late Scrolling"*, *"14-Day 8 Glasses Water"*, *"21-Day Morning Walk"*) each with its own shareable `/daymark/c/<code>` link.
