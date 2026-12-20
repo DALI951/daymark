@@ -36,7 +36,7 @@ object ReleaseNotesParser {
 
             if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ")) {
                 val cleaned = cleanBulletLine(trimmed.substring(2))
-                if (cleaned.isNotBlank()) {
+                if (cleaned.isNotBlank() && !isInternalOrAdminBullet(cleaned)) {
                     if (inFeatureSection) {
                         featureSectionBullets += cleaned
                     } else {
@@ -48,6 +48,19 @@ object ReleaseNotesParser {
 
         val chosen = if (featureSectionBullets.isNotEmpty()) featureSectionBullets else generalBullets
         return chosen.distinct().take(8)
+    }
+
+    private fun isInternalOrAdminBullet(text: String): Boolean {
+        val lower = text.lowercase()
+        return lower.contains("admin") ||
+            lower.contains("moderation") ||
+            lower.contains("telemetry") ||
+            lower.contains("analytics") ||
+            lower.contains("broadcast") ||
+            lower.contains("backend") ||
+            lower.contains("endpoint") ||
+            lower.contains("database migration") ||
+            lower.contains("sql migration")
     }
 
     private fun cleanBulletLine(text: String): String {
