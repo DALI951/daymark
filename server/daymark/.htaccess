@@ -16,8 +16,9 @@ RewriteRule ^download/?$ download.php [QSA,L]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
 
-# Invite deep-link landing page -> invite/index.php
+# Invite deep-link landing pages
 RewriteRule ^invite/([A-Za-z0-9_-]+)/?$ invite/index.php?code=$1 [QSA,L]
+RewriteRule ^c/([A-Za-z0-9_-]+)/?$ challenge/index.php?code=$1 [QSA,L]
 
 # Admin SPA fallback
 RewriteCond %{REQUEST_FILENAME} !-f

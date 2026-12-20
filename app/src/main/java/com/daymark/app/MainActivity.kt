@@ -112,7 +112,22 @@ class MainActivity : FragmentActivity() {
     private fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
         val segments = data.pathSegments.filter { it.isNotBlank() }
-        val code = when {
+
+        // Challenge invite deep link: daymark://challenge/CODE or https://modali.powerpme.com/daymark/c/CODE
+        val challengeCode = when {
+            data.scheme == "daymark" && data.host == "challenge" -> segments.firstOrNull()
+            data.host == "modali.powerpme.com" -> {
+                val cIdx = segments.indexOf("c")
+                if (cIdx >= 0 && cIdx + 1 < segments.size) segments[cIdx + 1] else null
+            }
+            else -> null
+        }
+        if (!challengeCode.isNullOrBlank()) {
+            viewModel.handleChallengeInviteCode(challengeCode)
+            return
+        }
+
+        val friendCode = when {
             data.scheme == "daymark" && data.host == "invite" -> segments.firstOrNull()
             data.host == "modali.powerpme.com" -> {
                 val inviteIdx = segments.indexOf("invite")
@@ -120,8 +135,8 @@ class MainActivity : FragmentActivity() {
             }
             else -> null
         }
-        if (!code.isNullOrBlank()) {
-            viewModel.handleInviteCode(code)
+        if (!friendCode.isNullOrBlank()) {
+            viewModel.handleInviteCode(friendCode)
         }
     }
 

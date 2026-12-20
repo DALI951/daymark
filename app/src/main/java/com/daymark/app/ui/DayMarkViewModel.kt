@@ -108,6 +108,7 @@ data class SocialUiState(
     val challengeDetailLoading: Boolean = false,
     val activeChallengeDetail: ChallengeDetailResponse? = null,
     val pendingInviteCode: String? = null,
+    val pendingChallengeInviteCode: String? = null,
     val roadmapItems: List<RoadmapItemDto> = emptyList(),
     val roadmapLoading: Boolean = false,
     val feedbackSubmitting: Boolean = false
@@ -425,6 +426,52 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissPendingInviteCode() {
         _socialState.value = _socialState.value.copy(pendingInviteCode = null)
+    }
+
+    fun handleChallengeInviteCode(raw: String) {
+        val cleaned = extractChallengeCode(raw)
+        if (cleaned.isNotEmpty()) {
+            _socialState.value = _socialState.value.copy(pendingChallengeInviteCode = cleaned)
+        }
+    }
+
+    fun dismissPendingChallengeInviteCode() {
+        _socialState.value = _socialState.value.copy(pendingChallengeInviteCode = null)
+    }
+
+    fun joinChallengeByCode(rawInput: String, onJoined: (Long) -> Unit = {}) {
+        val code = extractChallengeCode(rawInput)
+        if (code.isEmpty()) {
+            notifyUser("Enter a valid challenge invite code")
+            return
+        }
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(
+                challengesLoading = true,
+                pendingChallengeInviteCode = null
+            )
+            runCatching { api.joinChallengeByCode(code) }
+                .onSuccess { det ->
+                    _socialState.value = _socialState.value.copy(
+                        challengesLoading = false,
+                        activeChallengeDetail = det
+                    )
+                    notifyUser("Joined \"${det.challenge.title}\"! Let's go 🔥")
+                    refreshChallenges()
+                    onJoined(det.challenge.id)
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengesLoading = false)
+                    notifyUser(err.message ?: "Could not join challenge", longToast = true)
+                }
+        }
+    }
+
+    private fun extractChallengeCode(raw: String): String {
+        val trimmed = raw.trim()
+        val afterPath = trimmed.substringAfterLast("/c/", trimmed).substringAfterLast("/", trimmed)
+        return afterPath.substringBefore("?").filter { it.isLetterOrDigit() || it == '_' || it == '-' }.uppercase()
     }
 
     fun refreshFriends() {

@@ -321,6 +321,8 @@ data class ChallengeSummaryDto(
     val checkinWindowLabel: String = "All day",
     val isCheckinOpenNow: Boolean = true,
     val status: String = "ACTIVE",
+    val inviteCode: String = "",
+    val inviteUrl: String = "",
     val creatorName: String = "",
     val memberCount: Int = 1,
     val myPoints: Int = 0,
@@ -453,6 +455,8 @@ data class ChallengeMetaDto(
     val checkinWindowLabel: String = "All day",
     val serverTodayEpochDay: Long = 0L,
     val status: String = "ACTIVE",
+    val inviteCode: String = "",
+    val inviteUrl: String = "",
     val allowFreeze: Boolean = false,
     val winnerUserIds: List<Long> = emptyList()
 )

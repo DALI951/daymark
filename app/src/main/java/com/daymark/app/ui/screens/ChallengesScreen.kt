@@ -25,15 +25,25 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,10 +66,13 @@ fun ChallengesScreen(
     isLoading: Boolean,
     onRefresh: () -> Unit,
     onCreateChallenge: () -> Unit,
+    onJoinByCode: (String) -> Unit,
     onRespondInvite: (challengeId: Long, accept: Boolean) -> Unit,
     onOpenChallenge: (Long) -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    var showJoinDialog by remember { mutableStateOf(false) }
+    var joinCodeInput by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         onRefresh()
@@ -89,18 +102,29 @@ fun ChallengesScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = { joinCodeInput = ""; showJoinDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.heightIn(min = 40.dp)
+                ) {
+                    Icon(Icons.Rounded.Link, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Join", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = colors.textPrimary, maxLines = 1, softWrap = false)
+                }
+                Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = onCreateChallenge,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
                     shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier.heightIn(min = 40.dp)
                 ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "New Challenge",
+                        text = "New",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -223,6 +247,54 @@ fun ChallengesScreen(
             item { Spacer(Modifier.height(24.dp)) }
         }
         }
+    }
+
+    if (showJoinDialog) {
+        AlertDialog(
+            onDismissRequest = { showJoinDialog = false },
+            containerColor = colors.surface,
+            title = { Text("Join Challenge by Code", fontWeight = FontWeight.ExtraBold, color = colors.textPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Paste an 8-character challenge code or invite link from a friend.",
+                        fontSize = 13.sp,
+                        color = colors.textSecondary
+                    )
+                    OutlinedTextField(
+                        value = joinCodeInput,
+                        onValueChange = { joinCodeInput = it },
+                        placeholder = { Text("e.g. A7K9P2QX") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.accent,
+                            unfocusedBorderColor = colors.border,
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = joinCodeInput.trim().length >= 4 && !isLoading,
+                    onClick = {
+                        val code = joinCodeInput.trim()
+                        showJoinDialog = false
+                        onJoinByCode(code)
+                    }
+                ) {
+                    Text("Join", color = colors.accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showJoinDialog = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
     }
 }
 

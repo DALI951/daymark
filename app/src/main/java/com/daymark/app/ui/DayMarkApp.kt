@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.daymark.app.ui.components.AppLockScreenOverlay
 import com.daymark.app.ui.components.BottomGridIcon
@@ -375,6 +376,11 @@ fun DayMarkApp(
                                         onCreateChallenge = {
                                             viewModel.refreshFriends()
                                             navigateTo(ScreenRoute.CreateChallenge)
+                                        },
+                                        onJoinByCode = { code ->
+                                            viewModel.joinChallengeByCode(code) { cid ->
+                                                navigateTo(ScreenRoute.ChallengeDetail(cid))
+                                            }
                                         },
                                         onRespondInvite = viewModel::respondChallengeInvite,
                                         onOpenChallenge = { cid ->
@@ -760,6 +766,36 @@ fun DayMarkApp(
                         }
                     }
                 }
+            }
+
+            if (socialState.pendingChallengeInviteCode != null && authGate is AuthGateState.Authenticated) {
+                val cCode = socialState.pendingChallengeInviteCode!!
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissPendingChallengeInviteCode,
+                    containerColor = colors.surface,
+                    title = { Text("Join Challenge?", fontWeight = FontWeight.ExtraBold, color = colors.textPrimary) },
+                    text = {
+                        Text(
+                            "Join DayMark challenge \"$cCode\" and compete on the daily leaderboard?",
+                            color = colors.textSecondary
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            viewModel.joinChallengeByCode(cCode) { cid ->
+                                activeTab = 3
+                                navigateTo(ScreenRoute.ChallengeDetail(cid))
+                            }
+                        }) {
+                            Text("Join Challenge", color = colors.accent, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::dismissPendingChallengeInviteCode) {
+                            Text("Cancel", color = colors.textSecondary)
+                        }
+                    }
+                )
             }
 
             if (socialState.pendingInviteCode != null) {

@@ -26,7 +26,7 @@
   - Add a **Downloads & Sources** card to the Admin Dashboard (`server/daymark/admin/`) showing total downloads and top sources (last 7d / 30d).
 - **Done when:** Clicking `download.php?ref=test` logs cleanly and shows up inside the Admin Dashboard.
 
-### [ ] Step 3 — Build Viral Challenge Invite Links (`/daymark/c/<code>`)
+### [x] Step 3 — Build Viral Challenge Invite Links (`/daymark/c/<code>`)
 - **Why:** Challenge apps grow through group chats. Right now invite links only add a friend; a direct **Challenge Invite link** turns every active user into a recruiter for 3–5 friends.
 - **What we'll do:**
   - Add `invite_code` column to `dm_challenges` and generate a unique short code per challenge.

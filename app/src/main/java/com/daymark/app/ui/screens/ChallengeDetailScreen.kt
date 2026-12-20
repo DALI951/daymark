@@ -1,5 +1,6 @@
 package com.daymark.app.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +97,7 @@ fun ChallengeDetailScreen(
     onBack: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    val context = LocalContext.current
     var showInviteDialog by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -141,6 +145,19 @@ fun ChallengeDetailScreen(
             if (detail != null && isCreator && !isEnded) {
                 IconButton(onClick = { showEditSheet = true }) {
                     Icon(Icons.Rounded.Edit, contentDescription = "Edit Challenge", tint = colors.accent)
+                }
+            }
+            if (detail != null && !isEnded && detail.challenge.inviteUrl.isNotBlank()) {
+                IconButton(onClick = {
+                    val c = detail.challenge
+                    val shareText = "Join my DayMark challenge \"${c.title}\" 🏆\nBeat me on the daily podium: ${c.inviteUrl}"
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, "Share Challenge Invite"))
+                }) {
+                    Icon(Icons.Rounded.Share, contentDescription = "Share Invite Link", tint = colors.accent)
                 }
             }
             if (detail != null && !isEnded) {
