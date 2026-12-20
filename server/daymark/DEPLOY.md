@@ -19,5 +19,11 @@ To enable **1-Tap Google Sign-In** and **Real-Time Android Push Notifications (F
 4. In Firebase Console → **Project Settings → Service Accounts**, click **Generate new private key** and upload that JSON file to `/daymark/secrets/firebase-service-account.json` on the server, then set in `/daymark/.env`:
    - `FCM_SERVICE_ACCOUNT_PATH=secrets/firebase-service-account.json`
 
+## Database Migrations
+For existing databases, run each migration file under `sql/migrations/` once (fresh installs using `sql/schema.sql` already include all columns):
+```bash
+mysql -u <DB_USER> -p <DB_NAME> < sql/migrations/2026-12-20-challenge-window-suspension.sql
+```
+
 ## Security Note
 Never commit `.env`, `secrets/`, or `google-services.json` to Git (all are listed in `.gitignore`).

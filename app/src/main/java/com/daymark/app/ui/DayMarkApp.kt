@@ -668,6 +668,7 @@ fun DayMarkApp(
                                     onSubmitProgress = { req -> viewModel.submitChallengeProgress(route.challengeId, req) },
                                     onUncheckToday = { viewModel.uncheckChallengeToday(route.challengeId) },
                                     onInviteFriends = { ids -> viewModel.inviteFriendsToChallenge(route.challengeId, ids) },
+                                    onUpdateChallenge = { req, onDone -> viewModel.updateChallenge(route.challengeId, req, onDone) },
                                     onDeleteOrLeave = { isCreator ->
                                         viewModel.deleteOrLeaveChallenge(route.challengeId, isCreator) {
                                             navigateBack()

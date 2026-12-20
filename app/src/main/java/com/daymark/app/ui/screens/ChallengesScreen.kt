@@ -263,8 +263,9 @@ private fun ChallengeSummaryCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val windowSuffix = if (challenge.checkinOpenMinute != null) " · ${challenge.checkinWindowLabel}" else ""
                 Text(
-                    text = "${challenge.memberCount} players · ${challenge.trackingType} · ${challenge.durationType}",
+                    text = "${challenge.memberCount} players · ${challenge.trackingType} · ${challenge.durationType}$windowSuffix",
                     fontSize = 12.sp,
                     color = colors.textSecondary,
                     maxLines = 1,

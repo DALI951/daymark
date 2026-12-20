@@ -25,9 +25,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -67,8 +70,12 @@ import com.daymark.app.data.remote.ChallengeDetailResponse
 import com.daymark.app.data.remote.ChallengeProgressRequest
 import com.daymark.app.data.remote.FriendItemDto
 import com.daymark.app.data.remote.LeaderboardEntryDto
+import com.daymark.app.data.remote.UpdateChallengeRequest
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,11 +89,13 @@ fun ChallengeDetailScreen(
     onSubmitProgress: (ChallengeProgressRequest) -> Unit,
     onUncheckToday: () -> Unit,
     onInviteFriends: (List<Long>) -> Unit,
+    onUpdateChallenge: (UpdateChallengeRequest, onDone: () -> Unit) -> Unit,
     onDeleteOrLeave: (isCreator: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
     var showInviteDialog by remember { mutableStateOf(false) }
+    var showEditSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(challengeId) {
@@ -129,6 +138,11 @@ fun ChallengeDetailScreen(
                     )
                 }
             }
+            if (detail != null && isCreator && !isEnded) {
+                IconButton(onClick = { showEditSheet = true }) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit Challenge", tint = colors.accent)
+                }
+            }
             if (detail != null && !isEnded) {
                 IconButton(onClick = { showInviteDialog = true }) {
                     Icon(Icons.Rounded.PersonAdd, contentDescription = "Invite Friends", tint = colors.accent)
@@ -156,6 +170,9 @@ fun ChallengeDetailScreen(
         val accent = Color(challenge.colorHex)
         val myProg = detail.myProgress
         val todayEpoch = challenge.serverTodayEpochDay
+        val isSuspended = !myProg?.suspendedUntil.isNullOrBlank()
+        val isWindowClosed = !challenge.isCheckinOpenNow
+        val canCheckIn = !isLoading && !isSuspended && !isWindowClosed
 
         PullToRefreshBox(
             isRefreshing = isLoading,
@@ -171,6 +188,46 @@ fun ChallengeDetailScreen(
             if (detail.leaderboard.isNotEmpty()) {
                 item {
                     PodiumSection(leaderboard = detail.leaderboard.take(3), isEnded = isEnded)
+                }
+            }
+
+            // Description & Check-in Window info chip
+            if (challenge.description.isNotBlank() || challenge.checkinOpenMinute != null) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (challenge.description.isNotBlank()) {
+                            Text(
+                                text = challenge.description,
+                                fontSize = 13.sp,
+                                color = colors.textPrimary
+                            )
+                        }
+                        if (challenge.checkinOpenMinute != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.AccessTime,
+                                    contentDescription = null,
+                                    tint = if (challenge.isCheckinOpenNow) accent else colors.danger,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Check-ins: ${challenge.checkinWindowLabel} (${challenge.timezone})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (challenge.isCheckinOpenNow) colors.textSecondary else colors.danger
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -225,6 +282,60 @@ fun ChallengeDetailScreen(
                             fontSize = 14.sp
                         )
                     } else {
+                        if (isSuspended) {
+                            val untilText = remember(myProg?.suspendedUntil) {
+                                formatSuspendedUntilLocal(myProg?.suspendedUntil)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.danger.copy(alpha = 0.14f))
+                                    .border(1.dp, colors.danger.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Block, null, tint = colors.danger, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "You're suspended from this challenge until $untilText",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.danger
+                                    )
+                                    if (!myProg?.suspensionReason.isNullOrBlank()) {
+                                        Text(
+                                            text = "Reason: ${myProg?.suspensionReason}",
+                                            fontSize = 11.sp,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        } else if (isWindowClosed) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.accent.copy(alpha = 0.12f))
+                                    .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.AccessTime, null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Check-ins are closed right now. Open ${challenge.checkinWindowLabel} (${challenge.timezone}).",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.accent
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+
                         val trackType = TrackingType.entries.firstOrNull { it.name == challenge.trackingType } ?: TrackingType.TICK
                         when (trackType) {
                             TrackingType.TICK -> {
@@ -234,7 +345,7 @@ fun ChallengeDetailScreen(
                                         if (done) onUncheckToday()
                                         else onSubmitProgress(ChallengeProgressRequest(epochDay = todayEpoch, completedCount = 1, isCompleted = true))
                                     },
-                                    enabled = !isLoading,
+                                    enabled = canCheckIn,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (done) colors.surfaceElevated else accent,
                                         contentColor = if (done) colors.textPrimary else Color.Black
@@ -271,9 +382,9 @@ fun ChallengeDetailScreen(
                                                 )
                                             )
                                         },
-                                        enabled = !isLoading && cur > 0
+                                        enabled = canCheckIn && cur > 0
                                     ) {
-                                        Icon(Icons.Rounded.Remove, null, tint = colors.textPrimary)
+                                        Icon(Icons.Rounded.Remove, null, tint = if (canCheckIn && cur > 0) colors.textPrimary else colors.textMuted)
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("$cur / $target ${challenge.countUnit}", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
@@ -290,9 +401,9 @@ fun ChallengeDetailScreen(
                                                 )
                                             )
                                         },
-                                        enabled = !isLoading
+                                        enabled = canCheckIn
                                     ) {
-                                        Icon(Icons.Rounded.Add, null, tint = accent)
+                                        Icon(Icons.Rounded.Add, null, tint = if (canCheckIn) accent else colors.textMuted)
                                     }
                                 }
                             }
@@ -311,7 +422,7 @@ fun ChallengeDetailScreen(
                                             )
                                         )
                                     },
-                                    enabled = !isLoading,
+                                    enabled = canCheckIn,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (done) colors.surfaceElevated else accent,
                                         contentColor = if (done) colors.textPrimary else Color.Black
@@ -343,7 +454,7 @@ fun ChallengeDetailScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .background(colors.surfaceElevated)
-                                                .clickable(enabled = !isLoading) {
+                                                .clickable(enabled = canCheckIn) {
                                                     val next = checkedSet.toMutableSet().apply {
                                                         if (isChk) remove(idx) else add(idx)
                                                     }
@@ -362,16 +473,17 @@ fun ChallengeDetailScreen(
                                             Checkbox(
                                                 checked = isChk,
                                                 onCheckedChange = null,
+                                                enabled = canCheckIn,
                                                 colors = CheckboxDefaults.colors(checkedColor = accent, checkmarkColor = Color.Black)
                                             )
                                             Spacer(Modifier.width(8.dp))
-                                            Text(label, color = colors.textPrimary, fontSize = 14.sp)
+                                            Text(label, color = if (canCheckIn) colors.textPrimary else colors.textMuted, fontSize = 14.sp)
                                         }
                                     }
                                     if (myProg?.todayCompleted == true) {
                                         OutlinedButton(
                                             onClick = onUncheckToday,
-                                            enabled = !isLoading,
+                                            enabled = canCheckIn,
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -476,9 +588,9 @@ fun ChallengeDetailScreen(
                             Icon(Icons.Rounded.LocalFireDepartment, null, tint = colors.accent, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(3.dp))
                             Text(
-                                text = "${row.currentStreak}d streak · ${if (row.todayCompleted) "Done today ✓" else "Pending"}",
+                                text = "${row.currentStreak}d streak · ${if (row.todayCompleted) "Done today ✓" else "Pending"}${if (!row.suspendedUntil.isNullOrBlank()) " · Suspended" else ""}",
                                 fontSize = 11.sp,
-                                color = colors.textSecondary,
+                                color = if (!row.suspendedUntil.isNullOrBlank()) colors.danger else colors.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -492,6 +604,17 @@ fun ChallengeDetailScreen(
             item { Spacer(Modifier.height(28.dp)) }
         }
         } // end PullToRefreshBox
+    }
+
+    if (showEditSheet && detail != null && isCreator && !isEnded) {
+        EditChallengeSheet(
+            challenge = detail.challenge,
+            isLoading = isLoading,
+            onSave = { req ->
+                onUpdateChallenge(req) { showEditSheet = false }
+            },
+            onDismiss = { showEditSheet = false }
+        )
     }
 
     if (showInviteDialog && detail != null) {
@@ -703,4 +826,13 @@ private fun PodiumSlot(
             Icon(Icons.Rounded.EmojiEvents, null, tint = tint, modifier = Modifier.size(22.dp))
         }
     }
+}
+
+private fun formatSuspendedUntilLocal(isoUtc: String?): String {
+    if (isoUtc.isNullOrBlank()) return ""
+    return runCatching {
+        Instant.parse(isoUtc)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))
+    }.getOrElse { isoUtc }
 }

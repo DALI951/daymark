@@ -90,6 +90,8 @@ fun CreateChallengeScreen(
 
     var durationType by remember { mutableStateOf(ChallengeDurationType.ONGOING) }
     var durationDaysStr by remember { mutableStateOf("7") }
+    var checkinOpenMinute by remember { mutableStateOf<Int?>(null) }
+    var checkinCloseMinute by remember { mutableStateOf<Int?>(null) }
     var frequencyType by remember { mutableStateOf(FrequencyType.EVERYDAY) }
     var selectedWeekDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5)) }
     val selectedFriendIds = remember { mutableStateListOf<Long>() }
@@ -430,6 +432,17 @@ fun CreateChallengeScreen(
                 }
             }
 
+            // Check-in Time Window
+            ChallengeWindowSection(
+                openMinute = checkinOpenMinute,
+                closeMinute = checkinCloseMinute,
+                onWindowChange = { o, c ->
+                    checkinOpenMinute = o
+                    checkinCloseMinute = c
+                    validationError = null
+                }
+            )
+
             // Color & Icon quick pickers
             Text("Color & Icon", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
             Row(
@@ -524,6 +537,10 @@ fun CreateChallengeScreen(
                         validationError = "Please enter a challenge title."
                         return@Button
                     }
+                    if (checkinOpenMinute != null && checkinCloseMinute != null && checkinCloseMinute!! <= checkinOpenMinute!!) {
+                        validationError = "Closing time must be after opening time."
+                        return@Button
+                    }
                     val req = CreateChallengeRequest(
                         title = cleanTitle,
                         description = description.trim(),
@@ -540,6 +557,8 @@ fun CreateChallengeScreen(
                         durationType = durationType.name,
                         durationDays = if (durationType == ChallengeDurationType.FIXED) durationDaysStr.toIntOrNull()?.coerceIn(1, 365) ?: 7 else null,
                         timezone = ZoneId.systemDefault().id,
+                        checkinOpenMinute = checkinOpenMinute,
+                        checkinCloseMinute = checkinCloseMinute,
                         inviteFriendIds = selectedFriendIds.toList()
                     )
                     onCreate(req)

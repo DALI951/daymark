@@ -130,10 +130,14 @@ def main():
         _, ok = B.request("POST", f"/challenges/{cid}/progress", {"epochDay": today, "isCompleted": True}, expect_status=200)
         assert ok["challenge"]["isCheckinOpenNow"] is True
         assert ok["myProgress"]["todayCompleted"] is True
+        # Closing window blocks unchecking too
+        A.request("PATCH", f"/challenges/{cid}", {"checkinOpenMinute": closed_win[0], "checkinCloseMinute": closed_win[1]}, expect_status=200)
+        _, wu = B.request("DELETE", f"/challenges/{cid}/progress/today", expect_status=400)
+        assert wu["error"]["code"] == "CHECKIN_WINDOW_CLOSED", wu
         # Back to all day
         _, ad = A.request("PATCH", f"/challenges/{cid}", {"checkinOpenMinute": None, "checkinCloseMinute": None}, expect_status=200)
         assert ad["challenge"]["checkinOpenMinute"] is None and ad["challenge"]["checkinWindowLabel"] == "All day"
-        print("[PASS] 10. Check-in window rejects outside hours, open-ended window & reset to all day")
+        print("[PASS] 10. Check-in window rejects check-in & uncheck outside hours, open-ended window & reset to all day")
 
         # ---------- 11. Per-challenge suspension ----------
         A.request("POST", f"/challenges/{cid}/progress", {"epochDay": today, "isCompleted": True}, expect_status=200)
@@ -146,6 +150,8 @@ def main():
                       {"until": until, "reason": "Checking in without doing it"}, expect_status=200)
         _, sc = C.request("POST", f"/challenges/{cid}/progress", {"epochDay": today, "isCompleted": True}, expect_status=403)
         assert sc["error"]["code"] == "CHECKIN_SUSPENDED", sc
+        _, su = C.request("DELETE", f"/challenges/{cid}/progress/today", expect_status=403)
+        assert su["error"]["code"] == "CHECKIN_SUSPENDED", su
         _, sdet = C.request("GET", f"/challenges/{cid}", expect_status=200)
         assert sdet["myProgress"]["suspendedUntil"] is not None
         assert sdet["myProgress"]["suspensionReason"] == "Checking in without doing it"
