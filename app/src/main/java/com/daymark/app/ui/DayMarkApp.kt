@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -190,9 +191,15 @@ fun DayMarkApp(
         }
     }
 
-    var promptedWalkthrough by remember { mutableStateOf(false) }
-    LaunchedEffect(authGate, uiState.settings.hasCompletedWalkthrough) {
-        if (authGate is AuthGateState.Authenticated && !uiState.settings.hasCompletedWalkthrough && !promptedWalkthrough) {
+    var promptedWalkthrough by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(authGate, uiState.isSettingsLoaded, uiState.settings.hasCompletedWalkthrough) {
+        if (shouldAutoShowWalkthrough(
+                isAuthenticated = authGate is AuthGateState.Authenticated,
+                isSettingsLoaded = uiState.isSettingsLoaded,
+                hasCompletedWalkthrough = uiState.settings.hasCompletedWalkthrough,
+                alreadyPrompted = promptedWalkthrough
+            )
+        ) {
             promptedWalkthrough = true
             if (currentRoute == ScreenRoute.Home) {
                 navigateTo(ScreenRoute.Walkthrough)
@@ -215,7 +222,12 @@ fun DayMarkApp(
                 showThemeSheet -> showThemeSheet = false
                 showLayoutSheet -> showLayoutSheet = false
                 showWidgetsSheet -> showWidgetsSheet = false
-                backStack.size > 1 -> navigateBack()
+                backStack.size > 1 -> {
+                    if (currentRoute == ScreenRoute.Walkthrough) {
+                        viewModel.completeWalkthrough()
+                    }
+                    navigateBack()
+                }
                 activeTab != 0 -> activeTab = 0
             }
         }

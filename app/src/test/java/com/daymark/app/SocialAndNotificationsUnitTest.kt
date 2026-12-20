@@ -9,6 +9,7 @@ import com.daymark.app.data.remote.SyncPushRequest
 import com.daymark.app.data.remote.UpdateChallengeRequest
 import com.daymark.app.data.remote.toSyncPayload
 import com.daymark.app.reminders.GenderedNotificationCopy
+import com.daymark.app.ui.shouldAutoShowWalkthrough
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -186,5 +187,54 @@ class SocialAndNotificationsUnitTest {
         val withEnd = req.copy(checkinOpenMinute = 420, endEpochDay = 20900L).toPatchJson()
         assertTrue(withEnd.contains("\"checkinOpenMinute\":420"))
         assertTrue(withEnd.contains("\"endEpochDay\":20900"))
+    }
+
+    @Test
+    fun walkthroughAutoShowWaitsForSettingsLoadedAndNeverRepeats() {
+        // Race-condition frame: authenticated before DataStore has loaded -> must NOT show
+        assertFalse(
+            shouldAutoShowWalkthrough(
+                isAuthenticated = true,
+                isSettingsLoaded = false,
+                hasCompletedWalkthrough = false,
+                alreadyPrompted = false
+            )
+        )
+        // Returning user after DataStore loaded -> must NOT show
+        assertFalse(
+            shouldAutoShowWalkthrough(
+                isAuthenticated = true,
+                isSettingsLoaded = true,
+                hasCompletedWalkthrough = true,
+                alreadyPrompted = false
+            )
+        )
+        // Brand-new user after DataStore loaded -> SHOULD show once
+        assertTrue(
+            shouldAutoShowWalkthrough(
+                isAuthenticated = true,
+                isSettingsLoaded = true,
+                hasCompletedWalkthrough = false,
+                alreadyPrompted = false
+            )
+        )
+        // Already prompted this session -> must NOT show again
+        assertFalse(
+            shouldAutoShowWalkthrough(
+                isAuthenticated = true,
+                isSettingsLoaded = true,
+                hasCompletedWalkthrough = false,
+                alreadyPrompted = true
+            )
+        )
+        // Unauthenticated -> must NOT show
+        assertFalse(
+            shouldAutoShowWalkthrough(
+                isAuthenticated = false,
+                isSettingsLoaded = true,
+                hasCompletedWalkthrough = false,
+                alreadyPrompted = false
+            )
+        )
     }
 }

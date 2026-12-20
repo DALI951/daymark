@@ -69,10 +69,18 @@ data class DayMarkUiState(
     val categories: List<CategoryEntity> = emptyList(),
     val timelineEvents: List<TimelineEvent> = emptyList(),
     val settings: UserSettings = UserSettings(),
+    val isSettingsLoaded: Boolean = false,
     val selectedCategoryId: Long? = null,
     val today: LocalDate = LocalDate.now(),
     val selectedDate: LocalDate = LocalDate.now()
 )
+
+internal fun shouldAutoShowWalkthrough(
+    isAuthenticated: Boolean,
+    isSettingsLoaded: Boolean,
+    hasCompletedWalkthrough: Boolean,
+    alreadyPrompted: Boolean
+): Boolean = isAuthenticated && isSettingsLoaded && !hasCompletedWalkthrough && !alreadyPrompted
 
 sealed interface AuthGateState {
     data object Loading : AuthGateState
@@ -182,6 +190,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             categories = cats,
             timelineEvents = timeline,
             settings = settings,
+            isSettingsLoaded = true,
             selectedCategoryId = selCat,
             today = today,
             selectedDate = selDate
