@@ -147,6 +147,12 @@ def main():
         admin.request("POST", f"/admin/challenges/{cid}/members/{uid['c']}/suspend",
                       {"until": "2020-01-01T00:00:00Z", "reason": "x"}, expect_status=400)
         admin.request("POST", f"/admin/challenges/{cid}/members/{uid['c']}/suspend",
+                      {"until": 12345, "reason": "x"}, expect_status=400)
+        naive_until = (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
+        _, naive_resp = admin.request("POST", f"/admin/challenges/{cid}/members/{uid['c']}/suspend",
+                      {"until": naive_until, "reason": "Naive UTC check"}, expect_status=200)
+        assert naive_resp["suspendedUntil"] == naive_until.replace(" ", "T") + "Z", naive_resp
+        admin.request("POST", f"/admin/challenges/{cid}/members/{uid['c']}/suspend",
                       {"until": until, "reason": "Checking in without doing it"}, expect_status=200)
         _, sc = C.request("POST", f"/challenges/{cid}/progress", {"epochDay": today, "isCompleted": True}, expect_status=403)
         assert sc["error"]["code"] == "CHECKIN_SUSPENDED", sc

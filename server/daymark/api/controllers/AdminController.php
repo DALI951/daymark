@@ -404,14 +404,17 @@ final class AdminController
         }
 
         $untilRaw = $in['until'] ?? null;
-        if ($untilRaw === null || trim((string)$untilRaw) === '') {
+        if ($untilRaw === null || (is_string($untilRaw) && trim($untilRaw) === '')) {
             $pdo->prepare('UPDATE dm_challenge_members SET suspended_until = NULL, suspension_reason = "" WHERE challenge_id = ? AND user_id = ?')
                 ->execute([$challengeId, $userId]);
             Http::respond(['ok' => true, 'suspendedUntil' => null, 'suspensionReason' => '']);
         }
+        if (!is_string($untilRaw)) {
+            Http::error('INVALID_DATE', 'Invalid suspension end date/time.', 400);
+        }
 
         try {
-            $untilUtc = (new DateTimeImmutable((string)$untilRaw))->setTimezone(new DateTimeZone('UTC'));
+            $untilUtc = (new DateTimeImmutable($untilRaw, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
         } catch (Throwable $e) {
             Http::error('INVALID_DATE', 'Invalid suspension end date/time.', 400);
             return;

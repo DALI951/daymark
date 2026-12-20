@@ -42,6 +42,12 @@
   function logout() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(ADMIN_KEY);
+    resetTargetId = null;
+    managedChallengeId = null;
+    suspendTarget = null;
+    $('resetModal').classList.add('hidden');
+    $('manageChallengeModal').classList.add('hidden');
+    $('suspendMemberModal').classList.add('hidden');
     $('appView').classList.add('hidden');
     $('loginView').classList.remove('hidden');
   }
@@ -515,8 +521,10 @@
     $('manageChallengeModal').classList.remove('hidden');
     try {
       const data = await api(`/admin/challenges/${challengeId}/grid?days=14`);
+      if (managedChallengeId !== challengeId) return;
       renderManageGrid(data);
     } catch (err) {
+      if (managedChallengeId !== challengeId) return;
       $('mcGridWrap').innerHTML = `<div class="error-banner" style="margin:12px;">${escapeHtml(err.message)}</div>`;
     }
   }
@@ -529,23 +537,28 @@
 
   $('mcCloseBtn').addEventListener('click', () => {
     $('manageChallengeModal').classList.add('hidden');
+    $('suspendMemberModal').classList.add('hidden');
     managedChallengeId = null;
+    suspendTarget = null;
     loadChallenges();
   });
 
   $('mcGridWrap').addEventListener('click', async (e) => {
+    const cid = managedChallengeId;
+    if (!cid) return;
+
     const cellBtn = e.target.closest('button[data-toggle-uid]');
-    if (cellBtn && managedChallengeId) {
+    if (cellBtn) {
       const uid = Number(cellBtn.dataset.toggleUid);
       const day = Number(cellBtn.dataset.toggleDay);
       const nextCompleted = cellBtn.dataset.checked !== '1';
       cellBtn.disabled = true;
       try {
-        const res = await api(`/admin/challenges/${managedChallengeId}/checkins`, {
+        const res = await api(`/admin/challenges/${cid}/checkins`, {
           method: 'POST',
           body: JSON.stringify({ userId: uid, epochDay: day, completed: nextCompleted, days: 14 }),
         });
-        if (res.grid) renderManageGrid(res.grid);
+        if (managedChallengeId === cid && res.grid) renderManageGrid(res.grid);
       } catch (err) {
         alert(err.message);
         cellBtn.disabled = false;
@@ -554,25 +567,29 @@
     }
 
     const resetBtn = e.target.closest('button[data-member-reset]');
-    if (resetBtn && managedChallengeId) {
+    if (resetBtn) {
       const uid = Number(resetBtn.dataset.memberReset);
       const name = resetBtn.dataset.memberName || `User #${uid}`;
       if (!confirm(`Reset ALL check-ins and points for ${name} in this challenge? Ranks will be recalculated.`)) return;
+      resetBtn.disabled = true;
       try {
-        await api(`/admin/challenges/${managedChallengeId}/members/${uid}/reset`, { method: 'POST' });
-        const data = await api(`/admin/challenges/${managedChallengeId}/grid?days=14`);
-        renderManageGrid(data);
+        await api(`/admin/challenges/${cid}/members/${uid}/reset`, { method: 'POST' });
+        if (managedChallengeId !== cid) return;
+        const data = await api(`/admin/challenges/${cid}/grid?days=14`);
+        if (managedChallengeId === cid) renderManageGrid(data);
       } catch (err) {
         alert(err.message);
+      } finally {
+        resetBtn.disabled = false;
       }
       return;
     }
 
     const suspBtn = e.target.closest('button[data-member-suspend]');
-    if (suspBtn && managedChallengeId) {
+    if (suspBtn) {
       const uid = Number(suspBtn.dataset.memberSuspend);
       const name = suspBtn.dataset.memberName || `User #${uid}`;
-      suspendTarget = { challengeId: managedChallengeId, userId: uid, name };
+      suspendTarget = { challengeId: cid, userId: uid, name };
       $('smTargetLabel').textContent = `Block ${name} from checking in to "${$('mcTitle').textContent}" until:`;
       $('smUntilInput').value = toDatetimeLocalValue(new Date(Date.now() + 24 * 3600 * 1000));
       $('smReasonInput').value = '';
@@ -581,17 +598,21 @@
     }
 
     const liftBtn = e.target.closest('button[data-member-lift]');
-    if (liftBtn && managedChallengeId) {
+    if (liftBtn) {
       const uid = Number(liftBtn.dataset.memberLift);
+      liftBtn.disabled = true;
       try {
-        await api(`/admin/challenges/${managedChallengeId}/members/${uid}/suspend`, {
+        await api(`/admin/challenges/${cid}/members/${uid}/suspend`, {
           method: 'POST',
           body: JSON.stringify({ until: null }),
         });
-        const data = await api(`/admin/challenges/${managedChallengeId}/grid?days=14`);
-        renderManageGrid(data);
+        if (managedChallengeId !== cid) return;
+        const data = await api(`/admin/challenges/${cid}/grid?days=14`);
+        if (managedChallengeId === cid) renderManageGrid(data);
       } catch (err) {
         alert(err.message);
+      } finally {
+        liftBtn.disabled = false;
       }
     }
   });
@@ -609,7 +630,8 @@
   });
 
   $('smConfirmBtn').addEventListener('click', async () => {
-    if (!suspendTarget) return;
+    const target = suspendTarget;
+    if (!target) return;
     const raw = $('smUntilInput').value;
     if (!raw) {
       alert('Please pick a date and time.');
@@ -620,8 +642,10 @@
       alert('Suspension end time must be in the future.');
       return;
     }
+    const confirmBtn = $('smConfirmBtn');
+    confirmBtn.disabled = true;
     try {
-      await api(`/admin/challenges/${suspendTarget.challengeId}/members/${suspendTarget.userId}/suspend`, {
+      await api(`/admin/challenges/${target.challengeId}/members/${target.userId}/suspend`, {
         method: 'POST',
         body: JSON.stringify({
           until: dt.toISOString(),
@@ -629,12 +653,15 @@
         }),
       });
       $('suspendMemberModal').classList.add('hidden');
-      const cid = suspendTarget.challengeId;
       suspendTarget = null;
-      const data = await api(`/admin/challenges/${cid}/grid?days=14`);
-      renderManageGrid(data);
+      if (managedChallengeId === target.challengeId) {
+        const data = await api(`/admin/challenges/${target.challengeId}/grid?days=14`);
+        if (managedChallengeId === target.challengeId) renderManageGrid(data);
+      }
     } catch (err) {
       alert(err.message);
+    } finally {
+      confirmBtn.disabled = false;
     }
   });
 
