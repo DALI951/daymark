@@ -39,6 +39,11 @@ final class AuthMiddleware
         return $user;
     }
 
+    public static function requireAdmin(): array
+    {
+        return self::requireUser(true);
+    }
+
     public static function formatUser(array $row): array
     {
         $baseUrl = rtrim(Config::get('PUBLIC_BASE_URL', 'https://modali.powerpme.com/daymark'), '/');

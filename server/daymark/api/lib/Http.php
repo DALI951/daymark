@@ -27,6 +27,11 @@ final class Http
         return $decoded;
     }
 
+    public static function jsonBody(): array
+    {
+        return self::jsonInput();
+    }
+
     public static function respond(array $data, int $status = 200): void
     {
         http_response_code($status);
