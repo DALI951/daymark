@@ -20,6 +20,7 @@ release_out/
 *.aab
 .superpowers/
 server/daymark/.env
+server/daymark/.deploy.env
 server/daymark/secrets/
 app/google-services.json
 *.key
