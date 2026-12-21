@@ -820,10 +820,6 @@ final class ChallengesController
                 $pdo->rollBack();
                 Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
             }
-            if (strtoupper((string)$challenge['tracking_type']) === 'APP_USAGE') {
-                $pdo->rollBack();
-                Http::error('AUTO_TRACKED_ONLY', 'Phone Usage challenges are tracked automatically — manual check-in changes are disabled.', 400);
-            }
 
             $challengeTitle = (string)$challenge['title'];
             $serverTodayEpoch = self::todayEpochDayInTz((string)$challenge['timezone']);
