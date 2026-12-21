@@ -593,83 +593,77 @@ final class ChallengesController
             Http::error('CHALLENGE_ENDED', 'Cannot edit a completed challenge.', 400);
         }
 
-        $fields = [];
-        $params = [];
+        $updates = [];
         // Challenge title (name) is intentionally locked after creation; everything else can be edited!
         $newTitle = (string)$c['title'];
-        $currentTracking = strtoupper((string)$c['tracking_type']);
+        $previousTracking = strtoupper((string)$c['tracking_type']);
+        $currentTracking = $previousTracking;
         $currentDuration = strtoupper((string)$c['duration_type']);
 
         if (array_key_exists('description', $in)) {
-            $fields[] = 'description = ?';
-            $params[] = mb_substr((string)$in['description'], 0, 500);
+            $updates['description'] = mb_substr((string)$in['description'], 0, 500);
         }
         if (array_key_exists('iconKey', $in)) {
             $icon = trim((string)$in['iconKey']);
             if ($icon !== '') {
-                $fields[] = 'icon_key = ?';
-                $params[] = substr($icon, 0, 64);
+                $updates['icon_key'] = substr($icon, 0, 64);
             }
         }
         if (array_key_exists('colorHex', $in) && is_numeric($in['colorHex'])) {
-            $fields[] = 'color_hex = ?';
-            $params[] = (int)$in['colorHex'];
+            $updates['color_hex'] = (int)$in['colorHex'];
         }
         if (array_key_exists('habitType', $in)) {
             $ht = strtoupper(trim((string)$in['habitType']));
             if (in_array($ht, ['BUILD', 'QUIT'], true)) {
-                $fields[] = 'habit_type = ?';
-                $params[] = $ht;
+                $updates['habit_type'] = $ht;
             }
         }
         if (array_key_exists('trackingType', $in)) {
             $tt = strtoupper(trim((string)$in['trackingType']));
             if (in_array($tt, ['TICK', 'COUNT', 'TIMER', 'CHECKLIST', 'APP_USAGE'], true)) {
                 $currentTracking = $tt;
-                $fields[] = 'tracking_type = ?';
-                $params[] = $tt;
-                $fields[] = 'verification_source = ?';
-                $params[] = ($tt === 'APP_USAGE') ? 'APP_USAGE' : 'MANUAL';
+                $updates['tracking_type'] = $tt;
+                $updates['verification_source'] = ($tt === 'APP_USAGE') ? 'APP_USAGE' : 'MANUAL';
                 if ($tt === 'APP_USAGE') {
-                    $fields[] = 'habit_type = ?';
-                    $params[] = 'QUIT';
-                    $fields[] = 'scoring_mode = ?';
-                    $params[] = 'LEAST_WINS';
+                    $updates['habit_type'] = 'QUIT';
+                    $updates['scoring_mode'] = 'LEAST_WINS';
+                    $updates['checkin_open_minute'] = null;
+                    $updates['checkin_close_minute'] = null;
+                    if (!isset($c['max_allowed_value']) || $c['max_allowed_value'] === null) {
+                        $updates['max_allowed_value'] = 60;
+                    }
+                    if (trim((string)($c['count_unit'] ?? '')) === '') {
+                        $updates['count_unit'] = 'min';
+                    }
                 }
             }
         }
         if (array_key_exists('scoringMode', $in) && $currentTracking !== 'APP_USAGE') {
             $sm = strtoupper(trim((string)$in['scoringMode']));
             if (in_array($sm, ['SPEED', 'MOST_WINS', 'LEAST_WINS'], true)) {
-                $fields[] = 'scoring_mode = ?';
-                $params[] = $sm;
+                $updates['scoring_mode'] = $sm;
             }
         }
         if (array_key_exists('targetCount', $in) && is_numeric($in['targetCount'])) {
-            $fields[] = 'target_count = ?';
-            $params[] = max(1, (int)$in['targetCount']);
+            $updates['target_count'] = max(1, (int)$in['targetCount']);
         }
         if (array_key_exists('maxAllowedValue', $in)) {
             $rawMax = $in['maxAllowedValue'];
             if ($rawMax === null || $rawMax === '') {
-                $fields[] = 'max_allowed_value = ?';
-                $params[] = ($currentTracking === 'APP_USAGE') ? 60 : null;
+                $updates['max_allowed_value'] = ($currentTracking === 'APP_USAGE') ? 60 : null;
             } elseif (is_numeric($rawMax)) {
-                $fields[] = 'max_allowed_value = ?';
-                $params[] = max(0, min(100000, (int)$rawMax));
+                $updates['max_allowed_value'] = max(0, min(100000, (int)$rawMax));
             }
         }
         if (array_key_exists('countUnit', $in)) {
-            $fields[] = 'count_unit = ?';
-            $params[] = mb_substr(trim((string)$in['countUnit']), 0, 40);
+            $unit = mb_substr(trim((string)$in['countUnit']), 0, 40);
+            $updates['count_unit'] = ($unit === '' && $currentTracking === 'APP_USAGE') ? 'min' : $unit;
         }
         if (array_key_exists('timerTargetMinutes', $in) && is_numeric($in['timerTargetMinutes'])) {
-            $fields[] = 'timer_target_minutes = ?';
-            $params[] = max(1, min(1440, (int)$in['timerTargetMinutes']));
+            $updates['timer_target_minutes'] = max(1, min(1440, (int)$in['timerTargetMinutes']));
         }
         if (array_key_exists('checklistItemsJson', $in) && is_string($in['checklistItemsJson'])) {
-            $fields[] = 'checklist_items_json = ?';
-            $params[] = $in['checklistItemsJson'];
+            $updates['checklist_items_json'] = $in['checklistItemsJson'];
         }
         if (array_key_exists('trackedPackages', $in) && is_array($in['trackedPackages'])) {
             $pkgs = [];
@@ -681,52 +675,46 @@ final class ChallengesController
             if ($currentTracking === 'APP_USAGE' && empty($pkgs)) {
                 $pkgs = MonthlySpecials::SOCIAL_PACKAGES;
             }
-            $fields[] = 'tracked_packages_json = ?';
-            $params[] = json_encode(array_values(array_unique($pkgs))) ?: '[]';
+            $updates['tracked_packages_json'] = json_encode(array_values(array_unique($pkgs))) ?: '[]';
+        } elseif ($currentTracking === 'APP_USAGE' && trim((string)($c['tracked_packages_json'] ?? '')) === '') {
+            $updates['tracked_packages_json'] = json_encode(MonthlySpecials::SOCIAL_PACKAGES) ?: '[]';
         }
         if (array_key_exists('frequencyType', $in)) {
             $ft = substr(trim((string)$in['frequencyType']), 0, 32);
             if ($ft !== '') {
-                $fields[] = 'frequency_type = ?';
-                $params[] = $ft;
+                $updates['frequency_type'] = $ft;
             }
         }
         if (array_key_exists('frequencyDaysCsv', $in)) {
-            $fields[] = 'frequency_days_csv = ?';
-            $params[] = substr(trim((string)$in['frequencyDaysCsv']), 0, 64);
+            $updates['frequency_days_csv'] = substr(trim((string)$in['frequencyDaysCsv']), 0, 64);
         }
         if (array_key_exists('resetCadence', $in)) {
             $rc = strtoupper(trim((string)$in['resetCadence']));
             if (in_array($rc, ['NONE', 'WEEKLY'], true)) {
-                $fields[] = 'reset_cadence = ?';
-                $params[] = $rc;
+                $updates['reset_cadence'] = $rc;
             }
         }
         if (array_key_exists('durationType', $in)) {
             $dt = strtoupper(trim((string)$in['durationType']));
             if (in_array($dt, ['ONGOING', 'FIXED'], true)) {
                 $currentDuration = $dt;
-                $fields[] = 'duration_type = ?';
-                $params[] = $dt;
+                $updates['duration_type'] = $dt;
                 if ($dt === 'ONGOING') {
-                    $fields[] = 'end_epoch_day = ?';
-                    $params[] = null;
+                    $updates['end_epoch_day'] = null;
                 }
             }
         }
 
         $hasOpen = array_key_exists('checkinOpenMinute', $in);
         $hasClose = array_key_exists('checkinCloseMinute', $in);
-        if ($hasOpen || $hasClose) {
+        if (($hasOpen || $hasClose) && $currentTracking !== 'APP_USAGE') {
             $openVal = $hasOpen ? $in['checkinOpenMinute'] : $c['checkin_open_minute'];
             $closeVal = $hasClose
                 ? $in['checkinCloseMinute']
                 : (($hasOpen && ($openVal === null || $openVal === '')) ? null : $c['checkin_close_minute']);
             [$normOpen, $normClose] = ChallengeRules::normalizeWindow($openVal, $closeVal);
-            $fields[] = 'checkin_open_minute = ?';
-            $params[] = $normOpen;
-            $fields[] = 'checkin_close_minute = ?';
-            $params[] = $normClose;
+            $updates['checkin_open_minute'] = $normOpen;
+            $updates['checkin_close_minute'] = $normClose;
         }
 
         if ($currentDuration === 'FIXED' && array_key_exists('endEpochDay', $in) && $in['endEpochDay'] !== null) {
@@ -738,21 +726,42 @@ final class ChallengesController
             if ($newEnd < $todayEpoch || $newEnd > $todayEpoch + 3650) {
                 Http::error('INVALID_END_DATE', 'End date cannot be earlier than today.', 400);
             }
-            $fields[] = 'end_epoch_day = ?';
-            $params[] = $newEnd;
+            $updates['end_epoch_day'] = $newEnd;
         } elseif ($currentDuration === 'FIXED' && array_key_exists('durationDays', $in) && is_numeric($in['durationDays'])) {
             $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
             $days = max(1, min(365, (int)$in['durationDays']));
-            $fields[] = 'end_epoch_day = ?';
-            $params[] = $todayEpoch + $days - 1;
+            $updates['end_epoch_day'] = $todayEpoch + $days - 1;
         }
 
-        if (!empty($fields)) {
+        $trackingChanged = ($currentTracking !== $previousTracking);
+
+        if (!empty($updates)) {
+            $fields = [];
+            $params = [];
+            foreach ($updates as $col => $val) {
+                $fields[] = "{$col} = ?";
+                $params[] = $val;
+            }
             $params[] = $challengeId;
-            $pdo->prepare('UPDATE dm_challenges SET ' . implode(', ', $fields) . ' WHERE id = ?')->execute($params);
             $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
-            if ($currentTracking !== 'APP_USAGE') {
-                self::recalculateDayRanksAndTotals($pdo, $challengeId, $todayEpoch);
+
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('UPDATE dm_challenges SET ' . implode(', ', $fields) . ' WHERE id = ?')->execute($params);
+                if ($trackingChanged) {
+                    // Reset today's check-ins for all members whenever the tracking mode changes
+                    $pdo->prepare('DELETE FROM dm_challenge_checkins WHERE challenge_id = ? AND epoch_day = ?')
+                        ->execute([$challengeId, $todayEpoch]);
+                }
+                if ($trackingChanged || $currentTracking !== 'APP_USAGE') {
+                    self::recalculateDayRanksAndTotals($pdo, $challengeId, $todayEpoch);
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
             }
 
             $mStmt = $pdo->prepare(
@@ -811,6 +820,10 @@ final class ChallengesController
                 $pdo->rollBack();
                 Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
             }
+            if (strtoupper((string)$challenge['tracking_type']) === 'APP_USAGE') {
+                $pdo->rollBack();
+                Http::error('AUTO_TRACKED_ONLY', 'Phone Usage challenges are tracked automatically — manual check-in changes are disabled.', 400);
+            }
 
             $challengeTitle = (string)$challenge['title'];
             $serverTodayEpoch = self::todayEpochDayInTz((string)$challenge['timezone']);
@@ -867,7 +880,7 @@ final class ChallengesController
             if ($trackingType === 'APP_USAGE') {
                 if ($verifiedSource !== 'ANDROID_USAGE_STATS') {
                     $pdo->rollBack();
-                    Http::error('PHONE_VERIFICATION_REQUIRED', 'Social Media Detox reads real phone data automatically — manual check-ins are disabled.', 400);
+                    Http::error('PHONE_VERIFICATION_REQUIRED', 'Phone Usage mode reads real screen time automatically — manual check-ins are disabled.', 400);
                 }
 
                 $exStmt = $pdo->prepare(
@@ -1103,6 +1116,10 @@ final class ChallengesController
                 $pdo->rollBack();
                 Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
             }
+            if (strtoupper((string)$challenge['tracking_type']) === 'APP_USAGE') {
+                $pdo->rollBack();
+                Http::error('AUTO_TRACKED_ONLY', 'Phone Usage challenges are tracked automatically — manual check-in changes are disabled.', 400);
+            }
             $openMin = $challenge['checkin_open_minute'] !== null ? (int)$challenge['checkin_open_minute'] : null;
             $closeMin = $challenge['checkin_close_minute'] !== null ? (int)$challenge['checkin_close_minute'] : null;
             $tzName = (string)$challenge['timezone'];
@@ -1154,6 +1171,10 @@ final class ChallengesController
             if ($challenge['status'] === 'COMPLETED') {
                 $pdo->rollBack();
                 Http::error('CHALLENGE_ENDED', 'This challenge has already finished.', 400);
+            }
+            if (strtoupper((string)$challenge['tracking_type']) === 'APP_USAGE') {
+                $pdo->rollBack();
+                Http::error('AUTO_TRACKED_ONLY', 'Phone Usage challenges are tracked automatically — manual check-in changes are disabled.', 400);
             }
 
             $todayEpoch = self::todayEpochDayInTz((string)$challenge['timezone']);

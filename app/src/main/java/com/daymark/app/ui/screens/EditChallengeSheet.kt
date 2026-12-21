@@ -27,8 +27,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,8 +40,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -50,11 +55,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.daymark.app.data.model.ChallengeDurationType
 import com.daymark.app.data.model.ChallengeResetCadence
 import com.daymark.app.data.model.ChallengeScoringMode
@@ -91,7 +100,22 @@ fun EditChallengeSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var hasUsagePermission by remember { mutableStateOf(SocialUsageTracker.hasUsageAccessPermission(context)) }
+    var showUsagePermissionDialog by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUsagePermission = SocialUsageTracker.hasUsageAccessPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var description by remember(challenge.id) { mutableStateOf(challenge.description) }
     var colorHex by remember(challenge.id) { mutableLongStateOf(challenge.colorHex) }
@@ -156,6 +180,15 @@ fun EditChallengeSheet(
         mutableStateOf((challenge.endEpochDay ?: (challenge.serverTodayEpochDay + 6L)).coerceAtLeast(challenge.serverTodayEpochDay))
     }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val trackingModeChanged = !trackingMode.name.equals(challenge.trackingType, ignoreCase = true)
+
+    // Proactively prompt for Usage Access permission whenever Phone Usage mode is selected without permission
+    LaunchedEffect(trackingMode, hasUsagePermission) {
+        if (trackingMode == ChallengeTrackingMode.APP_USAGE && !hasUsagePermission) {
+            showUsagePermissionDialog = true
+        }
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = colors.accent,
@@ -293,6 +326,10 @@ fun EditChallengeSheet(
                                             habitType = HabitType.QUIT
                                             scoringMode = ChallengeScoringMode.LEAST_WINS
                                             countUnit = "min"
+                                            hasUsagePermission = SocialUsageTracker.hasUsageAccessPermission(context)
+                                            if (!hasUsagePermission) {
+                                                showUsagePermissionDialog = true
+                                            }
                                         }
                                     }
                                     .padding(horizontal = 10.dp, vertical = 11.dp),
@@ -309,6 +346,25 @@ fun EditChallengeSheet(
                         }
                         if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                     }
+                }
+            }
+
+            if (trackingModeChanged) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accent.copy(alpha = 0.14f))
+                        .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Changing tracking mode will reset today's check-ins for all members.",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.accent
+                    )
                 }
             }
 
@@ -330,10 +386,44 @@ fun EditChallengeSheet(
                             Text("Tracked Apps (Combined Limit)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = colors.textPrimary)
                         }
                         Text(
-                            text = "All selected apps combined must stay strictly less than the limit below. Winners are counted automatically at midnight.",
+                            text = "All selected apps combined must stay strictly less than the limit below. No manual check-ins — winners are counted automatically at midnight.",
                             fontSize = 11.sp,
                             color = colors.textSecondary
                         )
+                        if (!hasUsagePermission) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFFF4081).copy(alpha = 0.14f))
+                                    .border(1.dp, Color(0xFFFF4081).copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.PhoneAndroid, null, tint = Color(0xFFFF4081), modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "Phone Usage Access is required for automatic tracking.",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { SocialUsageTracker.openUsageAccessSettings(context) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Grant", color = Color(0xFFFF4081), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "✓ Phone Usage Access granted",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF81C784)
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -702,5 +792,37 @@ fun EditChallengeSheet(
 
             Spacer(Modifier.height(20.dp))
         }
+    }
+
+    if (showUsagePermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showUsagePermissionDialog = false },
+            containerColor = colors.surface,
+            title = {
+                Text("Allow Phone Usage Access", fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+            },
+            text = {
+                Text(
+                    text = "Phone Usage challenges automatically read your real combined screen time directly from Android — manual check-ins are disabled.\n\nTap Grant Permission below, enable Usage Access for DayMark, and come right back!",
+                    color = colors.textSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUsagePermissionDialog = false
+                        SocialUsageTracker.openUsageAccessSettings(context)
+                    }
+                ) {
+                    Text("Grant Permission", color = colors.accent, fontWeight = FontWeight.ExtraBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUsagePermissionDialog = false }) {
+                    Text("Not Now", color = colors.textSecondary)
+                }
+            }
+        )
     }
 }

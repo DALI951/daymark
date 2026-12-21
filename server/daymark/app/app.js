@@ -515,11 +515,14 @@
       const isCreator = Number(c.creatorId) === Number(currentUser?.id);
       const isSuspended = !!(me && me.suspendedUntil);
       const isClosed = !c.isCheckinOpenNow;
-      const canAct = c.status === 'ACTIVE' && !isSuspended && !isClosed;
+      const isAppUsage = String(c.trackingType || '').toUpperCase() === 'APP_USAGE';
+      const canAct = c.status === 'ACTIVE' && !isSuspended && !isClosed && !isAppUsage;
 
       let statusBanner = '';
       if (isSuspended) {
         statusBanner = `<div class="banner-danger">You're suspended from this challenge until ${esc(new Date(me.suspendedUntil).toLocaleString())}${me.suspensionReason ? ' · ' + esc(me.suspensionReason) : ''}</div>`;
+      } else if (isAppUsage && c.status === 'ACTIVE') {
+        statusBanner = `<div class="banner-warn">📱 Phone Usage mode is tracked automatically from your Android device — manual check-ins are disabled.</div>`;
       } else if (isClosed && c.status === 'ACTIVE') {
         statusBanner = `<div class="banner-warn">Check-ins are closed right now. Open ${esc(c.checkinWindowLabel)} (${esc(c.timezone)}).</div>`;
       }
@@ -542,10 +545,10 @@
         ${c.description ? `<p class="muted small" style="margin:8px 0 0;">${esc(c.description)}</p>` : ''}
         ${statusBanner}
         <div style="margin-top:14px;">
-          ${c.status === 'ACTIVE' ? `
+          ${c.status === 'ACTIVE' ? (isAppUsage ? '' : `
             <button id="cdToggleCheck" class="btn ${me?.todayCompleted ? 'btn-ghost' : 'btn-primary'} full" ${canAct ? '' : 'disabled'}>
               ${me?.todayCompleted ? '✓ Done Today · Tap to Undo' : 'Check In & Claim Speed Points'}
-            </button>` : '<div class="pill pill-gold" style="margin-top:8px;">Challenge Finished</div>'}
+            </button>`) : '<div class="pill pill-gold" style="margin-top:8px;">Challenge Finished</div>'}
         </div>
         <div class="row-gap" style="margin-top:10px;">
           <button id="cdShare" class="btn btn-ghost btn-sm" style="flex:1;">Share Invite Link</button>

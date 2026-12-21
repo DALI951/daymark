@@ -875,13 +875,28 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun updateChallenge(challengeId: Long, req: UpdateChallengeRequest, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            val prevTracking = _socialState.value.activeChallengeDetail
+                ?.takeIf { it.challenge.id == challengeId }
+                ?.challenge?.trackingType
             runCatching { api.updateChallenge(challengeId, req) }
                 .onSuccess { det ->
                     _socialState.value = _socialState.value.copy(
                         challengeDetailLoading = false,
                         activeChallengeDetail = det
                     )
-                    notifyUser("Challenge updated!")
+                    val requestedTracking = req.trackingType
+                    val trackingMismatch = !requestedTracking.isNullOrBlank() &&
+                        !det.challenge.trackingType.equals(requestedTracking, ignoreCase = true)
+                    val trackingChanged = prevTracking != null &&
+                        !det.challenge.trackingType.equals(prevTracking, ignoreCase = true)
+                    when {
+                        trackingMismatch -> notifyUser(
+                            "Server did not apply tracking mode (${requestedTracking}); backend update may be pending.",
+                            longToast = true
+                        )
+                        trackingChanged -> notifyUser("Challenge updated! Today's check-ins were reset for the new tracking mode.", longToast = true)
+                        else -> notifyUser("Challenge updated!")
+                    }
                     refreshChallenges()
                     onDone()
                 }
@@ -894,6 +909,17 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun submitChallengeProgress(challengeId: Long, req: ChallengeProgressRequest) {
+        val currentMeta = _socialState.value.activeChallengeDetail
+            ?.takeIf { it.challenge.id == challengeId }
+            ?.challenge
+        val isAppUsage = currentMeta != null && (
+            currentMeta.trackingType.equals("APP_USAGE", ignoreCase = true) ||
+                currentMeta.verificationSource.equals("APP_USAGE", ignoreCase = true)
+            )
+        if (isAppUsage && req.verifiedSource != "ANDROID_USAGE_STATS") {
+            notifyUser("Phone Usage challenges are tracked automatically — manual check-ins are disabled.", longToast = true)
+            return
+        }
         viewModelScope.launch {
             _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
             val prevCompleted = _socialState.value.activeChallengeDetail?.myProgress?.todayCompleted == true
@@ -924,6 +950,17 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun uncheckChallengeToday(challengeId: Long) {
+        val currentMeta = _socialState.value.activeChallengeDetail
+            ?.takeIf { it.challenge.id == challengeId }
+            ?.challenge
+        val isAppUsage = currentMeta != null && (
+            currentMeta.trackingType.equals("APP_USAGE", ignoreCase = true) ||
+                currentMeta.verificationSource.equals("APP_USAGE", ignoreCase = true)
+            )
+        if (isAppUsage) {
+            notifyUser("Phone Usage challenges are tracked automatically — manual check-in changes are disabled.", longToast = true)
+            return
+        }
         viewModelScope.launch {
             _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
             runCatching { api.uncheckChallengeToday(challengeId) }

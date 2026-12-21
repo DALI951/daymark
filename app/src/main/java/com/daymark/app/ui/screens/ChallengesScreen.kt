@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +62,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.daymark.app.data.remote.ChallengeAwardDto
 import com.daymark.app.data.remote.ChallengeSummaryDto
 import com.daymark.app.data.remote.MonthlySpecialDto
@@ -86,8 +91,27 @@ fun ChallengesScreen(
 ) {
     val colors = LocalDayMarkColors.current
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showJoinDialog by remember { mutableStateOf(false) }
     var joinCodeInput by remember { mutableStateOf("") }
+    var hasUsagePermission by remember { mutableStateOf(SocialUsageTracker.hasUsageAccessPermission(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUsagePermission = SocialUsageTracker.hasUsageAccessPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val hasActiveUsageChallenge = remember(active) {
+        active.any {
+            it.trackingType.equals("APP_USAGE", ignoreCase = true) ||
+                it.verificationSource.equals("APP_USAGE", ignoreCase = true)
+        }
+    }
 
     LaunchedEffect(Unit) {
         onRefresh()
@@ -166,6 +190,43 @@ fun ChallengesScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (hasActiveUsageChallenge && !hasUsagePermission) {
+                    item(key = "usage_permission_banner") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFFFF4081).copy(alpha = 0.14f))
+                                .border(1.2.dp, Color(0xFFFF4081).copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                .clickable { SocialUsageTracker.openUsageAccessSettings(context) }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.PhoneAndroid, null, tint = Color(0xFFFF4081), modifier = Modifier.size(22.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Phone Usage Access Needed",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Grant Usage Access so your Phone Usage challenges sync automatically.",
+                                    fontSize = 11.sp,
+                                    color = colors.textSecondary
+                                )
+                            }
+                            Text(
+                                text = "Grant",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                color = Color(0xFFFF4081)
+                            )
+                        }
+                    }
+                }
+
                 // Permanent Special Challenge Modes Library (new mode added each month & kept permanently)
                 val permanentModes = specialModes.ifEmpty {
                     listOf(monthlySpecial ?: defaultLocalMonthlySpecial())

@@ -120,7 +120,6 @@ fun ChallengeDetailScreen(
     var showEditSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showUsagePermDialog by remember { mutableStateOf(false) }
-    var promptedUsagePermOnce by remember(challengeId) { mutableStateOf(false) }
     var removeSubmissionTarget by remember { mutableStateOf<LeaderboardEntryDto?>(null) }
 
     LaunchedEffect(challengeId) {
@@ -222,11 +221,13 @@ fun ChallengeDetailScreen(
         val isSuspended = !myProg?.suspendedUntil.isNullOrBlank()
         val isWindowClosed = !challenge.isCheckinOpenNow
         val canCheckIn = !isLoading && !isSuspended && !isWindowClosed
-        val isAppUsage = challenge.trackingType.equals("APP_USAGE", ignoreCase = true)
+        val isAppUsage = challenge.trackingType.equals("APP_USAGE", ignoreCase = true) ||
+            challenge.verificationSource.equals("APP_USAGE", ignoreCase = true)
         val isLeastWins = challenge.scoringMode.equals("LEAST_WINS", ignoreCase = true)
         val isMostWins = challenge.scoringMode.equals("MOST_WINS", ignoreCase = true)
 
         var usageRefreshTick by remember { mutableIntStateOf(0) }
+        var promptedUsagePermOnce by remember(challenge.id, isAppUsage) { mutableStateOf(false) }
         val lifecycleOwner = LocalLifecycleOwner.current
         DisposableEffect(lifecycleOwner, isAppUsage) {
             if (!isAppUsage) return@DisposableEffect onDispose {}
@@ -239,7 +240,11 @@ fun ChallengeDetailScreen(
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
-        val liveUsage: DailyAppUsageSnapshot? = remember(challenge.id, challenge.trackedPackages, challenge.timezone, usageRefreshTick) {
+        val hasUsagePermission = remember(challenge.id, isAppUsage, usageRefreshTick) {
+            if (!isAppUsage) false else SocialUsageTracker.hasUsageAccessPermission(context)
+        }
+
+        val liveUsage: DailyAppUsageSnapshot? = remember(challenge.id, isAppUsage, challenge.trackedPackages, challenge.timezone, usageRefreshTick, hasUsagePermission) {
             if (!isAppUsage) null
             else {
                 val zone = runCatching { ZoneId.of(challenge.timezone) }.getOrDefault(ZoneId.systemDefault())
@@ -252,15 +257,15 @@ fun ChallengeDetailScreen(
         }
 
         // Proactively ask for Phone Usage Permission OR auto-sync real phone data when viewing an APP_USAGE challenge!
-        LaunchedEffect(challenge.id, isAppUsage, isEnded, liveUsage?.hasPermission, usageRefreshTick) {
+        LaunchedEffect(challenge.id, isAppUsage, isEnded, hasUsagePermission, usageRefreshTick) {
             if (!isAppUsage || isEnded) return@LaunchedEffect
-            val snap = liveUsage ?: return@LaunchedEffect
-            if (!snap.hasPermission) {
+            if (!hasUsagePermission) {
                 if (!promptedUsagePermOnce) {
                     promptedUsagePermOnce = true
                     showUsagePermDialog = true
                 }
             } else {
+                showUsagePermDialog = false
                 onSyncPhoneUsage(
                     todayEpoch,
                     challenge.startEpochDay,
@@ -437,9 +442,13 @@ fun ChallengeDetailScreen(
                             Spacer(Modifier.height(10.dp))
                         }
 
-                        val trackMode = ChallengeTrackingMode.entries.firstOrNull {
-                            it.name.equals(challenge.trackingType, ignoreCase = true)
-                        } ?: ChallengeTrackingMode.TICK
+                        val trackMode = if (isAppUsage) {
+                            ChallengeTrackingMode.APP_USAGE
+                        } else {
+                            ChallengeTrackingMode.entries.firstOrNull {
+                                it.name.equals(challenge.trackingType, ignoreCase = true)
+                            } ?: ChallengeTrackingMode.TICK
+                        }
                         when (trackMode) {
                             ChallengeTrackingMode.APP_USAGE -> {
                                 val snapshot = liveUsage

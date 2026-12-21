@@ -1,7 +1,5 @@
-## New Features
-- Automatic Phone Usage Permission Prompt: DayMark now clearly asks for Usage Access whenever you create or open a Phone Usage / Social Media Detox challenge
-- Permanent Special Challenge Modes Library: every monthly special mode (starting with Social Media Detox) stays permanently in your app
-- Midnight Auto-Counted Social Media Detox: tracks all selected apps combined directly from your phone (no manual check-in!) — stay strictly under the combined daily limit and winners are counted automatically at midnight (00:00)
-- Full Challenge Editing: challenge creators can now edit rules, tracked apps, limits, scoring, schedule, duration, and style anytime (only the challenge name stays locked)
-- Remove Unverified Submissions: challenge creators can remove a member's check-in for today if they didn't actually complete it, immediately recalculating ranks & points
-- New Update Notifications: get notified automatically in the background whenever a new DayMark release is ready to install
+## Fixes & Improvements
+- **Reset Today's Check-Ins on Tracking Mode Change**: Switching a challenge's tracking mode (e.g. Tick -> Phone Usage) now automatically resets today's check-ins and recalculates points cleanly
+- **Strict Automatic Phone Usage Mode**: Manual check-ins and uncheck actions are completely disabled for Phone Usage challenges on both Android and Web — screen time is read automatically from your phone
+- **Instant Phone Usage Permission Prompts**: Selecting Phone Usage while editing a challenge, opening a Phone Usage challenge, or viewing the Challenges tab now immediately prompts you to grant Android Usage Access permission
+- **Backend Tracking Mode Persistence**: Fixed tracking mode updates on the challenge edit endpoint so switching to Phone Usage saves reliably without reverting to Tick
