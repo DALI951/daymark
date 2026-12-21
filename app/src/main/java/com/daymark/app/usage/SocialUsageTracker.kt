@@ -62,10 +62,18 @@ object SocialUsageTracker {
         }
     }
 
-    fun isLimitExceeded(usedMinutes: Int, maxAllowedMinutes: Int?): Boolean {
-        if (maxAllowedMinutes == null) return false
-        return usedMinutes > maxAllowedMinutes
+    /**
+     * All selected apps combined must stay STRICTLY LESS THAN [maxAllowedMinutes].
+     * When [maxAllowedMinutes] is 0, only 0m qualifies.
+     */
+    fun isUnderCombinedLimit(usedMinutes: Int, maxAllowedMinutes: Int?): Boolean {
+        if (maxAllowedMinutes == null) return true
+        if (maxAllowedMinutes <= 0) return usedMinutes <= 0
+        return usedMinutes < maxAllowedMinutes
     }
+
+    fun isLimitExceeded(usedMinutes: Int, maxAllowedMinutes: Int?): Boolean =
+        !isUnderCombinedLimit(usedMinutes, maxAllowedMinutes)
 
     fun hasUsageAccessPermission(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
@@ -104,11 +112,37 @@ object SocialUsageTracker {
     }
 
     /**
-     * Reads exact foreground screen time since local midnight today for the given packages
-     * using Android UsageEvents (with UsageStats fallback for OEM quirks).
+     * Reads exact combined foreground screen time since local midnight today for all selected packages.
      */
     fun readTodayUsage(
         context: Context,
+        trackedPackages: List<String> = DEFAULT_SOCIAL_PACKAGES,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DailyAppUsageSnapshot = readUsageForDate(
+        context = context,
+        date = LocalDate.now(zoneId),
+        trackedPackages = trackedPackages,
+        zoneId = zoneId
+    )
+
+    /**
+     * Reads exact combined foreground screen time for the full day of yesterday (00:00–23:59:59)
+     * so midnight results are calculated accurately on the next day.
+     */
+    fun readYesterdayUsage(
+        context: Context,
+        trackedPackages: List<String> = DEFAULT_SOCIAL_PACKAGES,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DailyAppUsageSnapshot = readUsageForDate(
+        context = context,
+        date = LocalDate.now(zoneId).minusDays(1),
+        trackedPackages = trackedPackages,
+        zoneId = zoneId
+    )
+
+    fun readUsageForDate(
+        context: Context,
+        date: LocalDate,
         trackedPackages: List<String> = DEFAULT_SOCIAL_PACKAGES,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): DailyAppUsageSnapshot {
@@ -126,16 +160,18 @@ object SocialUsageTracker {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return DailyAppUsageSnapshot(true, 0, 0L, emptyMap(), "{}")
 
-        val startOfDayMs = LocalDate.now(zoneId).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val startOfDayMs = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val endOfDayBoundaryMs = date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val nowMs = System.currentTimeMillis()
-        if (nowMs <= startOfDayMs) {
+        val windowEndMs = minOf(nowMs, endOfDayBoundaryMs)
+        if (windowEndMs <= startOfDayMs) {
             return DailyAppUsageSnapshot(true, 0, 0L, emptyMap(), "{}")
         }
 
         val millisByPkg = mutableMapOf<String, Long>()
         val openSinceByPkg = mutableMapOf<String, Long>()
 
-        val events = runCatching { usm.queryEvents(startOfDayMs, nowMs) }.getOrNull()
+        val events = runCatching { usm.queryEvents(startOfDayMs, windowEndMs) }.getOrNull()
         if (events != null) {
             val ev = UsageEvents.Event()
             while (events.hasNextEvent()) {
@@ -143,6 +179,7 @@ object SocialUsageTracker {
                 val pkg = ev.packageName ?: continue
                 if (pkg !in packages) continue
 
+                @Suppress("DEPRECATION")
                 when (ev.eventType) {
                     UsageEvents.Event.ACTIVITY_RESUMED,
                     UsageEvents.Event.MOVE_TO_FOREGROUND -> {
@@ -160,18 +197,17 @@ object SocialUsageTracker {
                     }
                 }
             }
-            // Account for any tracked app still in foreground right now
             for ((pkg, started) in openSinceByPkg) {
-                if (nowMs > started) {
-                    millisByPkg[pkg] = (millisByPkg[pkg] ?: 0L) + (nowMs - started)
+                if (windowEndMs > started) {
+                    millisByPkg[pkg] = (millisByPkg[pkg] ?: 0L) + (windowEndMs - started)
                 }
             }
         }
 
-        // OEM fallback if queryEvents yielded 0ms across all tracked packages
-        if (millisByPkg.values.sum() == 0L) {
+        // OEM fallback if queryEvents returned empty for today
+        if (millisByPkg.values.sum() == 0L && date == LocalDate.now(zoneId)) {
             val stats = runCatching {
-                usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDayMs, nowMs)
+                usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDayMs, windowEndMs)
             }.getOrDefault(emptyList())
             for (s in stats) {
                 if (s.packageName in packages && s.lastTimeUsed >= startOfDayMs && s.totalTimeInForeground > 0L) {
@@ -188,9 +224,10 @@ object SocialUsageTracker {
 
         val totalMs = millisByFriendly.values.sum().coerceAtLeast(0L)
         val totalSeconds = totalMs / 1000L
-        val totalMinutes = ((totalSeconds + 30L) / 60L).toInt().coerceAtLeast(0)
+        // Exact floor minutes across all selected apps combined so 59m59s < 60m and 60m00s >= 60m
+        val totalMinutes = (totalSeconds / 60L).toInt().coerceAtLeast(0)
         val perAppMinutes = millisByFriendly.mapValues { (_, ms) ->
-            (((ms / 1000L) + 30L) / 60L).toInt().coerceAtLeast(0)
+            ((ms / 1000L) / 60L).toInt().coerceAtLeast(0)
         }
         val breakdownJson = runCatching { Json.encodeToString(perAppMinutes) }.getOrDefault("{}")
 

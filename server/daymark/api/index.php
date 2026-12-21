@@ -136,6 +136,9 @@ if (class_exists('ChallengesController')) {
     if ($method === 'DELETE' && preg_match('#^/challenges/(\d+)/progress/today$#', $path, $m)) {
         ChallengesController::uncheckToday((int)$m[1]);
     }
+    if ($method === 'DELETE' && preg_match('#^/challenges/(\d+)/checkins/(\d+)/today$#', $path, $m)) {
+        ChallengesController::creatorRemoveSubmission((int)$m[1], (int)$m[2]);
+    }
 }
 
 // --- Telemetry & Feedback / Roadmap ---

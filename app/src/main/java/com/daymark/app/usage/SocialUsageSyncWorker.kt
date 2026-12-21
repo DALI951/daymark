@@ -22,12 +22,12 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
- * Background WorkManager worker that periodically syncs verified Android UsageStats
- * for active APP_USAGE challenges (e.g. Social Media Detox).
+ * Background WorkManager worker for verified APP_USAGE challenges (e.g. Social Media Detox).
  *
- * Ensures fairness even if a user checks in early and scrolls later:
- * if they exceed the daily limit, the server automatically revokes today's check-in,
- * recalculates the group podium, and this worker notifies the user.
+ * - Automatically syncs today's live combined screen time for all selected apps.
+ * - After midnight (00:00), automatically syncs yesterday's exact 00:00–23:59:59 combined total
+ *   so the backend finalizes yesterday's winners strictly under the preset limit and awards points,
+ *   then notifies the user of their midnight result.
  */
 class SocialUsageSyncWorker(
     appContext: Context,
@@ -39,6 +39,8 @@ class SocialUsageSyncWorker(
         if (app.sessionStore.currentSession() == null) return Result.success()
         if (!SocialUsageTracker.hasUsageAccessPermission(applicationContext)) return Result.success()
 
+        val prefs = applicationContext.getSharedPreferences("daymark_usage_sync", Context.MODE_PRIVATE)
+
         return runCatching {
             val challenges = app.apiClient.getChallenges()
             val usageChallenges = challenges.active.filter {
@@ -49,35 +51,74 @@ class SocialUsageSyncWorker(
                 val detail = runCatching { app.apiClient.getChallengeDetail(summary.id) }.getOrNull() ?: continue
                 val meta = detail.challenge
                 val zone = runCatching { ZoneId.of(meta.timezone) }.getOrDefault(ZoneId.systemDefault())
-                val snapshot = SocialUsageTracker.readTodayUsage(
+                val packages = meta.trackedPackages.ifEmpty { SocialUsageTracker.DEFAULT_SOCIAL_PACKAGES }
+
+                // 1. After midnight: sync yesterday's exact full-day combined usage to finalize winners
+                val yesterdayEpoch = meta.serverTodayEpochDay - 1L
+                val finalKey = "finalized_${meta.id}_$yesterdayEpoch"
+                if (yesterdayEpoch >= meta.startEpochDay && !prefs.getBoolean(finalKey, false)) {
+                    val ySnap = SocialUsageTracker.readYesterdayUsage(
+                        context = applicationContext,
+                        trackedPackages = packages,
+                        zoneId = zone
+                    )
+                    val finalizedDetail = runCatching {
+                        app.apiClient.postChallengeProgress(
+                            challengeId = meta.id,
+                            req = ChallengeProgressRequest(
+                                epochDay = yesterdayEpoch,
+                                completedCount = ySnap.totalMinutes,
+                                metricValue = ySnap.totalMinutes,
+                                isCompleted = false,
+                                verifiedSource = "ANDROID_USAGE_STATS",
+                                usageBreakdownJson = ySnap.breakdownJson,
+                                isAutoSync = true
+                            )
+                        )
+                    }.getOrNull()
+
+                    if (finalizedDetail != null) {
+                        prefs.edit().putBoolean(finalKey, true).apply()
+                        val myId = app.sessionStore.currentSession()?.user?.id ?: 0L
+                        val myRes = finalizedDetail.latestFinalizedResults.firstOrNull { it.userId == myId }
+                        val maxCap = meta.maxAllowedValue ?: 60
+                        val usedStr = SocialUsageTracker.formatDurationMinutes(ySnap.totalMinutes)
+                        val capStr = SocialUsageTracker.formatDurationMinutes(maxCap)
+                        if (myRes != null && myRes.isWinner) {
+                            postUsageNotification(
+                                challengeId = meta.id,
+                                title = "🏆 ${meta.title}: Yesterday Counted!",
+                                body = "Combined usage: $usedStr (under $capStr limit) · Ranked #${myRes.rank ?: 1} (+${myRes.pointsAwarded} pts)!"
+                            )
+                        } else {
+                            postUsageNotification(
+                                challengeId = meta.id,
+                                title = "${meta.title}: Yesterday Counted",
+                                body = "Combined usage was $usedStr (needed strictly under $capStr) · 0 pts. Fresh start today!"
+                            )
+                        }
+                    }
+                }
+
+                // 2. Sync today's live combined screen time (provisional until midnight)
+                val todaySnap = SocialUsageTracker.readTodayUsage(
                     context = applicationContext,
-                    trackedPackages = meta.trackedPackages.ifEmpty { SocialUsageTracker.DEFAULT_SOCIAL_PACKAGES },
+                    trackedPackages = packages,
                     zoneId = zone
                 )
-                val wasCompleted = detail.myProgress?.todayCompleted == true
-                val exceeded = SocialUsageTracker.isLimitExceeded(snapshot.totalMinutes, meta.maxAllowedValue)
-
                 runCatching {
                     app.apiClient.postChallengeProgress(
                         challengeId = meta.id,
                         req = ChallengeProgressRequest(
                             epochDay = meta.serverTodayEpochDay,
-                            completedCount = snapshot.totalMinutes,
-                            metricValue = snapshot.totalMinutes,
-                            isCompleted = wasCompleted && !exceeded,
+                            completedCount = todaySnap.totalMinutes,
+                            metricValue = todaySnap.totalMinutes,
+                            isCompleted = false,
                             verifiedSource = "ANDROID_USAGE_STATS",
-                            usageBreakdownJson = snapshot.breakdownJson,
+                            usageBreakdownJson = todaySnap.breakdownJson,
                             isAutoSync = true
                         )
                     )
-                }.onSuccess {
-                    if (wasCompleted && exceeded && meta.maxAllowedValue != null) {
-                        postUsageNotification(
-                            challengeId = meta.id,
-                            title = "${meta.title}: Daily Limit Reached",
-                            body = "Phone usage hit ${SocialUsageTracker.formatDurationMinutes(snapshot.totalMinutes)} / ${SocialUsageTracker.formatDurationMinutes(meta.maxAllowedValue)} max — today's check-in was paused."
-                        )
-                    }
                 }
             }
             Result.success()
@@ -111,12 +152,12 @@ class SocialUsageSyncWorker(
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
-            val req = PeriodicWorkRequestBuilder<SocialUsageSyncWorker>(30, TimeUnit.MINUTES)
+            val req = PeriodicWorkRequestBuilder<SocialUsageSyncWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 req
             )
         }

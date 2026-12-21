@@ -2,9 +2,10 @@
 declare(strict_types=1);
 
 /**
- * Monthly Special Habit Mode catalog.
- * Rotates a featured verified/themed special challenge every month, starting with
- * Social Media Detox (real Android Instagram & TikTok screen-time tracking, least time wins).
+ * Special Challenge Modes catalog.
+ * Each month introduces a new Special Habit Mode that is added PERMANENTLY to the app,
+ * starting with Social Media Detox (reads combined Android screen time for selected apps;
+ * no manual check-in; winners under the combined cap are counted automatically at midnight).
  */
 final class MonthlySpecials
 {
@@ -16,40 +17,45 @@ final class MonthlySpecials
         'com.zhiliaoapp.musically.go',
     ];
 
+    public static function allPermanentModes(): array
+    {
+        return [
+            [
+                'specialKey' => 'SOCIAL_MEDIA_DETOX',
+                'specialMonth' => '2026-12',
+                'monthLabel' => 'Added Dec 2026 · Permanent',
+                'badge' => 'NEW SPECIAL MODE',
+                'isPermanent' => true,
+                'title' => 'Social Media Detox',
+                'subtitle' => 'Combined Apps Limit · Auto-Counted at Midnight',
+                'description' => 'Reads all selected apps combined (Instagram, TikTok & more) straight from your phone. Stay strictly under the combined daily limit — no manual check-in! Winners are counted automatically at midnight (00:00), and lowest time earns the most points.',
+                'habitType' => 'QUIT',
+                'trackingType' => 'APP_USAGE',
+                'scoringMode' => 'LEAST_WINS',
+                'verificationSource' => 'APP_USAGE',
+                'defaultMaxAllowedMinutes' => 60,
+                'limitPresetsMinutes' => [30, 45, 60, 90, 120],
+                'trackedPackages' => self::SOCIAL_PACKAGES,
+                'trackedAppNames' => ['Instagram', 'TikTok'],
+                'iconKey' => 'phone',
+                'colorHex' => 4294918273, // 0xFFFF4081
+                'durationType' => 'ONGOING',
+                'defaultDurationDays' => 30,
+                'resetCadence' => 'WEEKLY',
+                'rulesSummary' => [
+                    'Reads real combined time across all selected apps directly from your phone',
+                    'No manual check-in — your phone syncs automatically in the background',
+                    'Today is live; results & winners are counted automatically at midnight (00:00)',
+                    'Stay strictly under the combined limit to win — least time gets +10 pts',
+                ],
+                'nextMonthTeaser' => 'Every month adds a new permanent Special Mode to your library!',
+            ],
+        ];
+    }
+
     public static function currentSpotlight(): array
     {
-        $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        $monthKey = $nowUtc->format('Y-m');
-        $monthLabel = $nowUtc->format('F Y');
-
-        return [
-            'specialKey' => 'SOCIAL_MEDIA_DETOX',
-            'specialMonth' => $monthKey,
-            'monthLabel' => $monthLabel,
-            'badge' => 'MONTHLY SPECIAL',
-            'title' => 'Social Media Detox',
-            'subtitle' => 'Instagram & TikTok · Least Time Wins',
-            'description' => 'Reads your real Instagram & TikTok screen time directly from your phone. Stay under the daily limit to check in — whoever spends the least time earns the most points!',
-            'habitType' => 'QUIT',
-            'trackingType' => 'APP_USAGE',
-            'scoringMode' => 'LEAST_WINS',
-            'verificationSource' => 'APP_USAGE',
-            'defaultMaxAllowedMinutes' => 60,
-            'limitPresetsMinutes' => [30, 45, 60, 90, 120],
-            'trackedPackages' => self::SOCIAL_PACKAGES,
-            'trackedAppNames' => ['Instagram', 'TikTok'],
-            'iconKey' => 'phone',
-            'colorHex' => 4294918273, // 0xFFFF4081
-            'durationType' => 'FIXED',
-            'defaultDurationDays' => 30,
-            'resetCadence' => 'WEEKLY',
-            'rulesSummary' => [
-                'Verified directly from your Android phone usage data (Instagram & TikTok)',
-                'Over the daily cap? Check-in is automatically blocked (0 pts)',
-                'Least screen time in the group wins 1st place (+10 pts)',
-                'Background sync re-checks usage so late-night scrolling counts too',
-            ],
-            'nextMonthTeaser' => 'Next month drops a new special challenge mode — stay tuned!',
-        ];
+        $modes = self::allPermanentModes();
+        return $modes[0];
     }
 }
