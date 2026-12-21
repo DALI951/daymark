@@ -1,5 +1,6 @@
 package com.daymark.app.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,15 +18,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,15 +52,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.daymark.app.data.remote.ChallengeAwardDto
 import com.daymark.app.data.remote.ChallengeSummaryDto
+import com.daymark.app.data.remote.MonthlySpecialDto
 import com.daymark.app.ui.theme.HabitIcons
 import com.daymark.app.ui.theme.LocalDayMarkColors
+import com.daymark.app.usage.SocialUsageTracker
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,14 +73,18 @@ fun ChallengesScreen(
     active: List<ChallengeSummaryDto>,
     completed: List<ChallengeSummaryDto>,
     invites: List<ChallengeSummaryDto>,
+    monthlySpecial: MonthlySpecialDto?,
+    myAwards: List<ChallengeAwardDto>,
     isLoading: Boolean,
     onRefresh: () -> Unit,
     onCreateChallenge: () -> Unit,
+    onLaunchMonthlySpecial: (MonthlySpecialDto) -> Unit,
     onJoinByCode: (String) -> Unit,
     onRespondInvite: (challengeId: Long, accept: Boolean) -> Unit,
     onOpenChallenge: (Long) -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    val context = LocalContext.current
     var showJoinDialog by remember { mutableStateOf(false) }
     var joinCodeInput by remember { mutableStateOf("") }
 
@@ -133,7 +147,7 @@ fun ChallengesScreen(
                 }
             }
             Text(
-                text = "1st: 10 pts · 2nd: 7 · 3rd: 5 · 4th+: 2 · No Freezes",
+                text = "Speed · Most Wins · Least Wins · AI Adaptive · Phone Verified",
                 fontSize = 11.sp,
                 color = colors.accent,
                 fontWeight = FontWeight.SemiBold,
@@ -146,106 +160,174 @@ fun ChallengesScreen(
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize()
         ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (invites.isNotEmpty()) {
-                item {
-                    Text("Challenge Invites (${invites.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.accent)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Monthly Special Habit Mode Spotlight Card
+                val special = monthlySpecial ?: defaultLocalMonthlySpecial()
+                item(key = "monthly_special_banner") {
+                    MonthlySpecialSpotlightCard(
+                        special = special,
+                        onLaunch = { onLaunchMonthlySpecial(special) }
+                    )
                 }
-                items(invites, key = { "inv_${it.id}" }) { inv ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.surface)
-                            .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+
+                // My Earned Trophies Shelf (Weekly & Final Challenge Winners)
+                if (myAwards.isNotEmpty()) {
+                    item(key = "my_awards_shelf") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = inv.title,
+                                text = "My Trophies (${myAwards.size})",
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = colors.accent
                             )
-                            Text(
-                                text = "By ${inv.creatorName} · ${inv.trackingType} · ${inv.durationType}",
-                                fontSize = 12.sp,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        IconButton(onClick = { onRespondInvite(inv.id, true) }) {
-                            Icon(Icons.Rounded.Check, contentDescription = "Accept", tint = colors.accent)
-                        }
-                        IconButton(onClick = { onRespondInvite(inv.id, false) }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Decline", tint = colors.danger)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(myAwards.take(10), key = { "aw_${it.id}" }) { award ->
+                                    val medal = when (award.rankPosition) {
+                                        1 -> "🏆"
+                                        2 -> "🥈"
+                                        else -> "🥉"
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(colors.surface)
+                                            .border(1.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                val text = "$medal Won #${award.rankPosition} in \"${award.challengeTitle}\" (${award.periodKey}) with ${award.points} pts on DayMark! 🔥"
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, text)
+                                                }
+                                                context.startActivity(Intent.createChooser(sendIntent, "Share DayMark Trophy"))
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(medal, fontSize = 20.sp)
+                                        Spacer(Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = award.challengeTitle,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp,
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${award.periodKey} · ${award.points} pts · Tap to share",
+                                                fontSize = 10.sp,
+                                                color = colors.textSecondary
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(Icons.Rounded.Share, null, tint = colors.accent, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            item {
-                Text("Active Challenges (${active.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
-            }
-
-            if (active.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(colors.surface)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(Icons.Rounded.EmojiEvents, null, tint = colors.accent, modifier = Modifier.size(40.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text("No Active Challenges Yet", fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Start a Challenge Habit with friends and race for 1st place points every day!",
-                            fontSize = 13.sp,
-                            color = colors.textSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Button(
-                            onClick = onCreateChallenge,
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                            modifier = Modifier.heightIn(min = 44.dp)
+                if (invites.isNotEmpty()) {
+                    item {
+                        Text("Challenge Invites (${invites.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.accent)
+                    }
+                    items(invites, key = { "inv_${it.id}" }) { inv ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colors.surface)
+                                .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Create Challenge", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = inv.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "By ${inv.creatorName} · ${scoringShortLabel(inv.scoringMode)} · ${inv.durationType}",
+                                    fontSize = 12.sp,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = { onRespondInvite(inv.id, true) }) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Accept", tint = colors.accent)
+                            }
+                            IconButton(onClick = { onRespondInvite(inv.id, false) }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Decline", tint = colors.danger)
+                            }
                         }
                     }
                 }
-            } else {
-                items(active, key = { "act_${it.id}" }) { c ->
-                    ChallengeSummaryCard(challenge = c, onClick = { onOpenChallenge(c.id) })
-                }
-            }
 
-            if (completed.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(6.dp))
-                    Text("Completed Challenges (${completed.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textMuted)
+                    Text("Active Challenges (${active.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
                 }
-                items(completed, key = { "done_${it.id}" }) { c ->
-                    ChallengeSummaryCard(challenge = c, onClick = { onOpenChallenge(c.id) })
-                }
-            }
 
-            item { Spacer(Modifier.height(24.dp)) }
-        }
+                if (active.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(colors.surface)
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Rounded.EmojiEvents, null, tint = colors.accent, modifier = Modifier.size(40.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text("No Active Challenges Yet", fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Start any custom habit with AI or try this month's Social Media Detox challenge with friends!",
+                                fontSize = 13.sp,
+                                color = colors.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            Button(
+                                onClick = onCreateChallenge,
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                                modifier = Modifier.heightIn(min = 44.dp)
+                            ) {
+                                Text("Create Any Challenge", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                } else {
+                    items(active, key = { "act_${it.id}" }) { c ->
+                        ChallengeSummaryCard(challenge = c, onClick = { onOpenChallenge(c.id) })
+                    }
+                }
+
+                if (completed.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Completed Challenges (${completed.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textMuted)
+                    }
+                    items(completed, key = { "done_${it.id}" }) { c ->
+                        ChallengeSummaryCard(challenge = c, onClick = { onOpenChallenge(c.id) })
+                    }
+                }
+
+                item { Spacer(Modifier.height(24.dp)) }
+            }
         }
     }
 
@@ -299,6 +381,162 @@ fun ChallengesScreen(
 }
 
 @Composable
+private fun MonthlySpecialSpotlightCard(
+    special: MonthlySpecialDto,
+    onLaunch: () -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    val spotlightAccent = Color(special.colorHex)
+    val gradient = Brush.linearGradient(
+        colors = listOf(
+            spotlightAccent.copy(alpha = 0.22f),
+            Color(0xFF181224),
+            colors.surface
+        )
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(gradient)
+            .border(1.5.dp, spotlightAccent.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(spotlightAccent.copy(alpha = 0.22f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, null, tint = spotlightAccent, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "${special.badge}${if (special.monthLabel.isNotBlank()) " · ${special.monthLabel.uppercase()}" else ""}",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.8.sp,
+                    color = spotlightAccent
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.VerifiedUser,
+                contentDescription = "Phone Verified",
+                tint = spotlightAccent,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(spotlightAccent.copy(alpha = 0.24f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(HabitIcons.resolve(special.iconKey), null, tint = spotlightAccent, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = special.title,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = special.subtitle,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = spotlightAccent
+                )
+            }
+        }
+
+        Text(
+            text = special.description.ifBlank {
+                "Tracks your real Instagram & TikTok time from your phone. Stay under the cap to check in — least hours wins the most points!"
+            },
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = colors.textSecondary
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            SpecialPill("📱 Real Phone Data", spotlightAccent)
+            SpecialPill("🏆 Least Time Wins", colors.accent)
+            SpecialPill("🚫 Blocks Over Cap", Color(0xFFEF5350))
+        }
+
+        Button(
+            onClick = onLaunch,
+            colors = ButtonDefaults.buttonColors(containerColor = spotlightAccent, contentColor = Color.White),
+            shape = RoundedCornerShape(13.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+        ) {
+            Text(
+                text = "Start ${special.title} with Friends",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpecialPill(label: String, tint: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = tint, maxLines = 1, softWrap = false)
+    }
+}
+
+private fun defaultLocalMonthlySpecial(): MonthlySpecialDto = MonthlySpecialDto(
+    specialKey = "SOCIAL_MEDIA_DETOX",
+    specialMonth = "2026-12",
+    monthLabel = "This Month",
+    badge = "MONTHLY SPECIAL",
+    title = "Social Media Detox",
+    subtitle = "Instagram & TikTok · Least Time Wins",
+    description = "Reads your real Instagram & TikTok screen time directly from your phone. Stay under the daily cap to check in — whoever spends the least time earns the most points!",
+    habitType = "QUIT",
+    trackingType = "APP_USAGE",
+    scoringMode = "LEAST_WINS",
+    verificationSource = "APP_USAGE",
+    defaultMaxAllowedMinutes = 60,
+    trackedPackages = SocialUsageTracker.DEFAULT_SOCIAL_PACKAGES,
+    trackedAppNames = listOf("Instagram", "TikTok"),
+    iconKey = "phone",
+    colorHex = 0xFFFF4081L,
+    durationType = "FIXED",
+    defaultDurationDays = 30,
+    resetCadence = "WEEKLY"
+)
+
+private fun scoringShortLabel(mode: String): String = when (mode.uppercase()) {
+    "MOST_WINS" -> "Most Wins"
+    "LEAST_WINS" -> "Least Wins"
+    else -> "Speed Race"
+}
+
+@Composable
 private fun ChallengeSummaryCard(
     challenge: ChallengeSummaryDto,
     onClick: () -> Unit
@@ -327,17 +565,42 @@ private fun ChallengeSummaryCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = challenge.title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!challenge.specialKey.isNullOrBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(accent.copy(alpha = 0.2f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text("SPECIAL", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = accent)
+                        }
+                    }
+                }
+                val tags = buildList {
+                    add("${challenge.memberCount} players")
+                    add(scoringShortLabel(challenge.scoringMode))
+                    if (challenge.trackingType.equals("APP_USAGE", ignoreCase = true)) {
+                        add("📱 Verified")
+                    }
+                    if (challenge.resetCadence.equals("WEEKLY", ignoreCase = true)) {
+                        add("Weekly Reset")
+                    } else if (challenge.checkinOpenMinute != null) {
+                        add(challenge.checkinWindowLabel)
+                    }
+                }
                 Text(
-                    text = challenge.title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val windowSuffix = if (challenge.checkinOpenMinute != null) " · ${challenge.checkinWindowLabel}" else ""
-                Text(
-                    text = "${challenge.memberCount} players · ${challenge.trackingType} · ${challenge.durationType}$windowSuffix",
+                    text = tags.joinToString(" · "),
                     fontSize = 12.sp,
                     color = colors.textSecondary,
                     maxLines = 1,

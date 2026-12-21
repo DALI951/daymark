@@ -84,6 +84,12 @@ class DayMarkApiClient(
         requestRaw("DELETE", "/profile/me", null, auth = true)
     }
 
+    suspend fun getMyAwards(): ProfileAwardsResponse =
+        request("GET", "/profile/awards")
+
+    suspend fun claimReferralCode(friendCode: String): ClaimReferralResponse =
+        request("POST", "/profile/claim-referral", json.encodeToString(ClaimReferralRequest(friendCode)))
+
     // --- Sync ---
 
     suspend fun pushSync(req: SyncPushRequest): SyncPushResponse =
@@ -145,6 +151,9 @@ class DayMarkApiClient(
 
     suspend fun getChallenges(): ChallengesListResponse =
         request("GET", "/challenges")
+
+    suspend fun designChallengeWithAi(prompt: String): AiChallengeDesignResponse =
+        request("POST", "/challenges/ai-design", json.encodeToString(AiChallengeDesignRequest(prompt)))
 
     suspend fun createChallenge(req: CreateChallengeRequest): ChallengeDetailResponse =
         request("POST", "/challenges", json.encodeToString(req))

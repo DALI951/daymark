@@ -66,3 +66,22 @@ enum class ChallengeDurationType(val label: String) {
     ONGOING("Ongoing"),
     FIXED("Fixed Duration")
 }
+
+enum class ChallengeTrackingMode(val label: String, val helperText: String) {
+    TICK("Tick", "Tap once when done for the day."),
+    COUNT("Count", "Log a daily number (reps, pages, cups...)."),
+    TIMER("Timer", "Track daily minutes spent."),
+    CHECKLIST("Checklist", "Complete sub-tasks each day."),
+    APP_USAGE("Phone Usage", "Verified screen time from Android phone data.")
+}
+
+enum class ChallengeScoringMode(val label: String, val shortLabel: String, val helperText: String) {
+    SPEED("Fastest Wins", "Speed", "1st to check in gets +10 pts, 2nd +7, 3rd +5, 4th+ +2."),
+    MOST_WINS("Most Wins", "Most", "Highest amount or time logged today takes 1st place (+10 pts)."),
+    LEAST_WINS("Least Wins", "Least", "Lowest amount or screen time (under cap) takes 1st place (+10 pts).")
+}
+
+enum class ChallengeResetCadence(val label: String) {
+    NONE("Keep Totals"),
+    WEEKLY("Weekly Reset + Trophies")
+}

@@ -169,6 +169,20 @@ final class FriendsController
             Http::error('REQUEST_PENDING', 'Friend request already sent.', 409);
         }
 
+        $usedFriendCode = !empty($in['friendCode']);
+        if ($usedFriendCode && empty($me['referred_by_user_id']) && $targetId !== $meId) {
+            // Auto-reward inviter (+25 pts) & newcomer (+10 pts) once when connecting via invite code
+            try {
+                $refUpd = $pdo->prepare('UPDATE dm_users SET referred_by_user_id = ?, referral_points = referral_points + 10 WHERE id = ? AND referred_by_user_id IS NULL');
+                $refUpd->execute([$targetId, $meId]);
+                if ($refUpd->rowCount() > 0) {
+                    $pdo->prepare('UPDATE dm_users SET referral_points = referral_points + 25 WHERE id = ?')->execute([$targetId]);
+                }
+            } catch (Throwable $e) {
+                // Non-fatal
+            }
+        }
+
         $ins = $pdo->prepare('INSERT INTO dm_friendships (requester_id, addressee_id, status) VALUES (?, ?, "PENDING")');
         $ins->execute([$meId, $targetId]);
         $fid = (int)$pdo->lastInsertId();
@@ -345,7 +359,7 @@ final class FriendsController
         self::assertFriends($pdo, $meId, $friendUserId);
 
         $uStmt = $pdo->prepare(
-            'SELECT id, username, display_name, friend_code, notification_style, last_active_at
+            'SELECT id, username, display_name, friend_code, notification_style, referral_points, last_active_at
              FROM dm_users WHERE id = ? AND is_suspended = 0 LIMIT 1'
         );
         $uStmt->execute([$friendUserId]);
@@ -424,15 +438,35 @@ final class FriendsController
             ];
         }
 
+        $awardsStmt = $pdo->prepare(
+            'SELECT id, challenge_id, period_key, challenge_title, rank_position, points, created_at
+             FROM dm_challenge_awards
+             WHERE user_id = ?
+             ORDER BY created_at DESC, id DESC
+             LIMIT 25'
+        );
+        $awardsStmt->execute([$friendUserId]);
+        $awards = array_map(static fn(array $r) => [
+            'id' => (int)$r['id'],
+            'challengeId' => (int)$r['challenge_id'],
+            'periodKey' => (string)$r['period_key'],
+            'challengeTitle' => (string)$r['challenge_title'],
+            'rankPosition' => (int)$r['rank_position'],
+            'points' => (int)$r['points'],
+            'createdAt' => (string)$r['created_at'],
+        ], $awardsStmt->fetchAll());
+
         Http::respond([
             'friend' => [
                 'userId' => (int)$friend['id'],
                 'username' => $friend['username'],
                 'displayName' => (string)$friend['display_name'],
                 'friendCode' => (string)$friend['friend_code'],
+                'referralPoints' => (int)($friend['referral_points'] ?? 0),
                 'lastActiveAt' => (string)$friend['last_active_at'],
             ],
             'sharedHabits' => $sharedHabits,
+            'awards' => $awards,
         ]);
     }
 

@@ -279,8 +279,10 @@ object HabitIcons {
 
     val categories: List<String> = all.map { it.category }.distinct()
 
-    fun resolve(key: String): ImageVector =
-        all.firstOrNull { it.key == key }?.icon ?: Icons.Rounded.WbSunny
+    fun resolve(key: String): ImageVector = when (key) {
+        "phone" -> Icons.Rounded.PhoneDisabled
+        else -> all.firstOrNull { it.key == key }?.icon ?: Icons.Rounded.WbSunny
+    }
 }
 
 private val DayMarkTypography = Typography(

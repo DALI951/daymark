@@ -53,6 +53,9 @@ object ReleaseNotesParser {
     private fun isInternalOrAdminBullet(text: String): Boolean {
         val lower = text.lowercase()
         return lower.contains("admin") ||
+            lower.contains("admindashboard") ||
+            lower.contains("admin dashboard") ||
+            lower.contains("admin console") ||
             lower.contains("moderation") ||
             lower.contains("telemetry") ||
             lower.contains("analytics") ||

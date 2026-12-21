@@ -10,6 +10,7 @@ import com.daymark.app.domain.HabitRepository
 import com.daymark.app.domain.SyncManager
 import com.daymark.app.reminders.DayMarkFirebaseMessagingService
 import com.daymark.app.reminders.HabitReminderScheduler
+import com.daymark.app.usage.SocialUsageSyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,7 @@ class DayMarkApplication : Application() {
 
         HabitReminderScheduler.ensureChannel(this)
         DayMarkFirebaseMessagingService.ensureSocialChannel(this)
+        SocialUsageSyncWorker.schedulePeriodic(this)
         appScope.launch {
             runCatching { HabitReminderScheduler.rescheduleAll(this@DayMarkApplication) }
         }

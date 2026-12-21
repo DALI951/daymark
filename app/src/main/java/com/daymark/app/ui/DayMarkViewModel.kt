@@ -17,11 +17,14 @@ import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.NotificationStyle
 import com.daymark.app.data.prefs.UserSettings
+import com.daymark.app.data.remote.AiChallengeDesignResponse
 import com.daymark.app.data.remote.ApiException
+import com.daymark.app.data.remote.ChallengeAwardDto
 import com.daymark.app.data.remote.ChallengeDetailResponse
 import com.daymark.app.data.remote.ChallengeProgressRequest
 import com.daymark.app.data.remote.ChallengeSummaryDto
 import com.daymark.app.data.remote.CreateChallengeRequest
+import com.daymark.app.data.remote.MonthlySpecialDto
 import com.daymark.app.data.remote.UpdateChallengeRequest
 import com.daymark.app.data.remote.FeedbackSubmitRequest
 import com.daymark.app.data.remote.FriendItemDto
@@ -40,6 +43,8 @@ import com.daymark.app.security.AppLockManager
 import com.daymark.app.ui.screens.HabitTemplate
 import com.daymark.app.update.AppUpdateManager
 import com.daymark.app.update.UpdateCheckState
+import com.daymark.app.usage.SocialUsageSyncWorker
+import com.daymark.app.usage.SocialUsageTracker
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -105,6 +110,12 @@ data class SocialUiState(
     val activeChallenges: List<ChallengeSummaryDto> = emptyList(),
     val completedChallenges: List<ChallengeSummaryDto> = emptyList(),
     val challengeInvites: List<ChallengeSummaryDto> = emptyList(),
+    val monthlySpecial: MonthlySpecialDto? = null,
+    val aiDesigning: Boolean = false,
+    val aiDesignResult: AiChallengeDesignResponse? = null,
+    val aiDesignError: String? = null,
+    val myAwards: List<ChallengeAwardDto> = emptyList(),
+    val referredCount: Int = 0,
     val challengeDetailLoading: Boolean = false,
     val activeChallengeDetail: ChallengeDetailResponse? = null,
     val pendingInviteCode: String? = null,
@@ -638,7 +649,8 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                         challengesLoading = false,
                         activeChallenges = resp.active,
                         completedChallenges = resp.completed,
-                        challengeInvites = resp.invites
+                        challengeInvites = resp.invites,
+                        monthlySpecial = resp.monthlySpecial ?: _socialState.value.monthlySpecial
                     )
                 }
                 .onFailure { err ->
@@ -646,6 +658,114 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                     _socialState.value = _socialState.value.copy(challengesLoading = false)
                 }
         }
+    }
+
+    fun designChallengeWithAi(prompt: String, onDesigned: (AiChallengeDesignResponse) -> Unit = {}) {
+        val clean = prompt.trim()
+        if (clean.length < 3) {
+            _socialState.value = _socialState.value.copy(aiDesignError = "Describe your habit idea first.")
+            return
+        }
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(aiDesigning = true, aiDesignError = null)
+            runCatching { api.designChallengeWithAi(clean) }
+                .onSuccess { res ->
+                    _socialState.value = _socialState.value.copy(
+                        aiDesigning = false,
+                        aiDesignResult = res,
+                        aiDesignError = null
+                    )
+                    onDesigned(res)
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(
+                        aiDesigning = false,
+                        aiDesignError = err.message ?: "Could not adapt challenge right now."
+                    )
+                }
+        }
+    }
+
+    fun clearAiDesignState() {
+        _socialState.value = _socialState.value.copy(aiDesignResult = null, aiDesignError = null, aiDesigning = false)
+    }
+
+    fun refreshMyAwards() {
+        viewModelScope.launch {
+            runCatching { api.getMyAwards() }
+                .onSuccess { res ->
+                    _socialState.value = _socialState.value.copy(
+                        myAwards = res.awards,
+                        referredCount = res.referredCount
+                    )
+                }
+                .onFailure { handlePossibleSuspension(it) }
+        }
+    }
+
+    fun claimReferralCode(code: String) {
+        val clean = code.trim().uppercase()
+        if (clean.length < 4) {
+            notifyUser("Enter a valid friend invite code")
+            return
+        }
+        viewModelScope.launch {
+            runCatching { api.claimReferralCode(clean) }
+                .onSuccess { res ->
+                    res.user?.let { fresh ->
+                        sessionStore.updateUser(fresh)
+                        if (_authGate.value is AuthGateState.Authenticated) {
+                            _authGate.value = AuthGateState.Authenticated(fresh)
+                        }
+                    }
+                    notifyUser("Code applied! +${res.yourBonusPoints} pts for you & +${res.inviterPointsAwarded} pts for ${res.inviterName} 🎉", longToast = true)
+                    refreshMyAwards()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    notifyUser(err.message ?: "Could not apply invite code", longToast = true)
+                }
+        }
+    }
+
+    fun submitVerifiedAppUsageCheckIn(
+        challengeId: Long,
+        epochDay: Long,
+        trackedPackages: List<String>,
+        timezone: String,
+        maxAllowedMinutes: Int?,
+        markComplete: Boolean
+    ) {
+        val zone = runCatching { java.time.ZoneId.of(timezone) }.getOrDefault(java.time.ZoneId.systemDefault())
+        val snapshot = SocialUsageTracker.readTodayUsage(
+            context = app,
+            trackedPackages = trackedPackages.ifEmpty { SocialUsageTracker.DEFAULT_SOCIAL_PACKAGES },
+            zoneId = zone
+        )
+        if (!snapshot.hasPermission) {
+            notifyUser("Allow Usage Access first so DayMark can verify your real phone screen time.", longToast = true)
+            SocialUsageTracker.openUsageAccessSettings(app)
+            return
+        }
+        if (markComplete && SocialUsageTracker.isLimitExceeded(snapshot.totalMinutes, maxAllowedMinutes)) {
+            val usedLabel = SocialUsageTracker.formatDurationMinutes(snapshot.totalMinutes)
+            val capLabel = SocialUsageTracker.formatDurationMinutes(maxAllowedMinutes ?: 0)
+            notifyUser("Limit exceeded ($usedLabel / $capLabel max) — check-in is blocked today!", longToast = true)
+        }
+        SocialUsageSyncWorker.schedulePeriodic(app)
+        submitChallengeProgress(
+            challengeId = challengeId,
+            req = ChallengeProgressRequest(
+                epochDay = epochDay,
+                completedCount = snapshot.totalMinutes,
+                metricValue = snapshot.totalMinutes,
+                isCompleted = markComplete,
+                verifiedSource = "ANDROID_USAGE_STATS",
+                usageBreakdownJson = snapshot.breakdownJson,
+                isAutoSync = !markComplete
+            )
+        )
     }
 
     fun createChallenge(req: CreateChallengeRequest, onCreated: (Long) -> Unit) {
@@ -742,7 +862,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                     handlePossibleSuspension(err)
                     _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
                     notifyUser(err.message ?: "Check-in failed", longToast = true)
-                    if (err is ApiException && (err.errorCode == "CHECKIN_SUSPENDED" || err.errorCode == "CHECKIN_WINDOW_CLOSED")) {
+                    if (err is ApiException && (err.errorCode == "CHECKIN_SUSPENDED" || err.errorCode == "CHECKIN_WINDOW_CLOSED" || err.errorCode == "LIMIT_EXCEEDED")) {
                         loadChallengeDetail(challengeId)
                     }
                 }
@@ -765,7 +885,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                     handlePossibleSuspension(err)
                     _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
                     notifyUser(err.message ?: "Could not uncheck", longToast = true)
-                    if (err is ApiException && (err.errorCode == "CHECKIN_SUSPENDED" || err.errorCode == "CHECKIN_WINDOW_CLOSED")) {
+                    if (err is ApiException && (err.errorCode == "CHECKIN_SUSPENDED" || err.errorCode == "CHECKIN_WINDOW_CLOSED" || err.errorCode == "LIMIT_EXCEEDED")) {
                         loadChallengeDetail(challengeId)
                     }
                 }

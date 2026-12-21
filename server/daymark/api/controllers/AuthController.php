@@ -148,8 +148,11 @@ final class AuthController
 
     private static function respondWithSession(PDO $pdo, int $userId, int $status): void
     {
+        SchemaUpgrader::ensure($pdo);
         $stmt = $pdo->prepare(
-            'SELECT id, email, username, display_name, friend_code, notification_style, profile_completed, is_admin, is_suspended, created_at, last_active_at
+            'SELECT id, email, username, display_name, friend_code, notification_style,
+                    referral_points, referred_by_user_id,
+                    profile_completed, is_admin, is_suspended, created_at, last_active_at
              FROM dm_users WHERE id = ? LIMIT 1'
         );
         $stmt->execute([$userId]);

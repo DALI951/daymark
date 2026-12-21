@@ -51,7 +51,22 @@ final class ChallengesController
             'active' => $active,
             'completed' => $completed,
             'invites' => $invites,
+            'monthlySpecial' => MonthlySpecials::currentSpotlight(),
         ]);
+    }
+
+    public static function monthlySpecial(): void
+    {
+        AuthMiddleware::requireUser();
+        Http::respond(['special' => MonthlySpecials::currentSpotlight()]);
+    }
+
+    public static function aiDesign(): void
+    {
+        AuthMiddleware::requireUser();
+        $in = Http::jsonInput();
+        $prompt = trim((string)($in['prompt'] ?? ''));
+        Http::respond(ChallengeAiDesigner::design($prompt));
     }
 
     public static function create(): void
@@ -70,13 +85,69 @@ final class ChallengesController
             $habitType = 'BUILD';
         }
         $trackingType = strtoupper(trim((string)($in['trackingType'] ?? 'TICK')));
-        if (!in_array($trackingType, ['TICK', 'COUNT', 'TIMER', 'CHECKLIST'], true)) {
+        if (!in_array($trackingType, ['TICK', 'COUNT', 'TIMER', 'CHECKLIST', 'APP_USAGE'], true)) {
             $trackingType = 'TICK';
         }
         $durationType = strtoupper(trim((string)($in['durationType'] ?? 'ONGOING')));
         if (!in_array($durationType, ['ONGOING', 'FIXED'], true)) {
             $durationType = 'ONGOING';
         }
+        $scoringMode = strtoupper(trim((string)($in['scoringMode'] ?? 'SPEED')));
+        if (!in_array($scoringMode, ['SPEED', 'MOST_WINS', 'LEAST_WINS'], true)) {
+            $scoringMode = 'SPEED';
+        }
+        $resetCadence = strtoupper(trim((string)($in['resetCadence'] ?? 'NONE')));
+        if (!in_array($resetCadence, ['NONE', 'WEEKLY'], true)) {
+            $resetCadence = 'NONE';
+        }
+        $verificationSource = strtoupper(trim((string)($in['verificationSource'] ?? ($trackingType === 'APP_USAGE' ? 'APP_USAGE' : 'MANUAL'))));
+        if (!in_array($verificationSource, ['MANUAL', 'APP_USAGE'], true)) {
+            $verificationSource = 'MANUAL';
+        }
+        if ($trackingType === 'APP_USAGE') {
+            $verificationSource = 'APP_USAGE';
+            $scoringMode = 'LEAST_WINS';
+            $habitType = 'QUIT';
+        }
+
+        $maxAllowedValue = null;
+        if (isset($in['maxAllowedValue']) && $in['maxAllowedValue'] !== '' && is_numeric($in['maxAllowedValue'])) {
+            $v = (int)$in['maxAllowedValue'];
+            if ($v >= 0 && $v <= 100000) {
+                $maxAllowedValue = $v;
+            }
+        }
+        if ($trackingType === 'APP_USAGE' && $maxAllowedValue === null) {
+            $maxAllowedValue = 60;
+        }
+
+        $trackedPackages = [];
+        if (is_array($in['trackedPackages'] ?? null)) {
+            foreach ($in['trackedPackages'] as $pkg) {
+                if (is_string($pkg) && preg_match('/^[a-zA-Z0-9._]{3,80}$/', $pkg)) {
+                    $trackedPackages[] = $pkg;
+                }
+            }
+        } elseif (is_string($in['trackedPackagesJson'] ?? null)) {
+            $dec = json_decode($in['trackedPackagesJson'], true);
+            if (is_array($dec)) {
+                foreach ($dec as $pkg) {
+                    if (is_string($pkg) && preg_match('/^[a-zA-Z0-9._]{3,80}$/', $pkg)) {
+                        $trackedPackages[] = $pkg;
+                    }
+                }
+            }
+        }
+        if ($trackingType === 'APP_USAGE' && empty($trackedPackages)) {
+            $trackedPackages = MonthlySpecials::SOCIAL_PACKAGES;
+        }
+        $trackedPackagesJson = json_encode(array_values(array_unique($trackedPackages))) ?: '[]';
+
+        $specialMonth = isset($in['specialMonth']) && is_string($in['specialMonth']) && trim($in['specialMonth']) !== ''
+            ? substr(trim($in['specialMonth']), 0, 16) : null;
+        $specialKey = isset($in['specialKey']) && is_string($in['specialKey']) && trim($in['specialKey']) !== ''
+            ? substr(strtoupper(trim($in['specialKey'])), 0, 48) : null;
+        $aiPrompt = mb_substr(trim((string)($in['aiPrompt'] ?? '')), 0, 300);
         $tzName = trim((string)($in['timezone'] ?? 'UTC'));
         try {
             new DateTimeZone($tzName);
@@ -107,11 +178,13 @@ final class ChallengesController
             $ins = $pdo->prepare(
                 'INSERT INTO dm_challenges (
                     creator_id, title, description, icon_key, color_hex, habit_type,
-                    tracking_type, target_count, count_unit, timer_target_minutes, checklist_items_json,
+                    tracking_type, target_count, max_allowed_value, count_unit, timer_target_minutes, checklist_items_json,
                     frequency_type, frequency_days_csv, target_days_per_period, period_unit,
-                    duration_type, start_epoch_day, end_epoch_day, timezone,
+                    duration_type, reset_cadence, scoring_mode, verification_source, tracked_packages_json,
+                    special_month, special_key, ai_prompt,
+                    start_epoch_day, end_epoch_day, timezone,
                     checkin_open_minute, checkin_close_minute, status, invite_code
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "ACTIVE", ?)'
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "ACTIVE", ?)'
             );
             $ins->execute([
                 $meId,
@@ -122,7 +195,8 @@ final class ChallengesController
                 $habitType,
                 $trackingType,
                 max(1, (int)($in['targetCount'] ?? 1)),
-                mb_substr((string)($in['countUnit'] ?? ''), 0, 40),
+                $maxAllowedValue,
+                mb_substr((string)($in['countUnit'] ?? ($trackingType === 'APP_USAGE' ? 'min' : '')), 0, 40),
                 max(1, (int)($in['timerTargetMinutes'] ?? 15)),
                 is_string($in['checklistItemsJson'] ?? null) ? $in['checklistItemsJson'] : '[]',
                 substr((string)($in['frequencyType'] ?? 'EVERYDAY'), 0, 32),
@@ -130,6 +204,13 @@ final class ChallengesController
                 max(1, (int)($in['targetDaysPerPeriod'] ?? 3)),
                 substr((string)($in['periodUnit'] ?? 'WEEK'), 0, 24),
                 $durationType,
+                $resetCadence,
+                $scoringMode,
+                $verificationSource,
+                $trackedPackagesJson,
+                $specialMonth,
+                $specialKey,
+                $aiPrompt,
                 $todayEpoch,
                 $endEpoch,
                 $tzName,
@@ -646,13 +727,112 @@ final class ChallengesController
             $completedCount = max(0, (int)($in['completedCount'] ?? 0));
             $completedChecklistJson = is_string($in['completedChecklistJson'] ?? null) ? $in['completedChecklistJson'] : '[]';
             $timerSeconds = max(0, (int)($in['timerSecondsSpent'] ?? 0));
+            $isAutoSync = !empty($in['isAutoSync']);
+            $verifiedSource = strtoupper(trim((string)($in['verifiedSource'] ?? 'MANUAL')));
+            if (!in_array($verifiedSource, ['MANUAL', 'ANDROID_USAGE_STATS'], true)) {
+                $verifiedSource = 'MANUAL';
+            }
+            $usageBreakdownJson = null;
+            if (is_string($in['usageBreakdownJson'] ?? null) && trim($in['usageBreakdownJson']) !== '') {
+                $usageBreakdownJson = substr(trim($in['usageBreakdownJson']), 0, 1000);
+            }
 
-            // Determine completion strictly server-side from actual progress for COUNT/TIMER/CHECKLIST
             $trackingType = (string)$challenge['tracking_type'];
-            if ($trackingType === 'COUNT') {
-                $isCompleted = $completedCount >= max(1, (int)$challenge['target_count']);
+            $scoringMode = strtoupper((string)($challenge['scoring_mode'] ?? 'SPEED'));
+            $maxAllowed = ($challenge['max_allowed_value'] !== null) ? (int)$challenge['max_allowed_value'] : null;
+
+            // Compute metricValue cleanly for ranking (MOST_WINS / LEAST_WINS) and limit checks
+            if (isset($in['metricValue']) && is_numeric($in['metricValue'])) {
+                $metricValue = max(0, (int)$in['metricValue']);
+            } elseif ($trackingType === 'COUNT') {
+                $metricValue = $completedCount;
             } elseif ($trackingType === 'TIMER') {
-                $isCompleted = $timerSeconds >= max(1, (int)$challenge['timer_target_minutes']) * 60;
+                $metricValue = (int)floor($timerSeconds / 60);
+            } else {
+                $metricValue = $completedCount;
+            }
+
+            if ($trackingType === 'APP_USAGE') {
+                if ($verifiedSource !== 'ANDROID_USAGE_STATS') {
+                    $pdo->rollBack();
+                    Http::error('PHONE_VERIFICATION_REQUIRED', 'This challenge requires verified Android phone usage access.', 400);
+                }
+                $completedCount = $metricValue;
+            }
+
+            $existingStmt = $pdo->prepare(
+                'SELECT id, is_completed, checked_in_at FROM dm_challenge_checkins
+                 WHERE challenge_id = ? AND user_id = ? AND epoch_day = ? LIMIT 1'
+            );
+            $existingStmt->execute([$challengeId, $meId, $serverTodayEpoch]);
+            $existing = $existingStmt->fetch();
+            $wasCompleted = $existing && (int)$existing['is_completed'] === 1;
+
+            // Hard daily limit enforcement for APP_USAGE or LEAST_WINS with max_allowed_value
+            $limitExceeded = $maxAllowed !== null
+                && ($trackingType === 'APP_USAGE' || $scoringMode === 'LEAST_WINS')
+                && $metricValue > $maxAllowed;
+
+            if ($limitExceeded) {
+                // Record the observed value and REVOKE any earlier check-in for today!
+                if ($existing) {
+                    $pdo->prepare(
+                        'UPDATE dm_challenge_checkins
+                         SET completed_count = ?, completed_checklist_json = ?, timer_seconds_spent = ?,
+                             metric_value = ?, verified_source = ?, usage_breakdown_json = ?,
+                             is_completed = 0, rank_order = NULL, points_awarded = 0, checked_in_at = NULL
+                         WHERE id = ?'
+                    )->execute([
+                        $completedCount, $completedChecklistJson, $timerSeconds,
+                        $metricValue, $verifiedSource, $usageBreakdownJson,
+                        (int)$existing['id'],
+                    ]);
+                } else {
+                    $pdo->prepare(
+                        'INSERT INTO dm_challenge_checkins (
+                            challenge_id, user_id, epoch_day, completed_count, completed_checklist_json,
+                            timer_seconds_spent, metric_value, verified_source, usage_breakdown_json,
+                            is_completed, rank_order, points_awarded, checked_in_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 0, NULL)'
+                    )->execute([
+                        $challengeId, $meId, $serverTodayEpoch, $completedCount, $completedChecklistJson,
+                        $timerSeconds, $metricValue, $verifiedSource, $usageBreakdownJson,
+                    ]);
+                }
+                self::recalculateDayRanksAndTotals($pdo, $challengeId, $serverTodayEpoch);
+                $pdo->commit();
+
+                if ($isAutoSync) {
+                    Http::respond(self::buildChallengeDetail($pdo, $challengeId, $meId));
+                }
+                $unitLabel = trim((string)($challenge['count_unit'] ?? ''));
+                if ($unitLabel === '' && ($trackingType === 'APP_USAGE' || $trackingType === 'TIMER')) {
+                    $unitLabel = 'min';
+                }
+                $suffix = $unitLabel !== '' ? (' ' . $unitLabel) : '';
+                Http::error(
+                    'LIMIT_EXCEEDED',
+                    "Daily limit exceeded ({$metricValue}{$suffix} / {$maxAllowed}{$suffix} max). Check-in blocked for today.",
+                    400
+                );
+            }
+
+            // Determine completion strictly server-side from actual progress
+            if ($trackingType === 'APP_USAGE') {
+                // Background sync preserves completion status if already checked in; manual check-in completes when under cap
+                $isCompleted = $isAutoSync ? $wasCompleted : !empty($in['isCompleted']);
+            } elseif ($trackingType === 'COUNT') {
+                if ($scoringMode === 'LEAST_WINS') {
+                    $isCompleted = !empty($in['isCompleted']);
+                } else {
+                    $isCompleted = $completedCount >= max(1, (int)$challenge['target_count']);
+                }
+            } elseif ($trackingType === 'TIMER') {
+                if ($scoringMode === 'LEAST_WINS') {
+                    $isCompleted = !empty($in['isCompleted']);
+                } else {
+                    $isCompleted = $timerSeconds >= max(1, (int)$challenge['timer_target_minutes']) * 60;
+                }
             } elseif ($trackingType === 'CHECKLIST') {
                 $items = json_decode((string)$challenge['checklist_items_json'], true);
                 $checked = json_decode($completedChecklistJson, true);
@@ -667,18 +847,11 @@ final class ChallengesController
                 }
                 $completedChecklistJson = json_encode(array_keys($validChecked));
                 $completedCount = count($validChecked);
+                $metricValue = $completedCount;
                 $isCompleted = $itemCount > 0 && $completedCount >= $itemCount;
             } else {
                 $isCompleted = !empty($in['isCompleted']);
             }
-
-            $existingStmt = $pdo->prepare(
-                'SELECT id, is_completed, checked_in_at FROM dm_challenge_checkins
-                 WHERE challenge_id = ? AND user_id = ? AND epoch_day = ? LIMIT 1'
-            );
-            $existingStmt->execute([$challengeId, $meId, $serverTodayEpoch]);
-            $existing = $existingStmt->fetch();
-            $wasCompleted = $existing && (int)$existing['is_completed'] === 1;
 
             if ($isCompleted) {
                 $nowMicro = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
@@ -689,16 +862,25 @@ final class ChallengesController
                     $pdo->prepare(
                         'UPDATE dm_challenge_checkins
                          SET completed_count = ?, completed_checklist_json = ?, timer_seconds_spent = ?,
+                             metric_value = ?, verified_source = ?, usage_breakdown_json = ?,
                              is_completed = 1, checked_in_at = ?
                          WHERE id = ?'
-                    )->execute([$completedCount, $completedChecklistJson, $timerSeconds, $checkedAt, (int)$existing['id']]);
+                    )->execute([
+                        $completedCount, $completedChecklistJson, $timerSeconds,
+                        $metricValue, $verifiedSource, $usageBreakdownJson,
+                        $checkedAt, (int)$existing['id'],
+                    ]);
                 } else {
                     $pdo->prepare(
                         'INSERT INTO dm_challenge_checkins (
                             challenge_id, user_id, epoch_day, completed_count, completed_checklist_json,
-                            timer_seconds_spent, is_completed, checked_in_at
-                         ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
-                    )->execute([$challengeId, $meId, $serverTodayEpoch, $completedCount, $completedChecklistJson, $timerSeconds, $nowMicro]);
+                            timer_seconds_spent, metric_value, verified_source, usage_breakdown_json,
+                            is_completed, checked_in_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)'
+                    )->execute([
+                        $challengeId, $meId, $serverTodayEpoch, $completedCount, $completedChecklistJson,
+                        $timerSeconds, $metricValue, $verifiedSource, $usageBreakdownJson, $nowMicro,
+                    ]);
                 }
                 if (!$wasCompleted) {
                     $newlyCompleted = true;
@@ -709,16 +891,25 @@ final class ChallengesController
                     $pdo->prepare(
                         'UPDATE dm_challenge_checkins
                          SET completed_count = ?, completed_checklist_json = ?, timer_seconds_spent = ?,
+                             metric_value = ?, verified_source = ?, usage_breakdown_json = ?,
                              is_completed = 0, rank_order = NULL, points_awarded = 0, checked_in_at = NULL
                          WHERE id = ?'
-                    )->execute([$completedCount, $completedChecklistJson, $timerSeconds, (int)$existing['id']]);
+                    )->execute([
+                        $completedCount, $completedChecklistJson, $timerSeconds,
+                        $metricValue, $verifiedSource, $usageBreakdownJson,
+                        (int)$existing['id'],
+                    ]);
                 } else {
                     $pdo->prepare(
                         'INSERT INTO dm_challenge_checkins (
                             challenge_id, user_id, epoch_day, completed_count, completed_checklist_json,
-                            timer_seconds_spent, is_completed, rank_order, points_awarded, checked_in_at
-                         ) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, 0, NULL)'
-                    )->execute([$challengeId, $meId, $serverTodayEpoch, $completedCount, $completedChecklistJson, $timerSeconds]);
+                            timer_seconds_spent, metric_value, verified_source, usage_breakdown_json,
+                            is_completed, rank_order, points_awarded, checked_in_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 0, NULL)'
+                    )->execute([
+                        $challengeId, $meId, $serverTodayEpoch, $completedCount, $completedChecklistJson,
+                        $timerSeconds, $metricValue, $verifiedSource, $usageBreakdownJson,
+                    ]);
                 }
             }
 
@@ -789,11 +980,25 @@ final class ChallengesController
 
     public static function recalculateDayRanksAndTotals(PDO $pdo, int $challengeId, int $epochDay): array
     {
+        $metaStmt = $pdo->prepare('SELECT scoring_mode, reset_cadence, timezone FROM dm_challenges WHERE id = ? LIMIT 1');
+        $metaStmt->execute([$challengeId]);
+        $meta = $metaStmt->fetch() ?: [];
+        $scoringMode = strtoupper((string)($meta['scoring_mode'] ?? 'SPEED'));
+        $resetCadence = strtoupper((string)($meta['reset_cadence'] ?? 'NONE'));
+        $tzName = (string)($meta['timezone'] ?? 'UTC');
+
+        $orderSql = 'checked_in_at ASC, id ASC';
+        if ($scoringMode === 'MOST_WINS') {
+            $orderSql = 'metric_value DESC, checked_in_at ASC, id ASC';
+        } elseif ($scoringMode === 'LEAST_WINS') {
+            $orderSql = 'metric_value ASC, checked_in_at ASC, id ASC';
+        }
+
         $rowsStmt = $pdo->prepare(
-            'SELECT id, user_id
+            "SELECT id, user_id
              FROM dm_challenge_checkins
              WHERE challenge_id = ? AND epoch_day = ? AND is_completed = 1
-             ORDER BY checked_in_at ASC, id ASC'
+             ORDER BY {$orderSql}"
         );
         $rowsStmt->execute([$challengeId, $epochDay]);
         $completedRows = $rowsStmt->fetchAll();
@@ -808,16 +1013,30 @@ final class ChallengesController
             $rank++;
         }
 
-        // Keep every member's cached total_points exact
-        $pdo->prepare(
-            'UPDATE dm_challenge_members cm
-             SET total_points = COALESCE((
-                 SELECT SUM(cc.points_awarded)
-                 FROM dm_challenge_checkins cc
-                 WHERE cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id AND cc.is_completed = 1
-             ), 0)
-             WHERE cm.challenge_id = ?'
-        )->execute([$challengeId]);
+        // Keep every member's cached total_points exact (weekly season window if WEEKLY cadence)
+        if ($resetCadence === 'WEEKLY') {
+            $weekStart = self::currentWeekStartEpochInTz($tzName);
+            $pdo->prepare(
+                'UPDATE dm_challenge_members cm
+                 SET total_points = COALESCE((
+                     SELECT SUM(cc.points_awarded)
+                     FROM dm_challenge_checkins cc
+                     WHERE cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id
+                       AND cc.is_completed = 1 AND cc.epoch_day >= ?
+                 ), 0)
+                 WHERE cm.challenge_id = ?'
+            )->execute([$weekStart, $challengeId]);
+        } else {
+            $pdo->prepare(
+                'UPDATE dm_challenge_members cm
+                 SET total_points = COALESCE((
+                     SELECT SUM(cc.points_awarded)
+                     FROM dm_challenge_checkins cc
+                     WHERE cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id AND cc.is_completed = 1
+                 ), 0)
+                 WHERE cm.challenge_id = ?'
+            )->execute([$challengeId]);
+        }
 
         return $ranksByUser;
     }
@@ -877,7 +1096,9 @@ final class ChallengesController
                     cc.is_completed AS today_completed, cc.rank_order AS today_rank,
                     cc.points_awarded AS today_points, cc.checked_in_at AS today_checked_in_at,
                     cc.completed_count AS today_count, cc.completed_checklist_json AS today_checklist_json,
-                    cc.timer_seconds_spent AS today_timer_seconds
+                    cc.timer_seconds_spent AS today_timer_seconds,
+                    cc.metric_value AS today_metric_value, cc.verified_source AS today_verified_source,
+                    cc.usage_breakdown_json AS today_usage_breakdown_json
              FROM dm_challenge_members cm
              JOIN dm_users u ON u.id = cm.user_id
              LEFT JOIN dm_challenge_checkins cc
@@ -934,6 +1155,9 @@ final class ChallengesController
                 'todayCount' => (int)($m['today_count'] ?? 0),
                 'todayChecklistJson' => $m['today_checklist_json'] ?? '[]',
                 'todayTimerSeconds' => (int)($m['today_timer_seconds'] ?? 0),
+                'todayMetricValue' => (int)($m['today_metric_value'] ?? 0),
+                'todayVerifiedSource' => (string)($m['today_verified_source'] ?? 'MANUAL'),
+                'todayUsageBreakdownJson' => $m['today_usage_breakdown_json'],
                 'suspendedUntil' => $suspIso,
                 'suspensionReason' => $suspIso !== null ? (string)($m['suspension_reason'] ?? '') : '',
             ];
@@ -959,6 +1183,34 @@ final class ChallengesController
         $inviteCode = self::ensureChallengeInviteCode($pdo, $c);
         $baseUrl = rtrim(Config::get('PUBLIC_BASE_URL', 'https://modali.powerpme.com/daymark'), '/');
 
+        $trackedPkgs = json_decode((string)($c['tracked_packages_json'] ?? '[]'), true);
+        if (!is_array($trackedPkgs)) {
+            $trackedPkgs = [];
+        }
+
+        $awardsStmt = $pdo->prepare(
+            'SELECT a.id, a.challenge_id, a.user_id, a.period_key, a.challenge_title, a.rank_position, a.points, a.created_at,
+                    u.display_name, u.username
+             FROM dm_challenge_awards a
+             JOIN dm_users u ON u.id = a.user_id
+             WHERE a.challenge_id = ?
+             ORDER BY a.created_at DESC, a.rank_position ASC
+             LIMIT 12'
+        );
+        $awardsStmt->execute([$challengeId]);
+        $recentAwards = array_map(static fn(array $r) => [
+            'id' => (int)$r['id'],
+            'challengeId' => (int)$r['challenge_id'],
+            'userId' => (int)$r['user_id'],
+            'displayName' => (string)$r['display_name'],
+            'username' => $r['username'],
+            'periodKey' => (string)$r['period_key'],
+            'challengeTitle' => (string)$r['challenge_title'],
+            'rankPosition' => (int)$r['rank_position'],
+            'points' => (int)$r['points'],
+            'createdAt' => (string)$r['created_at'],
+        ], $awardsStmt->fetchAll());
+
         return [
             'challenge' => [
                 'id' => (int)$c['id'],
@@ -971,6 +1223,7 @@ final class ChallengesController
                 'habitType' => (string)$c['habit_type'],
                 'trackingType' => (string)$c['tracking_type'],
                 'targetCount' => (int)$c['target_count'],
+                'maxAllowedValue' => isset($c['max_allowed_value']) && $c['max_allowed_value'] !== null ? (int)$c['max_allowed_value'] : null,
                 'countUnit' => (string)$c['count_unit'],
                 'timerTargetMinutes' => (int)$c['timer_target_minutes'],
                 'checklistItemsJson' => (string)$c['checklist_items_json'],
@@ -979,6 +1232,12 @@ final class ChallengesController
                 'targetDaysPerPeriod' => (int)$c['target_days_per_period'],
                 'periodUnit' => (string)$c['period_unit'],
                 'durationType' => (string)$c['duration_type'],
+                'resetCadence' => (string)($c['reset_cadence'] ?? 'NONE'),
+                'scoringMode' => (string)($c['scoring_mode'] ?? 'SPEED'),
+                'verificationSource' => (string)($c['verification_source'] ?? 'MANUAL'),
+                'trackedPackages' => $trackedPkgs,
+                'specialMonth' => $c['special_month'] ?? null,
+                'specialKey' => $c['special_key'] ?? null,
                 'startEpochDay' => (int)$c['start_epoch_day'],
                 'endEpochDay' => $c['end_epoch_day'] !== null ? (int)$c['end_epoch_day'] : null,
                 'timezone' => $tzName,
@@ -996,6 +1255,7 @@ final class ChallengesController
             'myProgress' => $myMember,
             'leaderboard' => $leaderboard,
             'todayRace' => $todayRace,
+            'recentAwards' => $recentAwards,
         ];
     }
 
@@ -1049,9 +1309,15 @@ final class ChallengesController
             'habitType' => (string)$c['habit_type'],
             'trackingType' => (string)$c['tracking_type'],
             'targetCount' => (int)$c['target_count'],
+            'maxAllowedValue' => isset($c['max_allowed_value']) && $c['max_allowed_value'] !== null ? (int)$c['max_allowed_value'] : null,
             'countUnit' => (string)$c['count_unit'],
             'timerTargetMinutes' => (int)$c['timer_target_minutes'],
             'durationType' => (string)$c['duration_type'],
+            'resetCadence' => (string)($c['reset_cadence'] ?? 'NONE'),
+            'scoringMode' => (string)($c['scoring_mode'] ?? 'SPEED'),
+            'verificationSource' => (string)($c['verification_source'] ?? 'MANUAL'),
+            'specialKey' => $c['special_key'] ?? null,
+            'specialMonth' => $c['special_month'] ?? null,
             'startEpochDay' => (int)$c['start_epoch_day'],
             'endEpochDay' => $c['end_epoch_day'] !== null ? (int)$c['end_epoch_day'] : null,
             'serverTodayEpochDay' => $todayEpoch,
@@ -1076,14 +1342,100 @@ final class ChallengesController
 
     public static function syncChallengeLifecycle(PDO $pdo, array $c): array
     {
+        $cid = (int)$c['id'];
+        $tz = (string)($c['timezone'] ?? 'UTC');
+        $resetCadence = strtoupper((string)($c['reset_cadence'] ?? 'NONE'));
+
+        // Weekly Season Rollover: snapshot previous week's top 3 awards and reset current week's total_points cleanly
+        if ($resetCadence === 'WEEKLY' && $c['status'] === 'ACTIVE') {
+            $weekStart = self::currentWeekStartEpochInTz($tz);
+            $prevWeekStart = $weekStart - 7;
+            $prevWeekEnd = $weekStart - 1;
+            $prevPeriodKey = self::isoWeekKeyForEpoch($prevWeekStart);
+
+            $chkAw = $pdo->prepare('SELECT 1 FROM dm_challenge_awards WHERE challenge_id = ? AND period_key = ? LIMIT 1');
+            $chkAw->execute([$cid, $prevPeriodKey]);
+            if (!$chkAw->fetch()) {
+                $prevWinners = $pdo->prepare(
+                    'SELECT cc.user_id, SUM(cc.points_awarded) AS pts
+                     FROM dm_challenge_checkins cc
+                     WHERE cc.challenge_id = ? AND cc.is_completed = 1 AND cc.epoch_day BETWEEN ? AND ?
+                     GROUP BY cc.user_id
+                     HAVING pts > 0
+                     ORDER BY pts DESC
+                     LIMIT 3'
+                );
+                $prevWinners->execute([$cid, $prevWeekStart, $prevWeekEnd]);
+                $rows = $prevWinners->fetchAll();
+                if (!empty($rows)) {
+                    $title = (string)($c['title'] ?? 'Weekly Challenge');
+                    $insAw = $pdo->prepare(
+                        'INSERT IGNORE INTO dm_challenge_awards (challenge_id, user_id, period_key, challenge_title, rank_position, points)
+                         VALUES (?, ?, ?, ?, ?, ?)'
+                    );
+                    $pos = 1;
+                    foreach ($rows as $wr) {
+                        $insAw->execute([$cid, (int)$wr['user_id'], $prevPeriodKey, mb_substr($title, 0, 160), $pos++, (int)$wr['pts']]);
+                    }
+                }
+            }
+            // Keep weekly totals strictly scoped to the current ISO week
+            $pdo->prepare(
+                'UPDATE dm_challenge_members cm
+                 SET total_points = COALESCE((
+                     SELECT SUM(cc.points_awarded)
+                     FROM dm_challenge_checkins cc
+                     WHERE cc.challenge_id = cm.challenge_id AND cc.user_id = cm.user_id
+                       AND cc.is_completed = 1 AND cc.epoch_day >= ?
+                 ), 0)
+                 WHERE cm.challenge_id = ?'
+            )->execute([$weekStart, $cid]);
+        }
+
         if ($c['status'] === 'ACTIVE' && $c['duration_type'] === 'FIXED' && $c['end_epoch_day'] !== null) {
-            $todayEpoch = self::todayEpochDayInTz((string)$c['timezone']);
+            $todayEpoch = self::todayEpochDayInTz($tz);
             if ($todayEpoch > (int)$c['end_epoch_day']) {
-                $pdo->prepare('UPDATE dm_challenges SET status = "COMPLETED" WHERE id = ?')->execute([(int)$c['id']]);
+                $pdo->prepare('UPDATE dm_challenges SET status = "COMPLETED" WHERE id = ?')->execute([$cid]);
                 $c['status'] = 'COMPLETED';
+
+                // Snapshot final podium awards
+                $topStmt = $pdo->prepare(
+                    'SELECT user_id, total_points FROM dm_challenge_members
+                     WHERE challenge_id = ? AND status = "ACCEPTED" AND total_points > 0
+                     ORDER BY total_points DESC, joined_at ASC LIMIT 3'
+                );
+                $topStmt->execute([$cid]);
+                $insAw = $pdo->prepare(
+                    'INSERT IGNORE INTO dm_challenge_awards (challenge_id, user_id, period_key, challenge_title, rank_position, points)
+                     VALUES (?, ?, "FINAL", ?, ?, ?)'
+                );
+                $pos = 1;
+                foreach ($topStmt->fetchAll() as $wr) {
+                    $insAw->execute([$cid, (int)$wr['user_id'], mb_substr((string)($c['title'] ?? 'Challenge'), 0, 160), $pos++, (int)$wr['total_points']]);
+                }
             }
         }
         return $c;
+    }
+
+    public static function currentWeekStartEpochInTz(string $tzName): int
+    {
+        try {
+            $tz = new DateTimeZone($tzName);
+        } catch (Throwable $e) {
+            $tz = new DateTimeZone('UTC');
+        }
+        $now = new DateTimeImmutable('now', $tz);
+        $dow = (int)$now->format('N'); // 1=Mon..7=Sun
+        $monday = $now->modify('-' . ($dow - 1) . ' days');
+        $dateOnly = new DateTimeImmutable($monday->format('Y-m-d') . ' 00:00:00', new DateTimeZone('UTC'));
+        return (int)floor($dateOnly->getTimestamp() / 86400);
+    }
+
+    private static function isoWeekKeyForEpoch(int $epochDay): string
+    {
+        $dt = new DateTimeImmutable('@' . ($epochDay * 86400), new DateTimeZone('UTC'));
+        return $dt->format('o-\WW');
     }
 
     public static function todayEpochDayInTz(string $tzName): int

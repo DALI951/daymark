@@ -7,6 +7,9 @@ require_once __DIR__ . '/lib/Http.php';
 require_once __DIR__ . '/lib/Jwt.php';
 require_once __DIR__ . '/lib/AuthMiddleware.php';
 require_once __DIR__ . '/lib/ChallengeRules.php';
+require_once __DIR__ . '/lib/SchemaUpgrader.php';
+require_once __DIR__ . '/lib/MonthlySpecials.php';
+require_once __DIR__ . '/lib/ChallengeAiDesigner.php';
 
 if (is_file(__DIR__ . '/lib/NotificationTemplates.php')) {
     require_once __DIR__ . '/lib/NotificationTemplates.php';
@@ -66,6 +69,8 @@ if ($method === 'POST' && $path === '/profile/setup') { ProfileController::setup
 if ($method === 'PATCH' && $path === '/profile/me') { ProfileController::updateMe(); }
 if ($method === 'DELETE' && $path === '/profile/me') { ProfileController::deleteMe(); }
 if ($method === 'POST' && $path === '/profile/device-token') { ProfileController::registerDeviceToken(); }
+if ($method === 'GET' && $path === '/profile/awards') { ProfileController::awards(); }
+if ($method === 'POST' && $path === '/profile/claim-referral') { ProfileController::claimReferral(); }
 
 // --- Sync ---
 if (class_exists('SyncController')) {
@@ -101,6 +106,8 @@ if (class_exists('FriendsController')) {
 // --- Challenges & Leaderboards ---
 if (class_exists('ChallengesController')) {
     if ($method === 'GET' && $path === '/challenges') { ChallengesController::listAll(); }
+    if ($method === 'GET' && $path === '/challenges/monthly-special') { ChallengesController::monthlySpecial(); }
+    if ($method === 'POST' && $path === '/challenges/ai-design') { ChallengesController::aiDesign(); }
     if ($method === 'POST' && $path === '/challenges') { ChallengesController::create(); }
     if ($method === 'GET' && preg_match('#^/challenges/invite/([A-Za-z0-9_-]+)$#', $path, $m)) {
         ChallengesController::previewByInviteCode((string)$m[1]);

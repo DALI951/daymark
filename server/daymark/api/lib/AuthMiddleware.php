@@ -15,8 +15,11 @@ final class AuthMiddleware
         }
         $userId = (int)$claims['sub'];
         $pdo = Db::pdo();
+        SchemaUpgrader::ensure($pdo);
         $stmt = $pdo->prepare(
-            'SELECT id, email, username, display_name, friend_code, notification_style, profile_completed, is_admin, is_suspended, created_at, last_active_at
+            'SELECT id, email, username, display_name, friend_code, notification_style,
+                    referral_points, referred_by_user_id,
+                    profile_completed, is_admin, is_suspended, created_at, last_active_at
              FROM dm_users WHERE id = ? LIMIT 1'
         );
         $stmt->execute([$userId]);
@@ -55,6 +58,8 @@ final class AuthMiddleware
             'friendCode' => (string)$row['friend_code'],
             'inviteUrl' => $baseUrl . '/invite/' . rawurlencode((string)$row['friend_code']),
             'notificationStyle' => (string)$row['notification_style'],
+            'referralPoints' => (int)($row['referral_points'] ?? 0),
+            'hasClaimedReferral' => !empty($row['referred_by_user_id']),
             'profileCompleted' => (int)$row['profile_completed'] === 1,
             'isAdmin' => (int)$row['is_admin'] === 1,
             'isSuspended' => (int)$row['is_suspended'] === 1,

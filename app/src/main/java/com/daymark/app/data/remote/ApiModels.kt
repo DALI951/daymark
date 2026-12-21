@@ -29,6 +29,8 @@ data class UserDto(
     val friendCode: String = "",
     val inviteUrl: String = "",
     val notificationStyle: String = NotificationStyle.MALE.name,
+    val referralPoints: Int = 0,
+    val hasClaimedReferral: Boolean = false,
     val profileCompleted: Boolean = false,
     val isAdmin: Boolean = false,
     val isSuspended: Boolean = false
@@ -290,13 +292,50 @@ data class FriendProfileHeaderDto(
     val username: String? = null,
     val displayName: String = "",
     val friendCode: String = "",
+    val referralPoints: Int = 0,
     val lastActiveAt: String = ""
+)
+
+@Serializable
+data class ChallengeAwardDto(
+    val id: Long = 0L,
+    val challengeId: Long = 0L,
+    val userId: Long = 0L,
+    val displayName: String = "",
+    val username: String? = null,
+    val periodKey: String = "",
+    val challengeTitle: String = "",
+    val rankPosition: Int = 1,
+    val points: Int = 0,
+    val createdAt: String = ""
+)
+
+@Serializable
+data class ProfileAwardsResponse(
+    val awards: List<ChallengeAwardDto> = emptyList(),
+    val referralPoints: Int = 0,
+    val referredCount: Int = 0
+)
+
+@Serializable
+data class ClaimReferralRequest(
+    val friendCode: String
+)
+
+@Serializable
+data class ClaimReferralResponse(
+    val ok: Boolean = true,
+    val inviterName: String = "",
+    val inviterPointsAwarded: Int = 25,
+    val yourBonusPoints: Int = 10,
+    val user: UserDto? = null
 )
 
 @Serializable
 data class FriendProfileResponse(
     val friend: FriendProfileHeaderDto,
-    val sharedHabits: List<FriendSharedHabitDto> = emptyList()
+    val sharedHabits: List<FriendSharedHabitDto> = emptyList(),
+    val awards: List<ChallengeAwardDto> = emptyList()
 )
 
 // --- Challenges & Leaderboards ---
@@ -310,9 +349,15 @@ data class ChallengeSummaryDto(
     val habitType: String = "BUILD",
     val trackingType: String = "TICK",
     val targetCount: Int = 1,
+    val maxAllowedValue: Int? = null,
     val countUnit: String = "",
     val timerTargetMinutes: Int = 15,
     val durationType: String = "ONGOING",
+    val resetCadence: String = "NONE",
+    val scoringMode: String = "SPEED",
+    val verificationSource: String = "MANUAL",
+    val specialKey: String? = null,
+    val specialMonth: String? = null,
     val startEpochDay: Long = 0L,
     val endEpochDay: Long? = null,
     val serverTodayEpochDay: Long = 0L,
@@ -335,10 +380,72 @@ data class ChallengeSummaryDto(
 )
 
 @Serializable
+data class MonthlySpecialDto(
+    val specialKey: String = "SOCIAL_MEDIA_DETOX",
+    val specialMonth: String = "",
+    val monthLabel: String = "",
+    val badge: String = "MONTHLY SPECIAL",
+    val title: String = "Social Media Detox",
+    val subtitle: String = "Instagram & TikTok · Least Time Wins",
+    val description: String = "",
+    val habitType: String = "QUIT",
+    val trackingType: String = "APP_USAGE",
+    val scoringMode: String = "LEAST_WINS",
+    val verificationSource: String = "APP_USAGE",
+    val defaultMaxAllowedMinutes: Int = 60,
+    val limitPresetsMinutes: List<Int> = listOf(30, 45, 60, 90, 120),
+    val trackedPackages: List<String> = emptyList(),
+    val trackedAppNames: List<String> = listOf("Instagram", "TikTok"),
+    val iconKey: String = "phone",
+    val colorHex: Long = 0xFFFF4081L,
+    val durationType: String = "FIXED",
+    val defaultDurationDays: Int = 30,
+    val resetCadence: String = "WEEKLY",
+    val rulesSummary: List<String> = emptyList(),
+    val nextMonthTeaser: String = ""
+)
+
+@Serializable
+data class AiChallengeDesignRequest(
+    val prompt: String
+)
+
+@Serializable
+data class AiChallengeBlueprintDto(
+    val title: String = "",
+    val description: String = "",
+    val habitType: String = "BUILD",
+    val trackingType: String = "TICK",
+    val scoringMode: String = "SPEED",
+    val targetCount: Int = 1,
+    val maxAllowedValue: Int? = null,
+    val countUnit: String = "",
+    val timerTargetMinutes: Int = 15,
+    val checklistItems: List<String> = emptyList(),
+    val verificationSource: String = "MANUAL",
+    val trackedPackages: List<String> = emptyList(),
+    val durationType: String = "ONGOING",
+    val durationDays: Int? = null,
+    val resetCadence: String = "NONE",
+    val checkinOpenMinute: Int? = null,
+    val checkinCloseMinute: Int? = null,
+    val iconKey: String = "trophy",
+    val colorHex: Long = 0xFFFFD600L
+)
+
+@Serializable
+data class AiChallengeDesignResponse(
+    val blueprint: AiChallengeBlueprintDto,
+    val poweredBy: String = "smart_engine",
+    val reasoning: String = ""
+)
+
+@Serializable
 data class ChallengesListResponse(
     val active: List<ChallengeSummaryDto> = emptyList(),
     val completed: List<ChallengeSummaryDto> = emptyList(),
-    val invites: List<ChallengeSummaryDto> = emptyList()
+    val invites: List<ChallengeSummaryDto> = emptyList(),
+    val monthlySpecial: MonthlySpecialDto? = null
 )
 
 @Serializable
@@ -350,6 +457,7 @@ data class CreateChallengeRequest(
     val habitType: String = "BUILD",
     val trackingType: String = "TICK",
     val targetCount: Int = 1,
+    val maxAllowedValue: Int? = null,
     val countUnit: String = "",
     val timerTargetMinutes: Int = 15,
     val checklistItemsJson: String = "[]",
@@ -359,6 +467,13 @@ data class CreateChallengeRequest(
     val periodUnit: String = "WEEK",
     val durationType: String = "ONGOING",
     val durationDays: Int? = null,
+    val resetCadence: String = "NONE",
+    val scoringMode: String = "SPEED",
+    val verificationSource: String = "MANUAL",
+    val trackedPackages: List<String> = emptyList(),
+    val specialMonth: String? = null,
+    val specialKey: String? = null,
+    val aiPrompt: String = "",
     val timezone: String = "UTC",
     val checkinOpenMinute: Int? = null,
     val checkinCloseMinute: Int? = null,
@@ -422,8 +537,12 @@ data class ChallengeProgressRequest(
     val completedCount: Int = 0,
     val completedChecklistJson: String = "[]",
     val timerSecondsSpent: Int = 0,
+    val metricValue: Int? = null,
     val isCompleted: Boolean = false,
-    val isFrozen: Boolean = false
+    val isFrozen: Boolean = false,
+    val verifiedSource: String = "MANUAL",
+    val usageBreakdownJson: String? = null,
+    val isAutoSync: Boolean = false
 )
 
 @Serializable
@@ -438,6 +557,7 @@ data class ChallengeMetaDto(
     val habitType: String = "BUILD",
     val trackingType: String = "TICK",
     val targetCount: Int = 1,
+    val maxAllowedValue: Int? = null,
     val countUnit: String = "",
     val timerTargetMinutes: Int = 15,
     val checklistItemsJson: String = "[]",
@@ -446,6 +566,12 @@ data class ChallengeMetaDto(
     val targetDaysPerPeriod: Int = 3,
     val periodUnit: String = "WEEK",
     val durationType: String = "ONGOING",
+    val resetCadence: String = "NONE",
+    val scoringMode: String = "SPEED",
+    val verificationSource: String = "MANUAL",
+    val trackedPackages: List<String> = emptyList(),
+    val specialMonth: String? = null,
+    val specialKey: String? = null,
     val startEpochDay: Long = 0L,
     val endEpochDay: Long? = null,
     val timezone: String = "UTC",
@@ -477,6 +603,9 @@ data class LeaderboardEntryDto(
     val todayCount: Int = 0,
     val todayChecklistJson: String = "[]",
     val todayTimerSeconds: Int = 0,
+    val todayMetricValue: Int = 0,
+    val todayVerifiedSource: String = "MANUAL",
+    val todayUsageBreakdownJson: String? = null,
     val suspendedUntil: String? = null,
     val suspensionReason: String = ""
 )
@@ -486,7 +615,8 @@ data class ChallengeDetailResponse(
     val challenge: ChallengeMetaDto,
     val myProgress: LeaderboardEntryDto? = null,
     val leaderboard: List<LeaderboardEntryDto> = emptyList(),
-    val todayRace: List<LeaderboardEntryDto> = emptyList()
+    val todayRace: List<LeaderboardEntryDto> = emptyList(),
+    val recentAwards: List<ChallengeAwardDto> = emptyList()
 )
 
 // --- Telemetry, Crash Reporting, Feedback & Public Roadmap ---
