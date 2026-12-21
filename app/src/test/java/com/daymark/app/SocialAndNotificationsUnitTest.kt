@@ -270,4 +270,72 @@ class SocialAndNotificationsUnitTest {
         assertTrue(continuous.monthMarkers.any { it.label == "Dec" })
         assertTrue(continuous.monthMarkers.any { it.label == "Jan" })
     }
+
+    @Test
+    fun socialUsageFormattingAndLimitBlockingAreAccurate() {
+        assertEquals("0m", com.daymark.app.usage.SocialUsageTracker.formatDurationMinutes(0))
+        assertEquals("45m", com.daymark.app.usage.SocialUsageTracker.formatDurationMinutes(45))
+        assertEquals("1h", com.daymark.app.usage.SocialUsageTracker.formatDurationMinutes(60))
+        assertEquals("1h 25m", com.daymark.app.usage.SocialUsageTracker.formatDurationMinutes(85))
+
+        assertFalse(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(60, 60))
+        assertTrue(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(61, 60))
+        assertFalse(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(200, null))
+        assertEquals("Instagram", com.daymark.app.usage.SocialUsageTracker.friendlyAppName("com.instagram.android"))
+        assertEquals("TikTok", com.daymark.app.usage.SocialUsageTracker.friendlyAppName("com.zhiliaoapp.musically"))
+    }
+
+    @Test
+    fun adaptiveChallengeDetailDecodesMostLeastAndAppUsageFields() {
+        val json = Json { ignoreUnknownKeys = true }
+        val payload = """
+            {
+              "challenge": {
+                "id": 42,
+                "title": "Social Media Detox",
+                "habitType": "QUIT",
+                "trackingType": "APP_USAGE",
+                "scoringMode": "LEAST_WINS",
+                "verificationSource": "APP_USAGE",
+                "maxAllowedValue": 60,
+                "resetCadence": "WEEKLY",
+                "specialKey": "SOCIAL_MEDIA_DETOX",
+                "specialMonth": "2026-12",
+                "trackedPackages": ["com.instagram.android", "com.zhiliaoapp.musically"]
+              },
+              "myProgress": {
+                "position": 1,
+                "userId": 7,
+                "displayName": "Dali",
+                "todayCompleted": true,
+                "todayMetricValue": 24,
+                "todayVerifiedSource": "ANDROID_USAGE_STATS"
+              },
+              "leaderboard": [],
+              "todayRace": [],
+              "recentAwards": [
+                {
+                  "id": 1,
+                  "challengeId": 42,
+                  "userId": 7,
+                  "displayName": "Dali",
+                  "periodKey": "2026-W51",
+                  "challengeTitle": "Social Media Detox",
+                  "rankPosition": 1,
+                  "points": 50
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString<ChallengeDetailResponse>(payload)
+        assertEquals("APP_USAGE", parsed.challenge.trackingType)
+        assertEquals("LEAST_WINS", parsed.challenge.scoringMode)
+        assertEquals(60, parsed.challenge.maxAllowedValue)
+        assertEquals("WEEKLY", parsed.challenge.resetCadence)
+        assertEquals("SOCIAL_MEDIA_DETOX", parsed.challenge.specialKey)
+        assertEquals(2, parsed.challenge.trackedPackages.size)
+        assertEquals(24, parsed.myProgress?.todayMetricValue)
+        assertEquals(1, parsed.recentAwards.size)
+        assertEquals("2026-W51", parsed.recentAwards.first().periodKey)
+    }
 }

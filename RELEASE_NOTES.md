@@ -1,7 +1,7 @@
 ## New Features
-- Sideways-scrollable full-year & 56-week Habit Grid with optional month labels and top-right year switcher
-- Redesigned cinema-style Share Progress cards (Weekly pills, Monthly bars, Poster / Square / Story PNG export)
-- Shareable Challenge Invite links & Join by Code so friends can jump straight onto your leaderboard
-- 1-tap Feedback & Public Roadmap access right from the Home header to vote on upcoming features
-- Streak milestone celebrations & share prompts
-- Fixed the tutorial/walkthrough screen occasionally reappearing on startup
+- Monthly Special Habit Mode: launching with Social Media Detox, tracking real Instagram & TikTok time from your phone — stay under the daily cap to check in and earn the most points for spending the least hours
+- AI-Adaptive Challenge Builder: describe any habit in plain words (even habits not built into DayMark) and let AI automatically configure tracking, limits, and scoring rules
+- Flexible Challenge Scoring Modes: choose Fastest Wins, Most Wins (for build habits), or Least Wins with an optional daily cap (for quit & limit habits)
+- Weekly Challenge Reset & Shareable Profile Trophies: optionally reset group leaderboards every Monday and keep permanent winner awards on your profile
+- Friend Invite Rewards: earn +25 referral points whenever friends join DayMark with your invite code (and +10 bonus points when claiming a friend's code)
+- Fixed habit timelines so unlocked streak achievements and notes stay in permanent, consistent chronological order

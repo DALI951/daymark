@@ -81,12 +81,14 @@ fun FriendsScreen(
     onAcceptRequest: (Long) -> Unit,
     onDeclineRequest: (Long) -> Unit,
     onOpenFriendProfile: (Long) -> Unit,
+    onClaimReferralCode: (String) -> Unit,
     onCopyToast: (String) -> Unit
 ) {
     val colors = LocalDayMarkColors.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var query by remember { mutableStateOf("") }
+    var referralInput by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         onRefresh()
@@ -178,6 +180,69 @@ fun FriendsScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                            }
+
+                            // Referral Reward Points Banner
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.accent.copy(alpha = 0.12f))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "🎁 Invite Rewards (+25 pts / friend)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${currentUser.referralPoints} pts",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.accent
+                                )
+                            }
+
+                            if (!currentUser.hasClaimedReferral) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        value = referralInput,
+                                        onValueChange = { referralInput = it.uppercase().take(12) },
+                                        placeholder = { Text("Friend's code (+10 pts)", fontSize = 12.sp) },
+                                        singleLine = true,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = colors.accent,
+                                            unfocusedBorderColor = colors.border,
+                                            focusedTextColor = colors.textPrimary,
+                                            unfocusedTextColor = colors.textPrimary
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val c = referralInput.trim()
+                                            if (c.length >= 4) {
+                                                onClaimReferralCode(c)
+                                                referralInput = ""
+                                            }
+                                        },
+                                        enabled = referralInput.trim().length >= 4,
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                                    ) {
+                                        Text("Claim", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
                                 }
                             }
 

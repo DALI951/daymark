@@ -106,7 +106,7 @@ private sealed interface ScreenRoute {
     data object Archive : ScreenRoute
     data object AppLockSettings : ScreenRoute
     data class FriendProfile(val friendUserId: Long) : ScreenRoute
-    data object CreateChallenge : ScreenRoute
+    data class CreateChallenge(val specialPreset: com.daymark.app.data.remote.MonthlySpecialDto? = null) : ScreenRoute
     data class ChallengeDetail(val challengeId: Long) : ScreenRoute
     data object Walkthrough : ScreenRoute
     data object GuideHub : ScreenRoute
@@ -296,7 +296,8 @@ fun DayMarkApp(
                             onAddClick = {
                                 if (activeTab == 3) {
                                     viewModel.refreshFriends()
-                                    navigateTo(ScreenRoute.CreateChallenge)
+                                    viewModel.clearAiDesignState()
+                                    navigateTo(ScreenRoute.CreateChallenge(null))
                                 } else {
                                     navigateTo(ScreenRoute.AddEditHabit(null))
                                 }
@@ -367,17 +368,29 @@ fun DayMarkApp(
                                         onAcceptRequest = viewModel::acceptFriendRequest,
                                         onDeclineRequest = viewModel::declineFriendRequest,
                                         onOpenFriendProfile = { fid -> navigateTo(ScreenRoute.FriendProfile(fid)) },
+                                        onClaimReferralCode = viewModel::claimReferralCode,
                                         onCopyToast = viewModel::showToast
                                     )
                                     else -> ChallengesScreen(
                                         active = socialState.activeChallenges,
                                         completed = socialState.completedChallenges,
                                         invites = socialState.challengeInvites,
+                                        monthlySpecial = socialState.monthlySpecial,
+                                        myAwards = socialState.myAwards,
                                         isLoading = socialState.challengesLoading,
-                                        onRefresh = viewModel::refreshChallenges,
+                                        onRefresh = {
+                                            viewModel.refreshChallenges()
+                                            viewModel.refreshMyAwards()
+                                        },
                                         onCreateChallenge = {
                                             viewModel.refreshFriends()
-                                            navigateTo(ScreenRoute.CreateChallenge)
+                                            viewModel.clearAiDesignState()
+                                            navigateTo(ScreenRoute.CreateChallenge(null))
+                                        },
+                                        onLaunchMonthlySpecial = { special ->
+                                            viewModel.refreshFriends()
+                                            viewModel.clearAiDesignState()
+                                            navigateTo(ScreenRoute.CreateChallenge(special))
                                         },
                                         onJoinByCode = { code ->
                                             viewModel.joinChallengeByCode(code) { cid ->
@@ -661,10 +674,16 @@ fun DayMarkApp(
                                 )
                             }
 
-                            ScreenRoute.CreateChallenge -> {
+                            is ScreenRoute.CreateChallenge -> {
                                 CreateChallengeScreen(
                                     friends = socialState.friends,
+                                    initialSpecial = route.specialPreset,
+                                    aiDesigning = socialState.aiDesigning,
+                                    aiDesignResult = socialState.aiDesignResult,
+                                    aiDesignError = socialState.aiDesignError,
                                     isLoading = socialState.challengesLoading,
+                                    onDesignWithAi = { prompt -> viewModel.designChallengeWithAi(prompt) },
+                                    onClearAiResult = viewModel::clearAiDesignState,
                                     onCreate = { req ->
                                         viewModel.createChallenge(req) { newId ->
                                             backStack = backStack.dropLast(1) + ScreenRoute.ChallengeDetail(newId)
@@ -686,6 +705,16 @@ fun DayMarkApp(
                                         if (socialState.friends.isEmpty()) viewModel.refreshFriends()
                                     },
                                     onSubmitProgress = { req -> viewModel.submitChallengeProgress(route.challengeId, req) },
+                                    onSubmitVerifiedAppUsage = { epochDay, pkgs, tz, maxMins, markComplete ->
+                                        viewModel.submitVerifiedAppUsageCheckIn(
+                                            challengeId = route.challengeId,
+                                            epochDay = epochDay,
+                                            trackedPackages = pkgs,
+                                            timezone = tz,
+                                            maxAllowedMinutes = maxMins,
+                                            markComplete = markComplete
+                                        )
+                                    },
                                     onUncheckToday = { viewModel.uncheckChallengeToday(route.challengeId) },
                                     onInviteFriends = { ids -> viewModel.inviteFriendsToChallenge(route.challengeId, ids) },
                                     onUpdateChallenge = { req, onDone -> viewModel.updateChallenge(route.challengeId, req, onDone) },

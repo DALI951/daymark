@@ -132,6 +132,41 @@ fun FriendProfileScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val friendAwards = profile?.awards.orEmpty()
+            if (friendAwards.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Challenge Trophies (${friendAwards.size})",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.accent
+                    )
+                }
+                items(friendAwards.take(6), key = { "faw_${it.id}" }) { aw ->
+                    val medal = when (aw.rankPosition) {
+                        1 -> "🏆"
+                        2 -> "🥈"
+                        else -> "🥉"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(medal, fontSize = 18.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(aw.challengeTitle, fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
+                            Text("${aw.periodKey} · #${aw.rankPosition} · ${aw.points} pts", fontSize = 11.sp, color = colors.textSecondary)
+                        }
+                    }
+                }
+            }
+
             // Section 1: Friend's shared habits
             item {
                 Text(

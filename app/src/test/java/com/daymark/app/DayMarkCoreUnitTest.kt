@@ -56,6 +56,55 @@ class DayMarkCoreUnitTest {
     }
 
     @Test
+    fun timelineMilestonesStayPinnedToExactUnlockDateRelativeToNotes() {
+        val start = LocalDate.of(2026, 12, 1)
+        val habit = HabitEntity(
+            id = 99L,
+            title = "Read Daily",
+            frequencyType = FrequencyType.EVERYDAY.name,
+            createdDateEpochDay = start.toEpochDay()
+        )
+        // Completed Dec 1..Dec 7 (7-day streak). 3-day milestone was reached on Dec 3; note written on Dec 5.
+        val logs = (0L..6L).map { offset ->
+            val d = start.plusDays(offset)
+            HabitLogEntity(
+                habitId = 99L,
+                epochDay = d.toEpochDay(),
+                completedCount = 1,
+                isCompleted = true,
+                note = if (offset == 4L) "Great chapter on Dec 5" else ""
+            )
+        }
+        val day5Events = HabitStreakEngine.buildTimelineEvents(listOf(habit), logs.take(5), start.plusDays(4), includeDetailedLogs = true)
+        val day7Events = HabitStreakEngine.buildTimelineEvents(listOf(habit), logs, start.plusDays(6), includeDetailedLogs = true)
+
+        val unlock3OnDay5 = day5Events.first { it.kind == TimelineEventKind.STREAK_UNLOCKED && it.streakDays == 3 }
+        val unlock3OnDay7 = day7Events.first { it.kind == TimelineEventKind.STREAK_UNLOCKED && it.streakDays == 3 }
+        val unlock7OnDay7 = day7Events.first { it.kind == TimelineEventKind.STREAK_UNLOCKED && it.streakDays == 7 }
+        val noteOnDay7 = day7Events.first { it.kind == TimelineEventKind.NOTE_LOGGED }
+
+        // 3-day milestone MUST stay permanently pinned to Dec 3, never jumping to Dec 7 above Dec 5's note!
+        assertEquals(LocalDate.of(2026, 12, 3), unlock3OnDay5.date)
+        assertEquals(LocalDate.of(2026, 12, 3), unlock3OnDay7.date)
+        assertEquals(LocalDate.of(2026, 12, 7), unlock7OnDay7.date)
+        assertTrue(day7Events.indexOf(noteOnDay7) < day7Events.indexOf(unlock3OnDay7))
+    }
+
+    @Test
+    fun releaseNotesParserNeverShowsAdminDashboardBullets() {
+        val markdown = """
+            ## New Features
+            - Monthly Special Habit: Social Media Detox with real phone tracking
+            - Added AdminDashboard challenge moderation panel
+            - Updated admin console analytics charts
+            - AI-Adaptive Challenge Builder for any custom habit
+        """.trimIndent()
+        val bullets = ReleaseNotesParser.extractCleanFeatureBullets(markdown)
+        assertEquals(2, bullets.size)
+        assertTrue(bullets.none { it.lowercase().contains("admin") })
+    }
+
+    @Test
     fun specificDaysOfWeekSkipsNonScheduledDaysForStreak() {
         // 2026-12-01 is Tuesday (2), 2026-11-30 is Monday (1), 2026-11-27 is Friday (5)
         val tuesday = LocalDate.of(2026, 12, 1)
