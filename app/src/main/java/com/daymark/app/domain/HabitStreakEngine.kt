@@ -563,13 +563,20 @@ object HabitStreakEngine {
 
             if (completedDays.isEmpty()) continue
 
-            data class StreakRun(val start: LocalDate, val end: LocalDate, val length: Int, val isOngoing: Boolean)
+            data class StreakRun(
+                val start: LocalDate,
+                val end: LocalDate,
+                val length: Int,
+                val isOngoing: Boolean,
+                val milestoneDates: Map<Int, LocalDate>
+            )
             val runs = mutableListOf<StreakRun>()
             val earliest = completedDays.min()
             var cursor = earliest
             var runStart: LocalDate? = null
             var lastDone: LocalDate? = null
             var runLen = 0
+            var currentMilestones = mutableMapOf<Int, LocalDate>()
             var safety = 0
             while (!cursor.isAfter(today) && safety < 3650) {
                 safety++
@@ -577,21 +584,25 @@ object HabitStreakEngine {
                     if (runStart == null) runStart = cursor
                     lastDone = cursor
                     runLen++
+                    if (runLen in timelineMilestones && runLen !in currentMilestones) {
+                        currentMilestones[runLen] = cursor
+                    }
                 } else if (cursor in frozenDays) {
                     // Protected day; do not end the run
                 } else if (isScheduledOn(habit, cursor)) {
                     if (runStart != null && lastDone != null && runLen > 0) {
                         val ongoing = cursor == today
-                        runs += StreakRun(runStart, lastDone, runLen, ongoing)
+                        runs += StreakRun(runStart, lastDone, runLen, ongoing, currentMilestones.toMap())
                         runStart = null
                         lastDone = null
                         runLen = 0
+                        currentMilestones = mutableMapOf()
                     }
                 }
                 cursor = cursor.plusDays(1)
             }
             if (runStart != null && lastDone != null && runLen > 0) {
-                runs += StreakRun(runStart, lastDone, runLen, true)
+                runs += StreakRun(runStart, lastDone, runLen, true, currentMilestones.toMap())
             }
 
             val unlockedMilestones = mutableSetOf<Int>()
@@ -625,6 +636,7 @@ object HabitStreakEngine {
                 for (m in timelineMilestones) {
                     if (run.length >= m && m !in unlockedMilestones) {
                         unlockedMilestones += m
+                        val unlockDate = run.milestoneDates[m] ?: run.end
                         events += TimelineEvent(
                             id = "unlock_${habit.id}_$m",
                             habitId = habit.id,
@@ -633,7 +645,7 @@ object HabitStreakEngine {
                             habitIconKey = habit.iconKey,
                             kind = TimelineEventKind.STREAK_UNLOCKED,
                             streakDays = m,
-                            date = run.end,
+                            date = unlockDate,
                             message = "Unlocked $m day streak"
                         )
                     }
@@ -655,6 +667,7 @@ object HabitStreakEngine {
                 .thenBy { kindPriority[it.kind] ?: 9 }
                 .thenByDescending { it.streakDays }
                 .thenByDescending { it.habitId }
+                .thenBy { it.id }
         )
     }
 
