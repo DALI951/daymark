@@ -376,6 +376,7 @@ fun DayMarkApp(
                                         completed = socialState.completedChallenges,
                                         invites = socialState.challengeInvites,
                                         monthlySpecial = socialState.monthlySpecial,
+                                        specialModes = socialState.specialModes,
                                         myAwards = socialState.myAwards,
                                         isLoading = socialState.challengesLoading,
                                         onRefresh = {
@@ -705,15 +706,18 @@ fun DayMarkApp(
                                         if (socialState.friends.isEmpty()) viewModel.refreshFriends()
                                     },
                                     onSubmitProgress = { req -> viewModel.submitChallengeProgress(route.challengeId, req) },
-                                    onSubmitVerifiedAppUsage = { epochDay, pkgs, tz, maxMins, markComplete ->
-                                        viewModel.submitVerifiedAppUsageCheckIn(
+                                    onSyncPhoneUsage = { serverToday, startEpoch, pkgs, tz, silent ->
+                                        viewModel.syncPhoneUsageForChallenge(
                                             challengeId = route.challengeId,
-                                            epochDay = epochDay,
+                                            serverTodayEpoch = serverToday,
+                                            startEpochDay = startEpoch,
                                             trackedPackages = pkgs,
                                             timezone = tz,
-                                            maxAllowedMinutes = maxMins,
-                                            markComplete = markComplete
+                                            silent = silent
                                         )
+                                    },
+                                    onRemoveMemberSubmission = { uid, name ->
+                                        viewModel.removeMemberSubmission(route.challengeId, uid, name)
                                     },
                                     onUncheckToday = { viewModel.uncheckChallengeToday(route.challengeId) },
                                     onInviteFriends = { ids -> viewModel.inviteFriendsToChallenge(route.challengeId, ids) },

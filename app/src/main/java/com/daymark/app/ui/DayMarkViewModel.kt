@@ -41,6 +41,7 @@ import com.daymark.app.domain.TimelineEvent
 import com.daymark.app.reminders.HabitReminderScheduler
 import com.daymark.app.security.AppLockManager
 import com.daymark.app.ui.screens.HabitTemplate
+import com.daymark.app.update.AppUpdateCheckWorker
 import com.daymark.app.update.AppUpdateManager
 import com.daymark.app.update.UpdateCheckState
 import com.daymark.app.usage.SocialUsageSyncWorker
@@ -111,6 +112,7 @@ data class SocialUiState(
     val completedChallenges: List<ChallengeSummaryDto> = emptyList(),
     val challengeInvites: List<ChallengeSummaryDto> = emptyList(),
     val monthlySpecial: MonthlySpecialDto? = null,
+    val specialModes: List<MonthlySpecialDto> = emptyList(),
     val aiDesigning: Boolean = false,
     val aiDesignResult: AiChallengeDesignResponse? = null,
     val aiDesignError: String? = null,
@@ -650,7 +652,10 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                         activeChallenges = resp.active,
                         completedChallenges = resp.completed,
                         challengeInvites = resp.invites,
-                        monthlySpecial = resp.monthlySpecial ?: _socialState.value.monthlySpecial
+                        monthlySpecial = resp.monthlySpecial ?: _socialState.value.monthlySpecial,
+                        specialModes = resp.specialModes.ifEmpty {
+                            listOfNotNull(resp.monthlySpecial ?: _socialState.value.monthlySpecial)
+                        }
                     )
                 }
                 .onFailure { err ->
@@ -729,43 +734,92 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun submitVerifiedAppUsageCheckIn(
+    fun syncPhoneUsageForChallenge(
         challengeId: Long,
-        epochDay: Long,
+        serverTodayEpoch: Long,
+        startEpochDay: Long,
         trackedPackages: List<String>,
         timezone: String,
-        maxAllowedMinutes: Int?,
-        markComplete: Boolean
+        silent: Boolean = false
     ) {
         val zone = runCatching { java.time.ZoneId.of(timezone) }.getOrDefault(java.time.ZoneId.systemDefault())
-        val snapshot = SocialUsageTracker.readTodayUsage(
-            context = app,
-            trackedPackages = trackedPackages.ifEmpty { SocialUsageTracker.DEFAULT_SOCIAL_PACKAGES },
-            zoneId = zone
-        )
-        if (!snapshot.hasPermission) {
-            notifyUser("Allow Usage Access first so DayMark can verify your real phone screen time.", longToast = true)
-            SocialUsageTracker.openUsageAccessSettings(app)
+        val pkgs = trackedPackages.ifEmpty { SocialUsageTracker.DEFAULT_SOCIAL_PACKAGES }
+        if (!SocialUsageTracker.hasUsageAccessPermission(app)) {
+            if (!silent) {
+                notifyUser("Allow Phone Usage Access so DayMark can read your screen time automatically.", longToast = true)
+            }
             return
         }
-        if (markComplete && SocialUsageTracker.isLimitExceeded(snapshot.totalMinutes, maxAllowedMinutes)) {
-            val usedLabel = SocialUsageTracker.formatDurationMinutes(snapshot.totalMinutes)
-            val capLabel = SocialUsageTracker.formatDurationMinutes(maxAllowedMinutes ?: 0)
-            notifyUser("Limit exceeded ($usedLabel / $capLabel max) — check-in is blocked today!", longToast = true)
-        }
         SocialUsageSyncWorker.schedulePeriodic(app)
-        submitChallengeProgress(
-            challengeId = challengeId,
-            req = ChallengeProgressRequest(
-                epochDay = epochDay,
-                completedCount = snapshot.totalMinutes,
-                metricValue = snapshot.totalMinutes,
-                isCompleted = markComplete,
-                verifiedSource = "ANDROID_USAGE_STATS",
-                usageBreakdownJson = snapshot.breakdownJson,
-                isAutoSync = !markComplete
-            )
-        )
+        viewModelScope.launch {
+            if (!silent) _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            // 1. Finalize yesterday's exact 00:00–23:59:59 phone data if midnight passed since challenge start
+            val yesterdayEpoch = serverTodayEpoch - 1L
+            if (yesterdayEpoch >= startEpochDay) {
+                val ySnap = SocialUsageTracker.readYesterdayUsage(app, pkgs, zone)
+                runCatching {
+                    api.postChallengeProgress(
+                        challengeId,
+                        ChallengeProgressRequest(
+                            epochDay = yesterdayEpoch,
+                            completedCount = ySnap.totalMinutes,
+                            metricValue = ySnap.totalMinutes,
+                            isCompleted = false,
+                            verifiedSource = "ANDROID_USAGE_STATS",
+                            usageBreakdownJson = ySnap.breakdownJson,
+                            isAutoSync = true
+                        )
+                    )
+                }
+            }
+            // 2. Sync today's live combined usage (provisional until midnight)
+            val todaySnap = SocialUsageTracker.readTodayUsage(app, pkgs, zone)
+            runCatching {
+                api.postChallengeProgress(
+                    challengeId,
+                    ChallengeProgressRequest(
+                        epochDay = serverTodayEpoch,
+                        completedCount = todaySnap.totalMinutes,
+                        metricValue = todaySnap.totalMinutes,
+                        isCompleted = false,
+                        verifiedSource = "ANDROID_USAGE_STATS",
+                        usageBreakdownJson = todaySnap.breakdownJson,
+                        isAutoSync = true
+                    )
+                )
+            }.onSuccess { det ->
+                _socialState.value = _socialState.value.copy(
+                    challengeDetailLoading = false,
+                    activeChallengeDetail = det
+                )
+                if (!silent) notifyUser("Synced live phone screen time (${SocialUsageTracker.formatDurationMinutes(todaySnap.totalMinutes)}) ✓")
+                refreshChallenges()
+            }.onFailure { err ->
+                handlePossibleSuspension(err)
+                _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
+                if (!silent) notifyUser(err.message ?: "Could not sync phone data", longToast = true)
+            }
+        }
+    }
+
+    fun removeMemberSubmission(challengeId: Long, targetUserId: Long, displayName: String) {
+        viewModelScope.launch {
+            _socialState.value = _socialState.value.copy(challengeDetailLoading = true)
+            runCatching { api.removeChallengeSubmission(challengeId, targetUserId) }
+                .onSuccess { det ->
+                    _socialState.value = _socialState.value.copy(
+                        challengeDetailLoading = false,
+                        activeChallengeDetail = det
+                    )
+                    notifyUser("Removed $displayName's submission for today")
+                    refreshChallenges()
+                }
+                .onFailure { err ->
+                    handlePossibleSuspension(err)
+                    _socialState.value = _socialState.value.copy(challengeDetailLoading = false)
+                    notifyUser(err.message ?: "Could not remove submission", longToast = true)
+                }
+        }
     }
 
     fun createChallenge(req: CreateChallengeRequest, onCreated: (Long) -> Unit) {
@@ -1430,6 +1484,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                 when (finalState) {
                     is UpdateCheckState.ReadyToInstall -> {
                         _showUpdateModal.value = true
+                        AppUpdateCheckWorker.notifyNewUpdateIfNeeded(app, finalState.version, finalState.features)
                     }
                     is UpdateCheckState.UpToDate -> {
                         if (!silent) notifyUser("You're already on the latest version")

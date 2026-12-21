@@ -20,11 +20,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +42,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,16 +51,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.daymark.app.data.model.ChallengeDurationType
+import com.daymark.app.data.model.ChallengeResetCadence
+import com.daymark.app.data.model.ChallengeScoringMode
+import com.daymark.app.data.model.ChallengeTrackingMode
+import com.daymark.app.data.model.FrequencyType
+import com.daymark.app.data.model.HabitEntity
+import com.daymark.app.data.model.HabitType
 import com.daymark.app.data.remote.ChallengeMetaDto
 import com.daymark.app.data.remote.UpdateChallengeRequest
 import com.daymark.app.ui.theme.DayMarkPalette
 import com.daymark.app.ui.theme.HabitIcons
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import com.daymark.app.ui.theme.contrastContentColor
+import com.daymark.app.usage.SocialUsageTracker
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+private val EDIT_TRACKABLE_APPS = listOf(
+    "Instagram" to listOf("com.instagram.android", "com.instagram.lite"),
+    "TikTok" to listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go"),
+    "YouTube" to listOf("com.google.android.youtube"),
+    "Snapchat" to listOf("com.snapchat.android"),
+    "X" to listOf("com.twitter.android"),
+    "Facebook" to listOf("com.facebook.katana")
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,14 +93,67 @@ fun EditChallengeSheet(
     val colors = LocalDayMarkColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var title by remember(challenge.id) { mutableStateOf(challenge.title) }
     var description by remember(challenge.id) { mutableStateOf(challenge.description) }
     var colorHex by remember(challenge.id) { mutableLongStateOf(challenge.colorHex) }
     var iconKey by remember(challenge.id) { mutableStateOf(challenge.iconKey) }
+    var habitType by remember(challenge.id) {
+        mutableStateOf(if (challenge.habitType.equals("QUIT", ignoreCase = true)) HabitType.QUIT else HabitType.BUILD)
+    }
+    var trackingMode by remember(challenge.id) {
+        mutableStateOf(
+            ChallengeTrackingMode.entries.firstOrNull { it.name.equals(challenge.trackingType, ignoreCase = true) }
+                ?: ChallengeTrackingMode.TICK
+        )
+    }
+    var scoringMode by remember(challenge.id) {
+        mutableStateOf(
+            ChallengeScoringMode.entries.firstOrNull { it.name.equals(challenge.scoringMode, ignoreCase = true) }
+                ?: ChallengeScoringMode.SPEED
+        )
+    }
+    var targetCountStr by remember(challenge.id) { mutableStateOf(challenge.targetCount.coerceAtLeast(1).toString()) }
+    var maxAllowedStr by remember(challenge.id) {
+        mutableStateOf((challenge.maxAllowedValue ?: 60).toString())
+    }
+    var countUnit by remember(challenge.id) { mutableStateOf(challenge.countUnit) }
+    var timerMinsStr by remember(challenge.id) { mutableStateOf(challenge.timerTargetMinutes.coerceAtLeast(1).toString()) }
+    val checklistItems = remember(challenge.id) {
+        val parsed = runCatching { Json.decodeFromString<List<String>>(challenge.checklistItemsJson) }.getOrDefault(emptyList())
+        mutableStateListOf<String>().apply { addAll(parsed.ifEmpty { listOf("Step 1", "Step 2") }) }
+    }
+    var newChecklistItem by remember { mutableStateOf("") }
+    var selectedAppLabels by remember(challenge.id) {
+        val matched = EDIT_TRACKABLE_APPS.filter { (_, pkgs) ->
+            pkgs.any { it in challenge.trackedPackages }
+        }.map { it.first }.toSet()
+        mutableStateOf(matched.ifEmpty { setOf("Instagram", "TikTok") })
+    }
+    var frequencyType by remember(challenge.id) {
+        mutableStateOf(
+            if (challenge.frequencyType == FrequencyType.SPECIFIC_DAYS_OF_WEEK.name) FrequencyType.SPECIFIC_DAYS_OF_WEEK
+            else FrequencyType.EVERYDAY
+        )
+    }
+    var selectedWeekDays by remember(challenge.id) {
+        val parsed = challenge.frequencyDaysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        mutableStateOf(parsed.ifEmpty { setOf(1, 2, 3, 4, 5) })
+    }
+    var durationType by remember(challenge.id) {
+        mutableStateOf(
+            if (challenge.durationType == ChallengeDurationType.FIXED.name) ChallengeDurationType.FIXED
+            else ChallengeDurationType.ONGOING
+        )
+    }
+    var resetCadence by remember(challenge.id) {
+        mutableStateOf(
+            if (challenge.resetCadence.equals("WEEKLY", ignoreCase = true)) ChallengeResetCadence.WEEKLY
+            else ChallengeResetCadence.NONE
+        )
+    }
     var openMinute by remember(challenge.id) { mutableStateOf(challenge.checkinOpenMinute) }
     var closeMinute by remember(challenge.id) { mutableStateOf(challenge.checkinCloseMinute) }
     var endEpochDay by remember(challenge.id) {
-        mutableStateOf(challenge.endEpochDay?.coerceAtLeast(challenge.serverTodayEpochDay))
+        mutableStateOf((challenge.endEpochDay ?: (challenge.serverTodayEpochDay + 6L)).coerceAtLeast(challenge.serverTodayEpochDay))
     }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -84,8 +162,11 @@ fun EditChallengeSheet(
         unfocusedBorderColor = colors.border,
         focusedTextColor = colors.textPrimary,
         unfocusedTextColor = colors.textPrimary,
+        disabledTextColor = colors.textSecondary,
+        disabledBorderColor = colors.border,
         focusedContainerColor = colors.surfaceElevated,
-        unfocusedContainerColor = colors.surfaceElevated
+        unfocusedContainerColor = colors.surfaceElevated,
+        disabledContainerColor = colors.surfaceElevated.copy(alpha = 0.6f)
     )
 
     ModalBottomSheet(
@@ -108,15 +189,19 @@ fun EditChallengeSheet(
                 color = colors.textPrimary
             )
             Text(
-                text = "Tracking mode and targets stay locked so existing check-ins and points stay accurate.",
+                text = "You can edit all rules, apps, limits, scoring & schedule below. Only the challenge name stays locked.",
                 fontSize = 12.sp,
                 color = colors.textSecondary
             )
 
+            // Locked Name Field
             OutlinedTextField(
-                value = title,
-                onValueChange = { title = it.take(160); validationError = null },
-                label = { Text("Challenge Title") },
+                value = challenge.title,
+                onValueChange = {},
+                enabled = false,
+                readOnly = true,
+                label = { Text("Challenge Name (Locked)") },
+                trailingIcon = { Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = colors.textMuted, modifier = Modifier.size(18.dp)) },
                 singleLine = true,
                 colors = fieldColors,
                 shape = RoundedCornerShape(14.dp),
@@ -132,18 +217,339 @@ fun EditChallengeSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            ChallengeWindowSection(
-                openMinute = openMinute,
-                closeMinute = closeMinute,
-                onWindowChange = { o, c ->
-                    openMinute = o
-                    closeMinute = c
-                    validationError = null
+            // Habit Type
+            Text("Habit Type", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                HabitType.entries.forEach { t ->
+                    val sel = habitType == t
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) colors.accent.copy(alpha = 0.18f) else colors.surfaceElevated)
+                            .border(1.5.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
+                            .clickable {
+                                habitType = t
+                                if (t == HabitType.QUIT && scoringMode == ChallengeScoringMode.MOST_WINS) {
+                                    scoringMode = ChallengeScoringMode.LEAST_WINS
+                                }
+                            }
+                            .padding(11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(t.label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (sel) colors.accent else colors.textSecondary, maxLines = 1)
+                    }
                 }
-            )
+            }
 
-            if (challenge.durationType == "FIXED" && endEpochDay != null) {
-                val curEnd = endEpochDay!!
+            // Scoring Mode
+            Text("How Points Are Awarded", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ChallengeScoringMode.entries.forEach { sm ->
+                    val sel = scoringMode == sm
+                    val enabled = trackingMode != ChallengeTrackingMode.APP_USAGE || sm == ChallengeScoringMode.LEAST_WINS
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) colors.accent else colors.surfaceElevated)
+                            .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
+                            .clickable(enabled = enabled) { scoringMode = sm }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = sm.label,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = when {
+                                sel -> colors.onAccent
+                                enabled -> colors.textSecondary
+                                else -> colors.textMuted
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Tracking Mode
+            Text("Tracking Mode", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChallengeTrackingMode.entries.chunked(2).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowItems.forEach { tm ->
+                            val sel = trackingMode == tm
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (sel) colors.accent else colors.surfaceElevated)
+                                    .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        trackingMode = tm
+                                        if (tm == ChallengeTrackingMode.APP_USAGE) {
+                                            habitType = HabitType.QUIT
+                                            scoringMode = ChallengeScoringMode.LEAST_WINS
+                                            countUnit = "min"
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 11.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (tm == ChallengeTrackingMode.APP_USAGE) "📱 ${tm.label}" else tm.label,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = if (sel) colors.onAccent else colors.textSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Mode-specific config
+            when (trackingMode) {
+                ChallengeTrackingMode.APP_USAGE -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surfaceElevated)
+                            .border(1.dp, Color(0xFFFF4081).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.VerifiedUser, null, tint = Color(0xFFFF4081), modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Tracked Apps (Combined Limit)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = colors.textPrimary)
+                        }
+                        Text(
+                            text = "All selected apps combined must stay strictly less than the limit below. Winners are counted automatically at midnight.",
+                            fontSize = 11.sp,
+                            color = colors.textSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            EDIT_TRACKABLE_APPS.forEach { (label, _) ->
+                                val sel = label in selectedAppLabels
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (sel) Color(0xFFFF4081).copy(alpha = 0.22f) else colors.surface)
+                                        .border(1.dp, if (sel) Color(0xFFFF4081) else colors.border, RoundedCornerShape(9.dp))
+                                        .clickable {
+                                            selectedAppLabels = if (sel && selectedAppLabels.size > 1) selectedAppLabels - label else selectedAppLabels + label
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                                ) {
+                                    Text(if (sel) "✓ $label" else label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) Color(0xFFFF4081) else colors.textSecondary)
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(30, 45, 60, 90, 120).forEach { preset ->
+                                val sel = maxAllowedStr == preset.toString()
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (sel) Color(0xFFFF4081) else colors.surface)
+                                        .clickable { maxAllowedStr = preset.toString() }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(SocialUsageTracker.formatDurationMinutes(preset), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) Color.White else colors.textPrimary)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = maxAllowedStr,
+                            onValueChange = { maxAllowedStr = it.filter(Char::isDigit).take(4) },
+                            label = { Text("Combined Limit (minutes, must stay strictly under)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                ChallengeTrackingMode.COUNT -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr else targetCountStr,
+                            onValueChange = { v ->
+                                val clean = v.filter(Char::isDigit).take(5)
+                                if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr = clean else targetCountStr = clean
+                            },
+                            label = { Text(if (scoringMode == ChallengeScoringMode.LEAST_WINS) "Max Cap" else "Target Count") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = countUnit,
+                            onValueChange = { countUnit = it.take(24) },
+                            label = { Text("Unit") },
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                ChallengeTrackingMode.TIMER -> {
+                    OutlinedTextField(
+                        value = if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr else timerMinsStr,
+                        onValueChange = { v ->
+                            val clean = v.filter(Char::isDigit).take(4)
+                            if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr = clean else timerMinsStr = clean
+                        },
+                        label = { Text(if (scoringMode == ChallengeScoringMode.LEAST_WINS) "Max Minutes / Day" else "Daily Target Minutes") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                ChallengeTrackingMode.CHECKLIST -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        checklistItems.forEachIndexed { idx, item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.surfaceElevated)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("${idx + 1}. $item", color = colors.textPrimary, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                                IconButton(onClick = { if (checklistItems.size > 1) checklistItems.removeAt(idx) }) {
+                                    Icon(Icons.Rounded.Close, null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = newChecklistItem,
+                                onValueChange = { newChecklistItem = it },
+                                placeholder = { Text("Add checklist item") },
+                                singleLine = true,
+                                colors = fieldColors,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = {
+                                val clean = newChecklistItem.trim()
+                                if (clean.isNotEmpty()) {
+                                    checklistItems.add(clean)
+                                    newChecklistItem = ""
+                                }
+                            }) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add item", tint = colors.accent)
+                            }
+                        }
+                    }
+                }
+
+                ChallengeTrackingMode.TICK -> Unit
+            }
+
+            // Leaderboard Cycle
+            Text("Leaderboard Cycle", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                ChallengeResetCadence.entries.forEach { rc ->
+                    val sel = resetCadence == rc
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) colors.accent else colors.surfaceElevated)
+                            .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
+                            .clickable { resetCadence = rc }
+                            .padding(horizontal = 10.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(rc.label, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = if (sel) colors.onAccent else colors.textSecondary, maxLines = 1)
+                    }
+                }
+            }
+
+            // Schedule
+            Text("Schedule", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(FrequencyType.EVERYDAY to "Everyday", FrequencyType.SPECIFIC_DAYS_OF_WEEK to "Specific Days").forEach { (ft, lbl) ->
+                    val sel = frequencyType == ft
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) colors.accent else colors.surfaceElevated)
+                            .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
+                            .clickable { frequencyType = ft }
+                            .padding(10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(lbl, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (sel) colors.onAccent else colors.textSecondary)
+                    }
+                }
+            }
+            if (frequencyType == FrequencyType.SPECIFIC_DAYS_OF_WEEK) {
+                val dayLabels = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    dayLabels.forEach { (iso, lbl) ->
+                        val sel = iso in selectedWeekDays
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (sel) colors.accent.copy(alpha = 0.22f) else colors.surfaceElevated)
+                                .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(9.dp))
+                                .clickable {
+                                    selectedWeekDays = if (sel && selectedWeekDays.size > 1) selectedWeekDays - iso else selectedWeekDays + iso
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (sel) colors.accent else colors.textSecondary)
+                        }
+                    }
+                }
+            }
+
+            // Duration
+            Text("Duration", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                ChallengeDurationType.entries.forEach { d ->
+                    val sel = durationType == d
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) colors.accent else colors.surfaceElevated)
+                            .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
+                            .clickable { durationType = d }
+                            .padding(11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(d.label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (sel) colors.onAccent else colors.textSecondary)
+                    }
+                }
+            }
+
+            if (durationType == ChallengeDurationType.FIXED) {
+                val curEnd = endEpochDay
                 val minEnd = challenge.serverTodayEpochDay
                 val remainingDays = (curEnd - minEnd + 1).coerceAtLeast(1)
                 val formattedDate = remember(curEnd) {
@@ -171,24 +577,32 @@ fun EditChallengeSheet(
                             Text(formattedDate, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = colors.textPrimary)
                             Text("$remainingDays day${if (remainingDays == 1L) "" else "s"} left (incl. today)", fontSize = 11.sp, color = colors.textSecondary)
                         }
-                        IconButton(
-                            onClick = { endEpochDay = curEnd + 1 }
-                        ) {
+                        IconButton(onClick = { endEpochDay = curEnd + 1 }) {
                             Icon(Icons.Rounded.Add, contentDescription = "Extend by 1 day", tint = colors.accent)
                         }
                     }
                 }
             }
 
+            if (trackingMode != ChallengeTrackingMode.APP_USAGE) {
+                ChallengeWindowSection(
+                    openMinute = openMinute,
+                    closeMinute = closeMinute,
+                    onWindowChange = { o, c ->
+                        openMinute = o
+                        closeMinute = c
+                        validationError = null
+                    }
+                )
+            }
+
             // Color & Icon pickers
             Text("Color & Icon", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                DayMarkPalette.TopRowSwatches.take(12).forEach { hex ->
+                (listOf(0xFFFF4081L) + DayMarkPalette.TopRowSwatches.take(12)).distinct().forEach { hex ->
                     val c = Color(hex)
                     val sel = colorHex == hex
                     Box(
@@ -205,12 +619,10 @@ fun EditChallengeSheet(
                 }
             }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val quickIcons = listOf("trophy", "dumbbell", "run", "book", "water", "sun", "code", "meditate", "alarm", "star")
+                val quickIcons = listOf("phone", "trophy", "dumbbell", "run", "book", "water", "sun", "code", "meditate", "alarm", "star")
                 quickIcons.forEach { key ->
                     val sel = iconKey == key
                     Box(
@@ -233,24 +645,45 @@ fun EditChallengeSheet(
 
             Button(
                 onClick = {
-                    val cleanTitle = title.trim()
-                    if (cleanTitle.isEmpty()) {
-                        validationError = "Please enter a challenge title."
-                        return@Button
-                    }
-                    if (openMinute != null && closeMinute != null && closeMinute!! <= openMinute!!) {
+                    if (trackingMode != ChallengeTrackingMode.APP_USAGE && openMinute != null && closeMinute != null && closeMinute!! <= openMinute!!) {
                         validationError = "Closing time must be after opening time."
                         return@Button
                     }
+                    val pkgs = if (trackingMode == ChallengeTrackingMode.APP_USAGE) {
+                        EDIT_TRACKABLE_APPS
+                            .filter { (lbl, _) -> lbl in selectedAppLabels }
+                            .flatMap { it.second }
+                            .ifEmpty { SocialUsageTracker.DEFAULT_SOCIAL_PACKAGES }
+                    } else emptyList()
+
+                    val capVal = when {
+                        trackingMode == ChallengeTrackingMode.APP_USAGE -> maxAllowedStr.toIntOrNull()?.coerceIn(1, 1440) ?: 60
+                        scoringMode == ChallengeScoringMode.LEAST_WINS -> maxAllowedStr.toIntOrNull()?.coerceAtLeast(0)
+                        else -> null
+                    }
+
                     onSave(
                         UpdateChallengeRequest(
-                            title = cleanTitle,
                             description = description.trim(),
                             iconKey = iconKey,
                             colorHex = colorHex,
-                            checkinOpenMinute = openMinute,
-                            checkinCloseMinute = closeMinute,
-                            endEpochDay = if (challenge.durationType == "FIXED") endEpochDay else null
+                            habitType = habitType.name,
+                            trackingType = trackingMode.name,
+                            scoringMode = if (trackingMode == ChallengeTrackingMode.APP_USAGE) ChallengeScoringMode.LEAST_WINS.name else scoringMode.name,
+                            targetCount = targetCountStr.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                            maxAllowedValue = capVal,
+                            includeMaxAllowedValue = true,
+                            countUnit = countUnit.trim().ifBlank { if (trackingMode == ChallengeTrackingMode.APP_USAGE) "min" else "" },
+                            timerTargetMinutes = timerMinsStr.toIntOrNull()?.coerceAtLeast(1) ?: 15,
+                            checklistItemsJson = if (trackingMode == ChallengeTrackingMode.CHECKLIST) HabitEntity.encodeChecklist(checklistItems) else "[]",
+                            trackedPackages = pkgs,
+                            frequencyType = frequencyType.name,
+                            frequencyDaysCsv = if (frequencyType == FrequencyType.SPECIFIC_DAYS_OF_WEEK) selectedWeekDays.sorted().joinToString(",") else "",
+                            durationType = durationType.name,
+                            resetCadence = resetCadence.name,
+                            checkinOpenMinute = if (trackingMode == ChallengeTrackingMode.APP_USAGE) null else openMinute,
+                            checkinCloseMinute = if (trackingMode == ChallengeTrackingMode.APP_USAGE) null else closeMinute,
+                            endEpochDay = if (durationType == ChallengeDurationType.FIXED) endEpochDay else null
                         )
                     )
                 },
@@ -258,9 +691,7 @@ fun EditChallengeSheet(
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
             ) {
                 Text(
                     text = if (isLoading) "Saving..." else "Save Changes",

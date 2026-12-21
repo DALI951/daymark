@@ -74,6 +74,7 @@ fun ChallengesScreen(
     completed: List<ChallengeSummaryDto>,
     invites: List<ChallengeSummaryDto>,
     monthlySpecial: MonthlySpecialDto?,
+    specialModes: List<MonthlySpecialDto>,
     myAwards: List<ChallengeAwardDto>,
     isLoading: Boolean,
     onRefresh: () -> Unit,
@@ -165,9 +166,19 @@ fun ChallengesScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Monthly Special Habit Mode Spotlight Card
-                val special = monthlySpecial ?: defaultLocalMonthlySpecial()
-                item(key = "monthly_special_banner") {
+                // Permanent Special Challenge Modes Library (new mode added each month & kept permanently)
+                val permanentModes = specialModes.ifEmpty {
+                    listOf(monthlySpecial ?: defaultLocalMonthlySpecial())
+                }
+                item(key = "special_modes_header") {
+                    Text(
+                        text = "Special Challenge Modes · Permanent Library",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.accent
+                    )
+                }
+                items(permanentModes, key = { "special_${it.specialKey}" }) { special ->
                     MonthlySpecialSpotlightCard(
                         special = special,
                         onLaunch = { onLaunchMonthlySpecial(special) }
@@ -473,9 +484,9 @@ private fun MonthlySpecialSpotlightCard(
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            SpecialPill("📱 Real Phone Data", spotlightAccent)
-            SpecialPill("🏆 Least Time Wins", colors.accent)
-            SpecialPill("🚫 Blocks Over Cap", Color(0xFFEF5350))
+            SpecialPill("📱 Auto Phone Data", spotlightAccent)
+            SpecialPill("🌙 Counted at 00:00", colors.accent)
+            SpecialPill("🏆 Under Cap Wins", Color(0xFF81C784))
         }
 
         Button(
@@ -511,11 +522,12 @@ private fun SpecialPill(label: String, tint: Color) {
 private fun defaultLocalMonthlySpecial(): MonthlySpecialDto = MonthlySpecialDto(
     specialKey = "SOCIAL_MEDIA_DETOX",
     specialMonth = "2026-12",
-    monthLabel = "This Month",
-    badge = "MONTHLY SPECIAL",
+    monthLabel = "Permanent Mode",
+    badge = "NEW SPECIAL MODE",
+    isPermanent = true,
     title = "Social Media Detox",
-    subtitle = "Instagram & TikTok · Least Time Wins",
-    description = "Reads your real Instagram & TikTok screen time directly from your phone. Stay under the daily cap to check in — whoever spends the least time earns the most points!",
+    subtitle = "Combined Apps Limit · Auto-Counted at Midnight",
+    description = "Reads all selected apps combined (Instagram, TikTok & more) straight from your phone. Stay strictly under the daily limit — no manual check-in! Winners are counted automatically at midnight (00:00), and lowest time earns the most points.",
     habitType = "QUIT",
     trackingType = "APP_USAGE",
     scoringMode = "LEAST_WINS",
@@ -525,7 +537,7 @@ private fun defaultLocalMonthlySpecial(): MonthlySpecialDto = MonthlySpecialDto(
     trackedAppNames = listOf("Instagram", "TikTok"),
     iconKey = "phone",
     colorHex = 0xFFFF4081L,
-    durationType = "FIXED",
+    durationType = "ONGOING",
     defaultDurationDays = 30,
     resetCadence = "WEEKLY"
 )

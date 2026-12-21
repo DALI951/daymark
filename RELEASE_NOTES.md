@@ -1,7 +1,7 @@
 ## New Features
-- Monthly Special Habit Mode: launching with Social Media Detox, tracking real Instagram & TikTok time from your phone — stay under the daily cap to check in and earn the most points for spending the least hours
-- AI-Adaptive Challenge Builder: describe any habit in plain words (even habits not built into DayMark) and let AI automatically configure tracking, limits, and scoring rules
-- Flexible Challenge Scoring Modes: choose Fastest Wins, Most Wins (for build habits), or Least Wins with an optional daily cap (for quit & limit habits)
-- Weekly Challenge Reset & Shareable Profile Trophies: optionally reset group leaderboards every Monday and keep permanent winner awards on your profile
-- Friend Invite Rewards: earn +25 referral points whenever friends join DayMark with your invite code (and +10 bonus points when claiming a friend's code)
-- Fixed habit timelines so unlocked streak achievements and notes stay in permanent, consistent chronological order
+- Automatic Phone Usage Permission Prompt: DayMark now clearly asks for Usage Access whenever you create or open a Phone Usage / Social Media Detox challenge
+- Permanent Special Challenge Modes Library: every monthly special mode (starting with Social Media Detox) stays permanently in your app
+- Midnight Auto-Counted Social Media Detox: tracks all selected apps combined directly from your phone (no manual check-in!) — stay strictly under the combined daily limit and winners are counted automatically at midnight (00:00)
+- Full Challenge Editing: challenge creators can now edit rules, tracked apps, limits, scoring, schedule, duration, and style anytime (only the challenge name stays locked)
+- Remove Unverified Submissions: challenge creators can remove a member's check-in for today if they didn't actually complete it, immediately recalculating ranks & points
+- New Update Notifications: get notified automatically in the background whenever a new DayMark release is ready to install

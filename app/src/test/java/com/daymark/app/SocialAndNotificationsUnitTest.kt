@@ -171,19 +171,26 @@ class SocialAndNotificationsUnitTest {
     }
 
     @Test
-    fun updateChallengeRequestExplicitlyEmitsNullWindowToResetAllDay() {
+    fun updateChallengeRequestLocksTitleAndEmitsAllEditableFields() {
         val req = UpdateChallengeRequest(
-            title = "Morning Run",
             description = "Let's go",
             iconKey = "run",
             colorHex = 0xFFFFD600L,
+            scoringMode = "LEAST_WINS",
+            trackingType = "APP_USAGE",
+            maxAllowedValue = 45,
+            includeMaxAllowedValue = true,
+            trackedPackages = listOf("com.instagram.android", "com.zhiliaoapp.musically"),
             checkinOpenMinute = null,
             checkinCloseMinute = null,
             endEpochDay = null
         )
         val body = req.toPatchJson()
+        assertFalse("Challenge name (title) must stay locked and never be patched: $body", body.contains("\"title\""))
         assertTrue("Must explicitly include null checkinOpenMinute: $body", body.contains("\"checkinOpenMinute\":null"))
         assertTrue("Must explicitly include null checkinCloseMinute: $body", body.contains("\"checkinCloseMinute\":null"))
+        assertTrue("Must include updated maxAllowedValue: $body", body.contains("\"maxAllowedValue\":45"))
+        assertTrue("Must include trackedPackages: $body", body.contains("com.instagram.android"))
         assertFalse("Should omit null endEpochDay: $body", body.contains("endEpochDay"))
 
         val withEnd = req.copy(checkinOpenMinute = 420, endEpochDay = 20900L).toPatchJson()
@@ -272,14 +279,20 @@ class SocialAndNotificationsUnitTest {
     }
 
     @Test
-    fun socialUsageFormattingAndLimitBlockingAreAccurate() {
+    fun socialUsageFormattingAndStrictCombinedLimitAreAccurate() {
         assertEquals("0m", com.daymark.app.usage.SocialUsageTracker.formatDurationMinutes(0))
         assertEquals("45m", com.daymark.app.usage.SocialUsageTracker.formatDurationMinutes(45))
         assertEquals("1h", com.daymark.app.usage.SocialUsageTracker.formatDurationMinutes(60))
         assertEquals("1h 25m", com.daymark.app.usage.SocialUsageTracker.formatDurationMinutes(85))
 
-        assertFalse(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(60, 60))
+        // Combined selected apps must be STRICTLY LESS THAN the set limit (< 60m)
+        assertTrue(com.daymark.app.usage.SocialUsageTracker.isUnderCombinedLimit(59, 60))
+        assertFalse(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(59, 60))
+        assertFalse(com.daymark.app.usage.SocialUsageTracker.isUnderCombinedLimit(60, 60))
+        assertTrue(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(60, 60))
         assertTrue(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(61, 60))
+        assertTrue(com.daymark.app.usage.SocialUsageTracker.isUnderCombinedLimit(0, 0))
+        assertTrue(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(1, 0))
         assertFalse(com.daymark.app.usage.SocialUsageTracker.isLimitExceeded(200, null))
         assertEquals("Instagram", com.daymark.app.usage.SocialUsageTracker.friendlyAppName("com.instagram.android"))
         assertEquals("TikTok", com.daymark.app.usage.SocialUsageTracker.friendlyAppName("com.zhiliaoapp.musically"))

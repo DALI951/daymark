@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
@@ -69,7 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +92,7 @@ import com.daymark.app.usage.DailyAppUsageSnapshot
 import com.daymark.app.usage.SocialUsageTracker
 import kotlinx.serialization.json.Json
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -104,7 +106,8 @@ fun ChallengeDetailScreen(
     isLoading: Boolean,
     onLoad: () -> Unit,
     onSubmitProgress: (ChallengeProgressRequest) -> Unit,
-    onSubmitVerifiedAppUsage: (epochDay: Long, trackedPackages: List<String>, timezone: String, maxAllowedMinutes: Int?, markComplete: Boolean) -> Unit,
+    onSyncPhoneUsage: (serverTodayEpoch: Long, startEpochDay: Long, trackedPackages: List<String>, timezone: String, silent: Boolean) -> Unit,
+    onRemoveMemberSubmission: (targetUserId: Long, displayName: String) -> Unit,
     onUncheckToday: () -> Unit,
     onInviteFriends: (List<Long>) -> Unit,
     onUpdateChallenge: (UpdateChallengeRequest, onDone: () -> Unit) -> Unit,
@@ -116,6 +119,9 @@ fun ChallengeDetailScreen(
     var showInviteDialog by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showUsagePermDialog by remember { mutableStateOf(false) }
+    var promptedUsagePermOnce by remember(challengeId) { mutableStateOf(false) }
+    var removeSubmissionTarget by remember { mutableStateOf<LeaderboardEntryDto?>(null) }
 
     LaunchedEffect(challengeId) {
         onLoad()
@@ -245,6 +251,26 @@ fun ChallengeDetailScreen(
             }
         }
 
+        // Proactively ask for Phone Usage Permission OR auto-sync real phone data when viewing an APP_USAGE challenge!
+        LaunchedEffect(challenge.id, isAppUsage, isEnded, liveUsage?.hasPermission, usageRefreshTick) {
+            if (!isAppUsage || isEnded) return@LaunchedEffect
+            val snap = liveUsage ?: return@LaunchedEffect
+            if (!snap.hasPermission) {
+                if (!promptedUsagePermOnce) {
+                    promptedUsagePermOnce = true
+                    showUsagePermDialog = true
+                }
+            } else {
+                onSyncPhoneUsage(
+                    todayEpoch,
+                    challenge.startEpochDay,
+                    challenge.trackedPackages,
+                    challenge.timezone,
+                    true
+                )
+            }
+        }
+
         PullToRefreshBox(
             isRefreshing = isLoading,
             onRefresh = onLoad,
@@ -317,7 +343,11 @@ fun ChallengeDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isEnded) "Challenge Finished" else "Today's Check-In",
+                            text = when {
+                                isEnded -> "Challenge Finished"
+                                isAppUsage -> "Today's Combined Phone Usage"
+                                else -> "Today's Check-In"
+                            },
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
                             color = colors.textPrimary,
@@ -428,14 +458,14 @@ fun ChallengeDetailScreen(
                                             Icon(Icons.Rounded.PhoneAndroid, null, tint = accent, modifier = Modifier.size(20.dp))
                                             Spacer(Modifier.width(8.dp))
                                             Text(
-                                                text = "Phone Usage Access Required",
+                                                text = "Phone Usage Permission Required",
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 14.sp,
                                                 color = colors.textPrimary
                                             )
                                         }
                                         Text(
-                                            text = "DayMark reads your real screen time directly from Android so nobody can fake their hours. Grant Usage Access, then return here.",
+                                            text = "This challenge reads real combined screen time directly from your phone (no manual check-in). Grant Usage Access so DayMark can count you at midnight.",
                                             fontSize = 12.sp,
                                             color = colors.textSecondary
                                         )
@@ -446,7 +476,7 @@ fun ChallengeDetailScreen(
                                                 shape = RoundedCornerShape(10.dp),
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Text("Allow Usage Access", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                Text("Grant Permission", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                             }
                                             OutlinedButton(
                                                 onClick = { usageRefreshTick++ },
@@ -458,9 +488,9 @@ fun ChallengeDetailScreen(
                                     }
                                 } else {
                                     val usedMins = snapshot.totalMinutes
-                                    val exceeded = SocialUsageTracker.isLimitExceeded(usedMins, maxMins)
+                                    val underLimit = SocialUsageTracker.isUnderCombinedLimit(usedMins, maxMins)
+                                    val exceeded = !underLimit
                                     val ratio = (usedMins.toFloat() / maxMins.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-                                    val done = myProg?.todayCompleted == true && !exceeded
 
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Row(
@@ -472,24 +502,33 @@ fun ChallengeDetailScreen(
                                                 Icon(
                                                     Icons.Rounded.VerifiedUser,
                                                     null,
-                                                    tint = if (exceeded) colors.danger else accent,
+                                                    tint = if (exceeded) colors.danger else Color(0xFF81C784),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
-                                                    text = "Live Phone Data Today",
-                                                    fontSize = 12.sp,
+                                                    text = "Auto-Tracked · No Manual Check-In",
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = colors.textSecondary
                                                 )
                                             }
                                             TextButton(
-                                                onClick = { usageRefreshTick++ },
+                                                onClick = {
+                                                    usageRefreshTick++
+                                                    onSyncPhoneUsage(
+                                                        todayEpoch,
+                                                        challenge.startEpochDay,
+                                                        challenge.trackedPackages,
+                                                        challenge.timezone,
+                                                        false
+                                                    )
+                                                },
                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                             ) {
                                                 Icon(Icons.Rounded.Refresh, null, tint = accent, modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(3.dp))
-                                                Text("Refresh", fontSize = 11.sp, color = accent, fontWeight = FontWeight.Bold)
+                                                Text("Sync Now", fontSize = 11.sp, color = accent, fontWeight = FontWeight.Bold)
                                             }
                                         }
 
@@ -505,7 +544,7 @@ fun ChallengeDetailScreen(
                                                 color = if (exceeded) colors.danger else colors.textPrimary
                                             )
                                             Text(
-                                                text = "Daily cap: ${SocialUsageTracker.formatDurationMinutes(maxMins)}",
+                                                text = "Combined must be < ${SocialUsageTracker.formatDurationMinutes(maxMins)}",
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = if (exceeded) colors.danger else colors.textSecondary
@@ -514,7 +553,7 @@ fun ChallengeDetailScreen(
 
                                         LinearProgressIndicator(
                                             progress = { ratio },
-                                            color = if (exceeded) colors.danger else accent,
+                                            color = if (exceeded) colors.danger else Color(0xFF81C784),
                                             trackColor = colors.surfaceElevated,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -545,77 +584,39 @@ fun ChallengeDetailScreen(
                                             }
                                         }
 
-                                        if (exceeded) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(colors.danger.copy(alpha = 0.14f))
-                                                    .border(1.dp, colors.danger.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                                                    .padding(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(Icons.Rounded.Block, null, tint = colors.danger, modifier = Modifier.size(18.dp))
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(
-                                                    text = "Limit exceeded (${SocialUsageTracker.formatDurationMinutes(usedMins)} / ${SocialUsageTracker.formatDurationMinutes(maxMins)}). Check-in is blocked today — try again tomorrow!",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = colors.danger
+                                        // Status banner (NO manual check-in button — winners are counted automatically at midnight!)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    if (exceeded) colors.danger.copy(alpha = 0.14f)
+                                                    else Color(0xFF1B2E1E)
                                                 )
-                                            }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    usageRefreshTick++
-                                                    onSubmitVerifiedAppUsage(
-                                                        todayEpoch,
-                                                        challenge.trackedPackages,
-                                                        challenge.timezone,
-                                                        challenge.maxAllowedValue,
-                                                        false
-                                                    )
-                                                },
-                                                enabled = !isLoading,
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text("Sync Verified Usage to Group", color = colors.textSecondary, fontSize = 12.sp)
-                                            }
-                                        } else {
-                                            Button(
-                                                onClick = {
-                                                    usageRefreshTick++
-                                                    onSubmitVerifiedAppUsage(
-                                                        todayEpoch,
-                                                        challenge.trackedPackages,
-                                                        challenge.timezone,
-                                                        challenge.maxAllowedValue,
-                                                        true
-                                                    )
-                                                },
-                                                enabled = canCheckIn,
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = if (done) colors.surfaceElevated else accent,
-                                                    contentColor = if (done) colors.textPrimary else Color.White
-                                                ),
-                                                shape = RoundedCornerShape(12.dp),
-                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (done) {
-                                                        "✓ Verified (${SocialUsageTracker.formatDurationMinutes(usedMins)}) · Refresh Rank"
-                                                    } else {
-                                                        "Verify Phone Data (${SocialUsageTracker.formatDurationMinutes(usedMins)}) & Check In"
-                                                    },
-                                                    fontWeight = FontWeight.Bold,
-                                                    textAlign = TextAlign.Center
+                                                .border(
+                                                    1.dp,
+                                                    if (exceeded) colors.danger.copy(alpha = 0.45f) else Color(0xFF81C784).copy(alpha = 0.45f),
+                                                    RoundedCornerShape(12.dp)
                                                 )
-                                            }
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = if (exceeded) Icons.Rounded.Block else Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = if (exceeded) colors.danger else Color(0xFF81C784),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
                                             Text(
-                                                text = "Least screen time in the group gets 1st (+10 pts). Background sync auto-checks if you go over ${SocialUsageTracker.formatDurationMinutes(maxMins)} later today.",
-                                                fontSize = 11.sp,
-                                                color = colors.textSecondary
+                                                text = if (exceeded) {
+                                                    "Combined time reached ${SocialUsageTracker.formatDurationMinutes(usedMins)} (limit is strictly < ${SocialUsageTracker.formatDurationMinutes(maxMins)}). 0 pts will be counted at midnight."
+                                                } else {
+                                                    "Under combined limit! Stay under ${SocialUsageTracker.formatDurationMinutes(maxMins)} until midnight (00:00) — winners & points are counted automatically tomorrow."
+                                                },
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (exceeded) colors.danger else Color(0xFF81C784)
                                             )
                                         }
                                     }
@@ -911,7 +912,7 @@ fun ChallengeDetailScreen(
             // Today's Standings / Speed Race
             item {
                 val raceHeading = when {
-                    isAppUsage -> "Today's Verified Screen-Time Podium"
+                    isAppUsage -> "Today's Live Screen Time (Counted at 00:00)"
                     isMostWins -> "Today's Top Performers (Most Wins)"
                     isLeastWins -> "Today's Lowest Scores (Least Wins)"
                     else -> "Today's Speed Race"
@@ -928,7 +929,7 @@ fun ChallengeDetailScreen(
                             .padding(16.dp)
                     ) {
                         val emptyPrompt = when {
-                            isAppUsage -> "No verified check-ins yet today — lowest screen time under the cap wins +10 pts!"
+                            isAppUsage -> "Waiting for members' phones to sync today — winners under the limit are counted automatically at midnight!"
                             isMostWins -> "Nobody has logged yet today — highest total takes +10 pts!"
                             isLeastWins -> "Nobody has checked in yet today — lowest count under the cap takes +10 pts!"
                             else -> "Nobody has checked in yet today — be 1st for +10 pts!"
@@ -938,8 +939,13 @@ fun ChallengeDetailScreen(
                 }
             } else {
                 items(detail.todayRace, key = { "race_${it.userId}" }) { entry ->
+                    val maxCap = challenge.maxAllowedValue ?: 60
+                    val entryUnderCap = !isAppUsage || SocialUsageTracker.isUnderCombinedLimit(entry.todayMetricValue, maxCap)
                     val metricSubtitle = when {
-                        isAppUsage -> "${SocialUsageTracker.formatDurationMinutes(entry.todayMetricValue)} · 📱 Verified"
+                        isAppUsage -> {
+                            val timeStr = SocialUsageTracker.formatDurationMinutes(entry.todayMetricValue)
+                            if (entryUnderCap) "$timeStr combined · On track (under cap)" else "$timeStr combined · Over limit"
+                        }
                         isMostWins || isLeastWins -> {
                             val unit = challenge.countUnit.ifBlank { if (challenge.trackingType == "TIMER") "min" else "" }
                             if (challenge.trackingType == "TIMER") SocialUsageTracker.formatDurationMinutes(entry.todayMetricValue)
@@ -956,11 +962,13 @@ fun ChallengeDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = when (entry.todayRank) {
-                                1 -> "🥇"
-                                2 -> "🥈"
-                                3 -> "🥉"
-                                else -> "#${entry.todayRank}"
+                            text = when {
+                                isAppUsage && !entryUnderCap -> "🚫"
+                                entry.todayRank == 1 -> "🥇"
+                                entry.todayRank == 2 -> "🥈"
+                                entry.todayRank == 3 -> "🥉"
+                                entry.todayRank != null -> "#${entry.todayRank}"
+                                else -> "·"
                             },
                             fontSize = 18.sp,
                             modifier = Modifier.width(34.dp)
@@ -976,14 +984,100 @@ fun ChallengeDetailScreen(
                             Text(
                                 text = metricSubtitle,
                                 fontSize = 11.sp,
-                                color = if (isAppUsage) accent else colors.textSecondary,
+                                color = when {
+                                    isAppUsage && !entryUnderCap -> colors.danger
+                                    isAppUsage -> Color(0xFF81C784)
+                                    else -> colors.textSecondary
+                                },
                                 fontWeight = if (isAppUsage || isMostWins || isLeastWins) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text("+${entry.todayPoints} pts", fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, softWrap = false)
+                        if (isAppUsage) {
+                            Text(
+                                text = if (entryUnderCap) "00:00" else "0 pts",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = if (entryUnderCap) colors.textSecondary else colors.danger,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        } else {
+                            Text("+${entry.todayPoints} pts", fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, softWrap = false)
+                            if (isCreator && !isEnded) {
+                                IconButton(
+                                    onClick = { removeSubmissionTarget = entry },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PersonRemove,
+                                        contentDescription = "Remove unverified submission",
+                                        tint = colors.danger.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Latest Midnight-Counted Results (APP_USAGE challenges)
+            if (isAppUsage && detail.latestFinalizedResults.isNotEmpty() && detail.latestFinalizedEpochDay != null) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    val dateLabel = remember(detail.latestFinalizedEpochDay) {
+                        LocalDate.ofEpochDay(detail.latestFinalizedEpochDay)
+                            .format(DateTimeFormatter.ofPattern("MMM d"))
+                    }
+                    Text(
+                        text = "Last Counted Results ($dateLabel · Finalized at 00:00)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = accent
+                    )
+                }
+                items(detail.latestFinalizedResults, key = { "fin_${it.userId}" }) { res ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surface)
+                            .border(
+                                1.dp,
+                                if (res.isWinner) Color(0xFF81C784).copy(alpha = 0.4f) else colors.border,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = when {
+                                !res.isWinner -> "🚫"
+                                res.rank == 1 -> "🏆"
+                                res.rank == 2 -> "🥈"
+                                res.rank == 3 -> "🥉"
+                                else -> "#${res.rank}"
+                            },
+                            fontSize = 18.sp,
+                            modifier = Modifier.width(34.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(res.displayName, fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
+                            Text(
+                                text = "${SocialUsageTracker.formatDurationMinutes(res.metricValue)} combined · ${if (res.isWinner) "Winner (under limit)" else "Over limit"}",
+                                fontSize = 11.sp,
+                                color = if (res.isWinner) Color(0xFF81C784) else colors.danger
+                            )
+                        }
+                        Text(
+                            text = if (res.isWinner) "+${res.pointsAwarded} pts" else "0 pts",
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (res.isWinner) accent else colors.textMuted,
+                            fontSize = 13.sp
+                        )
                     }
                 }
             }
@@ -1185,6 +1279,73 @@ fun ChallengeDetailScreen(
             dismissButton = {
                 TextButton(onClick = { showInviteDialog = false }) {
                     Text("Close", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showUsagePermDialog && detail != null) {
+        AlertDialog(
+            onDismissRequest = { showUsagePermDialog = false },
+            containerColor = colors.surface,
+            title = {
+                Text("Allow Phone Usage Access", fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+            },
+            text = {
+                Text(
+                    text = "\"${detail.challenge.title}\" automatically reads your real combined screen time for the selected apps directly from your phone — no manual check-ins.\n\nTap Grant Permission below, enable Usage Access for DayMark, and come right back!",
+                    color = colors.textSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUsagePermDialog = false
+                        SocialUsageTracker.openUsageAccessSettings(context)
+                    }
+                ) {
+                    Text("Grant Permission", color = colors.accent, fontWeight = FontWeight.ExtraBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUsagePermDialog = false }) {
+                    Text("Not Now", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    removeSubmissionTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { removeSubmissionTarget = null },
+            containerColor = colors.surface,
+            title = {
+                Text("Remove Submission?", fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+            },
+            text = {
+                Text(
+                    text = "Remove ${target.displayName}'s check-in for today? Use this if they marked it done without actually doing the challenge. Points & ranks will recalculate immediately.",
+                    color = colors.textSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isLoading,
+                    onClick = {
+                        val uid = target.userId
+                        val name = target.displayName
+                        removeSubmissionTarget = null
+                        onRemoveMemberSubmission(uid, name)
+                    }
+                ) {
+                    Text("Remove Submission", color = colors.danger, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeSubmissionTarget = null }) {
+                    Text("Cancel", color = colors.textSecondary)
                 }
             }
         )

@@ -6,8 +6,10 @@ import com.daymark.app.data.model.NotificationStyle
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 @Serializable
 data class ApiErrorEnvelope(
@@ -384,7 +386,8 @@ data class MonthlySpecialDto(
     val specialKey: String = "SOCIAL_MEDIA_DETOX",
     val specialMonth: String = "",
     val monthLabel: String = "",
-    val badge: String = "MONTHLY SPECIAL",
+    val badge: String = "NEW SPECIAL MODE",
+    val isPermanent: Boolean = true,
     val title: String = "Social Media Detox",
     val subtitle: String = "Instagram & TikTok · Least Time Wins",
     val description: String = "",
@@ -445,7 +448,8 @@ data class ChallengesListResponse(
     val active: List<ChallengeSummaryDto> = emptyList(),
     val completed: List<ChallengeSummaryDto> = emptyList(),
     val invites: List<ChallengeSummaryDto> = emptyList(),
-    val monthlySpecial: MonthlySpecialDto? = null
+    val monthlySpecial: MonthlySpecialDto? = null,
+    val specialModes: List<MonthlySpecialDto> = emptyList()
 )
 
 @Serializable
@@ -481,19 +485,50 @@ data class CreateChallengeRequest(
 )
 
 data class UpdateChallengeRequest(
-    val title: String,
     val description: String = "",
     val iconKey: String = "trophy",
     val colorHex: Long = 0xFFFFD600L,
+    val habitType: String? = null,
+    val trackingType: String? = null,
+    val scoringMode: String? = null,
+    val targetCount: Int? = null,
+    val maxAllowedValue: Int? = null,
+    val includeMaxAllowedValue: Boolean = false,
+    val countUnit: String? = null,
+    val timerTargetMinutes: Int? = null,
+    val checklistItemsJson: String? = null,
+    val trackedPackages: List<String>? = null,
+    val frequencyType: String? = null,
+    val frequencyDaysCsv: String? = null,
+    val durationType: String? = null,
+    val resetCadence: String? = null,
     val checkinOpenMinute: Int? = null,
     val checkinCloseMinute: Int? = null,
     val endEpochDay: Long? = null
 ) {
     fun toPatchJson(): String = buildJsonObject {
-        put("title", title)
         put("description", description)
         put("iconKey", iconKey)
         put("colorHex", colorHex)
+        habitType?.let { put("habitType", it) }
+        trackingType?.let { put("trackingType", it) }
+        scoringMode?.let { put("scoringMode", it) }
+        targetCount?.let { put("targetCount", it) }
+        if (includeMaxAllowedValue || maxAllowedValue != null) {
+            put("maxAllowedValue", maxAllowedValue?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        countUnit?.let { put("countUnit", it) }
+        timerTargetMinutes?.let { put("timerTargetMinutes", it) }
+        checklistItemsJson?.let { put("checklistItemsJson", it) }
+        trackedPackages?.let { list ->
+            putJsonArray("trackedPackages") {
+                list.forEach { add(it) }
+            }
+        }
+        frequencyType?.let { put("frequencyType", it) }
+        frequencyDaysCsv?.let { put("frequencyDaysCsv", it) }
+        durationType?.let { put("durationType", it) }
+        resetCadence?.let { put("resetCadence", it) }
         put("checkinOpenMinute", checkinOpenMinute?.let { JsonPrimitive(it) } ?: JsonNull)
         put("checkinCloseMinute", checkinCloseMinute?.let { JsonPrimitive(it) } ?: JsonNull)
         if (endEpochDay != null) {
@@ -597,6 +632,7 @@ data class LeaderboardEntryDto(
     val currentStreak: Int = 0,
     val isWinner: Boolean = false,
     val todayCompleted: Boolean = false,
+    val todaySynced: Boolean = false,
     val todayRank: Int? = null,
     val todayPoints: Int = 0,
     val todayCheckedInAt: String? = null,
@@ -611,12 +647,26 @@ data class LeaderboardEntryDto(
 )
 
 @Serializable
+data class FinalizedDayResultDto(
+    val userId: Long,
+    val displayName: String = "",
+    val username: String? = null,
+    val metricValue: Int = 0,
+    val isWinner: Boolean = false,
+    val rank: Int? = null,
+    val pointsAwarded: Int = 0,
+    val usageBreakdownJson: String? = null
+)
+
+@Serializable
 data class ChallengeDetailResponse(
     val challenge: ChallengeMetaDto,
     val myProgress: LeaderboardEntryDto? = null,
     val leaderboard: List<LeaderboardEntryDto> = emptyList(),
     val todayRace: List<LeaderboardEntryDto> = emptyList(),
-    val recentAwards: List<ChallengeAwardDto> = emptyList()
+    val recentAwards: List<ChallengeAwardDto> = emptyList(),
+    val latestFinalizedEpochDay: Long? = null,
+    val latestFinalizedResults: List<FinalizedDayResultDto> = emptyList()
 )
 
 // --- Telemetry, Crash Reporting, Feedback & Public Roadmap ---

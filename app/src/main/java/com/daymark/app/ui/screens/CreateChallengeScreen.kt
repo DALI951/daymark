@@ -29,7 +29,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -40,7 +42,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -52,11 +56,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.daymark.app.data.model.ChallengeDurationType
 import com.daymark.app.data.model.ChallengeResetCadence
 import com.daymark.app.data.model.ChallengeScoringMode
@@ -103,6 +111,21 @@ fun CreateChallengeScreen(
     onBack: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var hasUsagePermission by remember { mutableStateOf(SocialUsageTracker.hasUsageAccessPermission(context)) }
+    var showUsagePermissionDialog by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUsagePermission = SocialUsageTracker.hasUsageAccessPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var aiPrompt by remember { mutableStateOf("") }
     var aiReasoningBanner by remember { mutableStateOf<String?>(null) }
@@ -169,6 +192,13 @@ fun CreateChallengeScreen(
     var selectedWeekDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5)) }
     val selectedFriendIds = remember { mutableStateListOf<Long>() }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    // Proactively ask for Phone Usage Permission whenever Phone Usage mode is chosen without permission!
+    LaunchedEffect(trackingMode, hasUsagePermission) {
+        if (trackingMode == ChallengeTrackingMode.APP_USAGE && !hasUsagePermission) {
+            showUsagePermissionDialog = true
+        }
+    }
 
     // Apply AI-adapted blueprint automatically whenever AI returns a design
     LaunchedEffect(aiDesignResult) {
@@ -492,10 +522,41 @@ fun CreateChallengeScreen(
                             )
                         }
                         Text(
-                            text = "Select apps to monitor from the phone. If someone exceeds the daily limit, check-in is blocked. Lowest total time wins +10 pts!",
+                            text = "All selected apps COMBINED must stay strictly LESS THAN the limit below. No manual check-in — DayMark reads your phone data automatically and counts winners at midnight (00:00)!",
                             fontSize = 12.sp,
                             color = colors.textSecondary
                         )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (hasUsagePermission) Color(0xFF1B2E1E) else colors.danger.copy(alpha = 0.16f))
+                                .clickable {
+                                    if (!hasUsagePermission) showUsagePermissionDialog = true
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(
+                                    Icons.Rounded.PhoneAndroid,
+                                    null,
+                                    tint = if (hasUsagePermission) Color(0xFF81C784) else colors.danger,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (hasUsagePermission) "Phone Usage Access Granted ✓" else "Permission needed to read phone data",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (hasUsagePermission) Color(0xFF81C784) else colors.danger
+                                )
+                            }
+                            if (!hasUsagePermission) {
+                                Text("Allow →", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.accent)
+                            }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -527,7 +588,7 @@ fun CreateChallengeScreen(
                                 }
                             }
                         }
-                        Text("Max Daily Limit (blocks check-in if exceeded)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                        Text("Combined Daily Limit (all selected apps must stay strictly under)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             listOf(30, 45, 60, 90, 120).forEach { preset ->
                                 val sel = maxAllowedStr == preset.toString()
@@ -799,16 +860,18 @@ fun CreateChallengeScreen(
                 }
             }
 
-            // Check-in Time Window
-            ChallengeWindowSection(
-                openMinute = checkinOpenMinute,
-                closeMinute = checkinCloseMinute,
-                onWindowChange = { o, c ->
-                    checkinOpenMinute = o
-                    checkinCloseMinute = c
-                    validationError = null
-                }
-            )
+            // Check-in Time Window (not needed for auto-tracked Phone Usage challenges)
+            if (trackingMode != ChallengeTrackingMode.APP_USAGE) {
+                ChallengeWindowSection(
+                    openMinute = checkinOpenMinute,
+                    closeMinute = checkinCloseMinute,
+                    onWindowChange = { o, c ->
+                        checkinOpenMinute = o
+                        checkinCloseMinute = c
+                        validationError = null
+                    }
+                )
+            }
 
             // Color & Icon quick pickers
             Text("Color & Icon", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
@@ -970,5 +1033,37 @@ fun CreateChallengeScreen(
 
             Spacer(Modifier.height(28.dp))
         }
+    }
+
+    if (showUsagePermissionDialog && !hasUsagePermission) {
+        AlertDialog(
+            onDismissRequest = { showUsagePermissionDialog = false },
+            containerColor = colors.surface,
+            title = {
+                Text("Allow Phone Usage Access?", fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+            },
+            text = {
+                Text(
+                    text = "To run Social Media Detox automatically without manual check-ins, DayMark needs Android Usage Access to read how many minutes you spend on the selected apps (like Instagram & TikTok).\n\nDayMark never reads messages, content, or other apps — only total daily foreground minutes.",
+                    fontSize = 13.sp,
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUsagePermissionDialog = false
+                        SocialUsageTracker.openUsageAccessSettings(context)
+                    }
+                ) {
+                    Text("Grant Permission", color = colors.accent, fontWeight = FontWeight.ExtraBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUsagePermissionDialog = false }) {
+                    Text("Later", color = colors.textSecondary)
+                }
+            }
+        )
     }
 }

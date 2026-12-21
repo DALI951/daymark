@@ -185,6 +185,9 @@ class DayMarkApiClient(
     suspend fun uncheckChallengeToday(challengeId: Long): ChallengeDetailResponse =
         request("DELETE", "/challenges/$challengeId/progress/today")
 
+    suspend fun removeChallengeSubmission(challengeId: Long, targetUserId: Long): ChallengeDetailResponse =
+        request("DELETE", "/challenges/$challengeId/checkins/$targetUserId/today")
+
     // --- Telemetry, Crash Reporting, Feedback & Roadmap ---
 
     suspend fun sendTelemetryPing(req: TelemetryPingRequest) {
