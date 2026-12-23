@@ -471,9 +471,53 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .check-btn.done { color: var(--on-accent); }
 
 /* Sideways-scrollable 52-week heatmap grid */
+.hm-wrap {
+  margin-top: 10px;
+}
+.hm-year-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+.hm-year-pill {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 4px;
+}
+.hm-year-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.hm-year-btn:disabled {
+  color: var(--muted-2);
+  cursor: default;
+}
+.hm-year-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  padding: 0 6px;
+}
+.hm-year-label.past {
+  color: var(--accent);
+}
 .hm-scroll {
   overflow-x: auto;
-  margin-top: 10px;
   padding-bottom: 2px;
   -webkit-overflow-scrolling: touch;
 }
@@ -892,6 +936,7 @@ html[data-device="desktop"] .habits-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 html[data-device="desktop"] .timeline-grid {
@@ -1177,7 +1222,7 @@ html[data-device="desktop"] .settings-grid {
   margin-left: 52px;
 }
 
-/* Weekday selector chips for New Habit modal */
+/* Weekday & Month-day selector chips for Add/Edit Habit modal */
 .dow-row {
   display: flex;
   gap: 6px;
@@ -1200,6 +1245,48 @@ html[data-device="desktop"] .settings-grid {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent);
+}
+.dom-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 6px;
+}
+.dom-chip {
+  padding: 7px 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+.dom-chip.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.chk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.chk-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chk-row input {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.habit-info-click {
+  cursor: pointer;
 }
 
 /* Toggle switch */

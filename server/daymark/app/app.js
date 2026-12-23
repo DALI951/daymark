@@ -8,16 +8,21 @@
   const LOGS_KEY = 'dm_pwa_logs';
   const PREFS_KEY = 'dm_pwa_prefs';
   const SWATCHES = [
-    0xFFFFD600, 0xFFFF8F00, 0xFFEF5350, 0xFFEC407A,
-    0xFFAB47BC, 0xFF42A5F5, 0xFF26C6DA, 0xFF4CAF50
+    0xFFFFD600, 0xFFFFB74D, 0xFFFF8F00, 0xFFEF6C57,
+    0xFFEF5350, 0xFFEC407A, 0xFFBA68C8, 0xFF7986CB,
+    0xFF448AFF, 0xFF42A5F5, 0xFF26C6DA, 0xFF26A69A,
+    0xFF4CAF50, 0xFF8BC34A, 0xFFA1887F, 0xFF9E9E9E
   ];
 
   // Crisp Material Rounded SVG paths matching Android HabitIcons
   const ICON_PATHS = {
     sun: '<path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/>',
+    home: '<path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>',
+    alarm: '<path d="M22 5.72l-4.6-3.86-1.29 1.53 4.6 3.86L22 5.72zM7.88 3.39L6.6 1.86 2 5.71l1.29 1.53 4.59-3.85zM12.5 8H11v6l4.75 2.85.75-1.23-4-2.37V8zM12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a9 9 0 0 0 0-18zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>',
     star: '<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>',
     dumbbell: '<path d="M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z"/>',
     run: '<path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/>',
+    bike: '<path d="M15.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM5 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm5.8-10l2.4-2.4.8.8c1.3 1.3 3 2.1 5.1 2.1V9c-1.5 0-2.7-.6-3.6-1.5l-1.9-1.9c-.5-.4-1-.6-1.6-.6s-1.1.2-1.4.6L7.8 8.4c-.4.4-.6.9-.6 1.4 0 .6.2 1.1.6 1.4L11 14v5h2v-6.2l-2.2-2.3zM19 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5z"/>',
     water: '<path d="M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z"/>',
     book: '<path d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/>',
     meditate: '<path d="M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm9 12v-2c-2.24 0-4.16-.96-5.6-2.68l-1.34-1.6A1.98 1.98 0 0 0 12.53 9H11.5c-.61 0-1.17.26-1.55.72l-1.34 1.6C7.16 13.04 5.24 14 3 14v2c2.77 0 5.19-1.17 7-3.25V15l-3.88 1.55c-.67.27-1.12.95-1.12 1.66C5 19.2 5.8 20 6.79 20H9v-.5a2.5 2.5 0 0 1 2.5-2.5h3c.28 0 .5.22.5.5s-.22.5-.5.5h-3c-.83 0-1.5.67-1.5 1.5v.5h7.21c.99 0 1.79-.8 1.79-1.79 0-.71-.45-1.39-1.12-1.66L14 15v-2.25c1.81 2.08 4.23 3.25 7 3.25z"/>',
@@ -25,14 +30,23 @@
     sleep: '<path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/>',
     heart: '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>',
     food: '<path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/>',
+    coffee: '<path d="M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z"/>',
+    music: '<path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>',
+    savings: '<path d="M19.83 7.5l-2.27-2.27c.07-.42.18-.81.32-1.15.11-.28-.02-.6-.3-.71-.61-.24-1.28-.37-1.98-.37-1.56 0-2.97.68-3.95 1.76-.88-.48-1.9-.76-2.98-.76C5.53 4 3 6.53 3 9.67c0 1.48.57 2.83 1.5 3.84V19a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-1h5v1a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3.28l1.62-.81c.54-.27.88-.82.88-1.42V9c0-.59-.33-1.14-.87-1.41l-.3-.09z"/>',
+    study: '<path d="M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82zM12 3L1 9l11 6 9-4.91V17h2V9L12 3z"/>',
     timer: '<path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>',
+    smoke_free: '<path d="M2 6l14.5 14.5 1.41-1.41L3.41 4.59 2 6zm18.5 7H22v3h-1.5v-3zM18 13h1.5v3H18v-3zm.85-8.27c.62-.61 1-1.45 1-2.38h-1.5c0 1.02-.83 1.85-1.85 1.85v1.5c2.24 0 4 1.83 4 4.07V12H22V9.76c0-2.22-1.28-4.14-3.15-5.03zM2 16h11.17l-3-3H2v3z"/>',
     no_phone: '<path d="M16 1H8C6.34 1 5 2.34 5 4v1.17l14 14V4c0-1.66-1.34-3-3-3zM2.81 2.81L1.39 4.22 5 7.83V20c0 1.66 1.34 3 3 3h8c.88 0 1.67-.38 2.22-.98l1.56 1.56 1.41-1.41L2.81 2.81zM14 21h-4v-1h4v1z"/>',
     check: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
     trophy: '<path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/>',
     work: '<path d="M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z"/>',
   };
 
-  const ICON_PICKER_KEYS = ['sun', 'dumbbell', 'run', 'water', 'book', 'meditate', 'code', 'sleep', 'heart', 'food', 'timer', 'work', 'no_phone', 'trophy', 'star'];
+  const ICON_PICKER_KEYS = [
+    'sun', 'home', 'alarm', 'sleep', 'dumbbell', 'run', 'bike', 'water',
+    'heart', 'food', 'coffee', 'meditate', 'book', 'study', 'code', 'work',
+    'timer', 'savings', 'music', 'trophy', 'smoke_free', 'no_phone', 'star', 'check'
+  ];
 
   const SVG_NOTE_ADD = '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z"/></svg>';
   const SVG_CHECK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -47,6 +61,7 @@
   let archivedHabits = [];
   let logs = [];
   let friendsCache = [];
+  let habitHeatmapYear = {};
   let pendingJoinCode = null;
   let toastTimer = null;
   let prefs = {
@@ -640,16 +655,37 @@
   });
 
   function buildHeatmapHtml(habitUuid, colorCss) {
-    const doneSet = new Set(logs.filter((l) => l.habitClientUuid === habitUuid && l.isCompleted).map((l) => Number(l.epochDay)));
+    const habitLogs = logs.filter((l) => l.habitClientUuid === habitUuid && (l.isCompleted || l.isFrozen));
+    const doneSet = new Set(habitLogs.filter((l) => l.isCompleted).map((l) => Number(l.epochDay)));
     const t = todayEpoch();
-    const now = new Date();
-    const year = now.getFullYear();
+    const currentYear = new Date().getFullYear();
+    const year = habitHeatmapYear[habitUuid] || currentYear;
+    const minLogYear = habitLogs.reduce((mn, l) => Math.min(mn, epochToUtcDate(Number(l.epochDay)).getUTCFullYear()), currentYear);
+    const earliestYear = Math.min(currentYear - 1, minLogYear) - 3;
+    const canPrev = year > earliestYear;
+    const canNext = year < currentYear;
+
     const jan1 = new Date(Date.UTC(year, 0, 1));
     const dec31 = new Date(Date.UTC(year, 11, 31));
     const startUtc = new Date(jan1.getTime() - jan1.getUTCDay() * 86400000);
     const endUtc = new Date(dec31.getTime() + (6 - dec31.getUTCDay()) * 86400000);
     const weeks = Math.round((endUtc - startUtc) / (7 * 86400000)) + 1;
     const startEpoch = Math.floor(startUtc.getTime() / 86400000);
+
+    // Follow the latest submission in this year (or today if current year has no logs yet)
+    let lastSubEp = null;
+    for (const l of habitLogs) {
+      const ep = Number(l.epochDay);
+      if (epochToUtcDate(ep).getUTCFullYear() === year) {
+        if (lastSubEp === null || ep > lastSubEp) lastSubEp = ep;
+      }
+    }
+    let focusCol = 0;
+    if (lastSubEp !== null) {
+      focusCol = Math.max(0, Math.floor((lastSubEp - startEpoch) / 7));
+    } else if (year === currentYear) {
+      focusCol = Math.max(0, Math.floor((t - startEpoch) / 7));
+    }
 
     const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     let monthsHtml = '';
@@ -675,7 +711,29 @@
         cellsHtml += `<span class="hm-cell" style="background:${bg};${ring}"></span>`;
       }
     }
-    return `<div class="hm-scroll"><div class="hm-months" style="width:${weeks * 12.5}px">${monthsHtml}</div><div class="hm-grid" style="width:${weeks * 12.5}px">${cellsHtml}</div></div>`;
+    return `<div class="hm-wrap">
+      <div class="hm-year-bar">
+        <div class="hm-year-pill">
+          <button type="button" class="hm-year-btn" data-hm-prev="${esc(habitUuid)}" ${canPrev ? '' : 'disabled'} aria-label="Previous year">‹</button>
+          <span class="hm-year-label ${year !== currentYear ? 'past' : ''}">${year}</span>
+          <button type="button" class="hm-year-btn" data-hm-next="${esc(habitUuid)}" ${canNext ? '' : 'disabled'} aria-label="Next year">›</button>
+        </div>
+      </div>
+      <div class="hm-scroll" data-focus-col="${focusCol}">
+        <div class="hm-months" style="width:${weeks * 12.5}px">${monthsHtml}</div>
+        <div class="hm-grid" style="width:${weeks * 12.5}px">${cellsHtml}</div>
+      </div>
+    </div>`;
+  }
+
+  function scrollHeatmapsToFocus() {
+    document.querySelectorAll('.hm-scroll[data-focus-col]').forEach((el) => {
+      const col = Number(el.dataset.focusCol || 0);
+      const step = 12.5;
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      const desired = Math.max(0, (col - 2) * step);
+      el.scrollLeft = Math.min(maxScroll, desired);
+    });
   }
 
   function renderHabits() {
@@ -790,8 +848,8 @@
 
       return `<div class="card">
         <div class="habit-head">
-          <div class="habit-dot" style="color:${c};">${habitIconSvg(h.iconKey, 22)}</div>
-          <div class="habit-info">
+          <div class="habit-dot habit-info-click" data-edit-habit="${esc(h.clientUuid)}" style="color:${c};" title="Edit habit">${habitIconSvg(h.iconKey, 22)}</div>
+          <div class="habit-info habit-info-click" data-edit-habit="${esc(h.clientUuid)}" title="Edit habit">
             <div class="habit-title">${esc(h.title)}</div>
             <div class="habit-meta">${esc(subText)}</div>
           </div>
@@ -801,9 +859,33 @@
         ${prefs.layout === 'AGENDA' ? '' : buildHeatmapHtml(h.clientUuid, c)}
       </div>`;
     }).join('');
+    requestAnimationFrame(scrollHeatmapsToFocus);
   }
 
   $('habitsList').addEventListener('click', async (e) => {
+    const prevYr = e.target.closest('[data-hm-prev]');
+    if (prevYr && !prevYr.disabled) {
+      const uuid = prevYr.dataset.hmPrev;
+      const cur = habitHeatmapYear[uuid] || new Date().getFullYear();
+      habitHeatmapYear[uuid] = cur - 1;
+      renderHabits();
+      return;
+    }
+    const nextYr = e.target.closest('[data-hm-next]');
+    if (nextYr && !nextYr.disabled) {
+      const uuid = nextYr.dataset.hmNext;
+      const cur = habitHeatmapYear[uuid] || new Date().getFullYear();
+      habitHeatmapYear[uuid] = Math.min(new Date().getFullYear(), cur + 1);
+      renderHabits();
+      return;
+    }
+    const editTrigger = e.target.closest('[data-edit-habit]');
+    if (editTrigger) {
+      const h = habits.find((x) => x.clientUuid === editTrigger.dataset.editHabit);
+      if (h) openNewHabitModal(h);
+      return;
+    }
+
     const tBtn = e.target.closest('[data-toggle-habit]');
     if (tBtn) {
       const uuid = tBtn.dataset.toggleHabit;
@@ -893,72 +975,204 @@
     }).join('');
   }
 
-  function openNewHabitModal() {
-    let pickedColor = SWATCHES[0];
-    let pickedIcon = 'sun';
-    const pickedDays = new Set([1, 2, 3, 4, 5]); // Mon-Fri default when specific days chosen
+  function openNewHabitModal(existing = null) {
+    const isEdit = !!existing;
+    let pickedColor = existing ? Number(existing.colorHex || SWATCHES[0]) : SWATCHES[0];
+    let pickedIcon = existing?.iconKey || 'sun';
+    const curFreq = String(existing?.frequencyType || 'EVERYDAY').toUpperCase();
+    const curTrack = String(existing?.trackingType || 'TICK').toUpperCase();
+    const curTime = String(existing?.timeOfDay || 'ANYTIME').toUpperCase();
+    const curPeriod = String(existing?.periodUnit || 'WEEK').toUpperCase();
+    const existingDays = existing ? parseSelectedDays(existing) : new Set();
+    const pickedWeekDays = new Set(curFreq === 'SPECIFIC_DAYS_OF_WEEK' && existingDays.size ? [...existingDays] : [1, 2, 3, 4, 5]);
+    const pickedMonthDays = new Set(curFreq === 'SPECIFIC_DAYS_OF_MONTH' && existingDays.size ? [...existingDays] : [1, 15]);
+    let checklist = [];
+    try { checklist = JSON.parse(existing?.checklistItemsJson || '[]'); } catch { checklist = []; }
+    if (!Array.isArray(checklist) || !checklist.length) checklist = ['Step 1', 'Step 2'];
+
     const dowLabels = [[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [7, 'S']];
+    const domNums = Array.from({ length: 31 }, (_, i) => i + 1);
+
     openModal(`
-      <h3 style="margin:0 0 8px;">New Habit</h3>
+      <div class="row-between" style="margin-bottom:8px;">
+        <h3 style="margin:0;">${isEdit ? 'Edit Habit' : 'New Habit'}</h3>
+        <button type="button" class="icon-btn-sm" id="nhCloseX">✕</button>
+      </div>
       <form id="newHabitForm">
         <label>Habit Title
-          <input type="text" id="nhTitle" required maxlength="120" placeholder="e.g. Morning Workout, Read 20 Pages" />
+          <input type="text" id="nhTitle" required maxlength="120" value="${esc(existing?.title || '')}" placeholder="e.g. Morning Workout, Read 20 Pages" />
+        </label>
+        <label>Description (optional)
+          <input type="text" id="nhDesc" maxlength="240" value="${esc(existing?.description || '')}" placeholder="Why this habit matters..." />
         </label>
         <div class="row-gap">
-          <label style="flex:1;">Type
+          <label style="flex:1;">Habit Type
             <select id="nhType">
-              <option value="BUILD">Build a Habit</option>
-              <option value="QUIT">Quit a Bad Habit</option>
+              <option value="BUILD" ${(existing?.type || 'BUILD') === 'BUILD' ? 'selected' : ''}>Build a Habit</option>
+              <option value="QUIT" ${existing?.type === 'QUIT' ? 'selected' : ''}>Quit a Bad Habit</option>
             </select>
           </label>
-          <label style="flex:1;">Schedule
-            <select id="nhFreq">
-              <option value="EVERYDAY">Every Day</option>
-              <option value="SPECIFIC_DAYS_OF_WEEK">Specific Days</option>
-              <option value="SOME_DAYS_PER_PERIOD">Days / Week</option>
+          <label style="flex:1;">Time of Day
+            <select id="nhTimeOfDay">
+              <option value="ANYTIME" ${curTime === 'ANYTIME' ? 'selected' : ''}>Anytime</option>
+              <option value="MORNING" ${curTime === 'MORNING' ? 'selected' : ''}>Morning</option>
+              <option value="AFTERNOON" ${curTime === 'AFTERNOON' ? 'selected' : ''}>Afternoon</option>
+              <option value="EVENING" ${curTime === 'EVENING' ? 'selected' : ''}>Evening</option>
             </select>
           </label>
         </div>
-        <div id="nhDowWrap" class="hidden" style="margin-top:10px;">
+
+        <label>Schedule / Frequency
+          <select id="nhFreq">
+            <option value="EVERYDAY" ${curFreq === 'EVERYDAY' ? 'selected' : ''}>Every Day</option>
+            <option value="SPECIFIC_DAYS_OF_WEEK" ${curFreq === 'SPECIFIC_DAYS_OF_WEEK' ? 'selected' : ''}>Specific Days of Week</option>
+            <option value="SPECIFIC_DAYS_OF_MONTH" ${curFreq === 'SPECIFIC_DAYS_OF_MONTH' ? 'selected' : ''}>Specific Days of Month</option>
+            <option value="SOME_DAYS_PER_PERIOD" ${curFreq === 'SOME_DAYS_PER_PERIOD' ? 'selected' : ''}>X Days per Week / Month</option>
+          </select>
+        </label>
+
+        <div id="nhDowWrap" class="${curFreq === 'SPECIFIC_DAYS_OF_WEEK' ? '' : 'hidden'}" style="margin-top:10px;">
           <div class="small muted" style="font-weight:600;">Select Days of Week</div>
           <div class="dow-row" id="nhDowRow">
-            ${dowLabels.map(([v, lbl]) => `<button type="button" class="dow-chip ${pickedDays.has(v) ? 'active' : ''}" data-dow="${v}">${lbl}</button>`).join('')}
+            ${dowLabels.map(([v, lbl]) => `<button type="button" class="dow-chip ${pickedWeekDays.has(v) ? 'active' : ''}" data-dow="${v}">${lbl}</button>`).join('')}
           </div>
         </div>
-        <div id="nhPeriodWrap" class="hidden">
-          <label>Target Days Per Week
-            <input type="number" id="nhTargetDays" value="3" min="1" max="7" />
+
+        <div id="nhDomWrap" class="${curFreq === 'SPECIFIC_DAYS_OF_MONTH' ? '' : 'hidden'}" style="margin-top:10px;">
+          <div class="small muted" style="font-weight:600;">Select Days of Month</div>
+          <div class="dom-grid" id="nhDomGrid">
+            ${domNums.map((n) => `<button type="button" class="dom-chip ${pickedMonthDays.has(n) ? 'active' : ''}" data-dom="${n}">${n}</button>`).join('')}
+          </div>
+        </div>
+
+        <div id="nhPeriodWrap" class="${curFreq === 'SOME_DAYS_PER_PERIOD' ? '' : 'hidden'}">
+          <div class="row-gap">
+            <label style="flex:1;">Target Days
+              <input type="number" id="nhTargetDays" value="${existing?.targetDaysPerPeriod || 3}" min="1" max="31" />
+            </label>
+            <label style="flex:1;">Period
+              <select id="nhPeriodUnit">
+                <option value="WEEK" ${curPeriod === 'WEEK' ? 'selected' : ''}>Per Week</option>
+                <option value="MONTH" ${curPeriod === 'MONTH' ? 'selected' : ''}>Per Month</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <label>Tracking Mode
+          <select id="nhTracking">
+            <option value="TICK" ${curTrack === 'TICK' ? 'selected' : ''}>Simple Tick (Done / Not Done)</option>
+            <option value="COUNT" ${curTrack === 'COUNT' ? 'selected' : ''}>Daily Count (e.g. 8 glasses)</option>
+            <option value="CHECKLIST" ${curTrack === 'CHECKLIST' ? 'selected' : ''}>Checklist (Sub-tasks)</option>
+            <option value="TIMER" ${curTrack === 'TIMER' ? 'selected' : ''}>Focus Timer (Minutes)</option>
+          </select>
+        </label>
+
+        <div id="nhCountWrap" class="${curTrack === 'COUNT' ? '' : 'hidden'}">
+          <div class="row-gap">
+            <label style="flex:1;">Daily Target
+              <input type="number" id="nhTargetCount" value="${existing?.targetCount || 5}" min="1" max="9999" />
+            </label>
+            <label style="flex:1;">Unit (optional)
+              <input type="text" id="nhCountUnit" value="${esc(existing?.countUnit || '')}" placeholder="e.g. pages, glasses" />
+            </label>
+          </div>
+        </div>
+
+        <div id="nhTimerWrap" class="${curTrack === 'TIMER' ? '' : 'hidden'}">
+          <label>Focus Duration (minutes)
+            <input type="number" id="nhTimerMins" value="${existing?.timerTargetMinutes || 15}" min="1" max="360" />
           </label>
         </div>
+
+        <div id="nhChecklistWrap" class="${curTrack === 'CHECKLIST' ? '' : 'hidden'}" style="margin-top:10px;">
+          <div class="row-between">
+            <span class="small muted" style="font-weight:600;">Checklist Steps</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="nhAddStep">+ Add Step</button>
+          </div>
+          <div class="chk-list" id="nhChkList"></div>
+        </div>
+
+        <label>Cue / Trigger (optional)
+          <input type="text" id="nhCue" maxlength="160" value="${esc(existing?.cueTrigger || '')}" placeholder="e.g. Right after morning coffee" />
+        </label>
+
         <label>Icon
           <div class="icon-picker-row" id="nhIcons">
-            ${ICON_PICKER_KEYS.map((k, i) => `<button type="button" class="icon-opt ${i === 0 ? 'active' : ''}" data-icon="${k}">${habitIconSvg(k, 20)}</button>`).join('')}
+            ${ICON_PICKER_KEYS.map((k) => `<button type="button" class="icon-opt ${k === pickedIcon ? 'active' : ''}" data-icon="${k}">${habitIconSvg(k, 20)}</button>`).join('')}
           </div>
         </label>
+
         <label>Accent Color
           <div class="swatch-row" id="nhSwatches">
-            ${SWATCHES.map((hex, i) => `<button type="button" class="swatch ${i === 0 ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}"></button>`).join('')}
+            ${SWATCHES.map((hex) => `<button type="button" class="swatch ${hex === pickedColor ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}"></button>`).join('')}
           </div>
         </label>
+
         <div class="row-gap" style="margin-top:16px;">
+          ${isEdit ? '<button type="button" class="btn btn-danger" id="nhArchive">Archive</button>' : ''}
           <button type="button" class="btn btn-ghost" style="flex:1" id="mCancel">Cancel</button>
-          <button type="submit" class="btn btn-primary" style="flex:1;margin:0;">Create</button>
+          <button type="submit" class="btn btn-primary" style="flex:1;margin:0;">${isEdit ? 'Save Changes' : 'Create Habit'}</button>
         </div>
       </form>
     `);
+
+    function renderChecklistInputs() {
+      $('nhChkList').innerHTML = checklist.map((txt, idx) => `
+        <div class="chk-row">
+          <input type="text" value="${esc(txt)}" data-chk-idx="${idx}" placeholder="Step ${idx + 1}" />
+          ${checklist.length > 1 ? `<button type="button" class="icon-btn-sm" data-chk-del="${idx}">✕</button>` : ''}
+        </div>
+      `).join('');
+    }
+    renderChecklistInputs();
+
+    $('nhChkList').addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-chk-idx]');
+      if (inp) checklist[Number(inp.dataset.chkIdx)] = inp.value;
+    });
+    $('nhChkList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-chk-del]');
+      if (del && checklist.length > 1) {
+        checklist.splice(Number(del.dataset.chkDel), 1);
+        renderChecklistInputs();
+      }
+    });
+    $('nhAddStep').onclick = () => {
+      checklist.push(`Step ${checklist.length + 1}`);
+      renderChecklistInputs();
+    };
+
     $('mCancel').onclick = closeModal;
+    $('nhCloseX').onclick = closeModal;
+
     $('nhFreq').addEventListener('change', () => {
       const v = $('nhFreq').value;
       $('nhDowWrap').classList.toggle('hidden', v !== 'SPECIFIC_DAYS_OF_WEEK');
+      $('nhDomWrap').classList.toggle('hidden', v !== 'SPECIFIC_DAYS_OF_MONTH');
       $('nhPeriodWrap').classList.toggle('hidden', v !== 'SOME_DAYS_PER_PERIOD');
+    });
+    $('nhTracking').addEventListener('change', () => {
+      const v = $('nhTracking').value;
+      $('nhCountWrap').classList.toggle('hidden', v !== 'COUNT');
+      $('nhTimerWrap').classList.toggle('hidden', v !== 'TIMER');
+      $('nhChecklistWrap').classList.toggle('hidden', v !== 'CHECKLIST');
     });
     $('nhDowRow').addEventListener('click', (e) => {
       const chip = e.target.closest('.dow-chip');
       if (!chip) return;
       const d = Number(chip.dataset.dow);
-      if (pickedDays.has(d)) { if (pickedDays.size > 1) pickedDays.delete(d); }
-      else pickedDays.add(d);
-      chip.classList.toggle('active', pickedDays.has(d));
+      if (pickedWeekDays.has(d)) { if (pickedWeekDays.size > 1) pickedWeekDays.delete(d); }
+      else pickedWeekDays.add(d);
+      chip.classList.toggle('active', pickedWeekDays.has(d));
+    });
+    $('nhDomGrid').addEventListener('click', (e) => {
+      const chip = e.target.closest('.dom-chip');
+      if (!chip) return;
+      const d = Number(chip.dataset.dom);
+      if (pickedMonthDays.has(d)) { if (pickedMonthDays.size > 1) pickedMonthDays.delete(d); }
+      else pickedMonthDays.add(d);
+      chip.classList.toggle('active', pickedMonthDays.has(d));
     });
     $('nhIcons').addEventListener('click', (e) => {
       const btn = e.target.closest('.icon-opt');
@@ -972,39 +1186,66 @@
       pickedColor = Number(s.dataset.hex);
       $('nhSwatches').querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b === s));
     });
+
+    if ($('nhArchive') && isEdit) {
+      $('nhArchive').onclick = async () => {
+        if (!confirm(`Archive "${existing.title}"? You can restore it anytime from Settings → Archived Habits.`)) return;
+        const archived = Object.assign({}, existing, { isArchived: true, updatedAtMillis: Date.now() });
+        habits = habits.filter((h) => h.clientUuid !== existing.clientUuid);
+        archivedHabits.unshift(archived);
+        persistLocalHabits();
+        closeModal();
+        renderHabits();
+        try {
+          await api('/sync/push', { method: 'POST', body: JSON.stringify({ habits: [archived], logs: [], deletedHabitUuids: [] }) });
+          toast('Habit archived');
+        } catch (err) { toast(err.message); }
+      };
+    }
+
     $('newHabitForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const title = $('nhTitle').value.trim();
       if (!title) return;
       const freq = $('nhFreq').value;
-      const newH = {
-        clientUuid: (crypto.randomUUID ? crypto.randomUUID() : `web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+      const freqCsv = freq === 'SPECIFIC_DAYS_OF_WEEK'
+        ? [...pickedWeekDays].sort((a, b) => a - b).join(',')
+        : (freq === 'SPECIFIC_DAYS_OF_MONTH' ? [...pickedMonthDays].sort((a, b) => a - b).join(',') : '');
+      const cleanChecklist = checklist.map((s) => s.trim()).filter(Boolean);
+      const savedH = Object.assign({}, existing || {}, {
+        clientUuid: existing?.clientUuid || (crypto.randomUUID ? crypto.randomUUID() : `web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
         title,
-        description: '',
+        description: $('nhDesc').value.trim(),
         colorHex: pickedColor,
         iconKey: pickedIcon,
         type: $('nhType').value,
         frequencyType: freq,
-        frequencyDaysCsv: freq === 'SPECIFIC_DAYS_OF_WEEK' ? [...pickedDays].sort((a, b) => a - b).join(',') : '',
-        targetDaysPerPeriod: Number($('nhTargetDays')?.value || 3),
-        periodUnit: 'WEEK',
-        trackingType: 'TICK',
-        targetCount: 1,
-        countUnit: '',
-        checklistItemsJson: '[]',
-        timerTargetMinutes: 15,
-        timeOfDay: 'ANYTIME',
+        frequencyDaysCsv: freqCsv,
+        targetDaysPerPeriod: Math.max(1, Number($('nhTargetDays')?.value || 3)),
+        periodUnit: $('nhPeriodUnit')?.value || 'WEEK',
+        trackingType: $('nhTracking').value,
+        targetCount: Math.max(1, Number($('nhTargetCount')?.value || 1)),
+        countUnit: $('nhCountUnit')?.value.trim() || '',
+        checklistItemsJson: JSON.stringify(cleanChecklist),
+        timerTargetMinutes: Math.max(1, Number($('nhTimerMins')?.value || 15)),
+        timeOfDay: $('nhTimeOfDay').value,
+        cueTrigger: $('nhCue').value.trim(),
         isArchived: false,
-        createdDateEpochDay: todayEpoch(),
+        createdDateEpochDay: existing?.createdDateEpochDay || todayEpoch(),
         updatedAtMillis: Date.now(),
-      };
-      habits.unshift(newH);
+      });
+      if (isEdit) {
+        const idx = habits.findIndex((h) => h.clientUuid === savedH.clientUuid);
+        if (idx >= 0) habits[idx] = savedH;
+      } else {
+        habits.unshift(savedH);
+      }
       persistLocalHabits();
       closeModal();
       renderHabits();
       try {
-        await api('/sync/push', { method: 'POST', body: JSON.stringify({ habits: [newH], logs: [], deletedHabitUuids: [] }) });
-        toast('Habit created & synced!');
+        await api('/sync/push', { method: 'POST', body: JSON.stringify({ habits: [savedH], logs: [], deletedHabitUuids: [] }) });
+        toast(isEdit ? 'Habit updated & synced!' : 'Habit created & synced!');
       } catch (err) {
         toast(err.message);
       }
