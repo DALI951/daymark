@@ -633,9 +633,34 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   border: 1px solid var(--border);
   padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
 }
-.swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-.swatch { width: 28px; height: 28px; border-radius: 999px; border: 2px solid transparent; cursor: pointer; }
+.swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; align-items: center; }
+.swatch { width: 28px; height: 28px; border-radius: 999px; border: 2px solid transparent; cursor: pointer; flex-shrink: 0; }
 .swatch.active { border-color: #fff; transform: scale(1.1); }
+.custom-color-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+.custom-color-input {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+.custom-color-input::-webkit-color-swatch-wrapper { padding: 0; }
+.custom-color-input::-webkit-color-swatch { border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; }
 
 .icon-picker-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .icon-opt {

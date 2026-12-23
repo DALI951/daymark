@@ -9,11 +9,62 @@
   const LOGS_KEY = 'dm_pwa_logs';
   const PREFS_KEY = 'dm_pwa_prefs';
   const SWATCHES = [
-    0xFFFFD600, 0xFFFFB74D, 0xFFFF8F00, 0xFFEF6C57,
-    0xFFEF5350, 0xFFEC407A, 0xFFBA68C8, 0xFF7986CB,
-    0xFF448AFF, 0xFF42A5F5, 0xFF26C6DA, 0xFF26A69A,
-    0xFF4CAF50, 0xFF8BC34A, 0xFFA1887F, 0xFF9E9E9E
+    0xFFFFD600, 0xFFFFC107, 0xFFFFB74D, 0xFFFF8F00, 0xFFFF6D00,
+    0xFFFF5722, 0xFFEF6C57, 0xFFFF5252, 0xFFEF5350, 0xFFE53935,
+    0xFFC62828, 0xFFFF4060, 0xFFE91E63, 0xFFEC407A, 0xFFF48FB1,
+    0xFFAD1457, 0xFFBA68C8, 0xFFAB47BC, 0xFF8E24AA, 0xFF6A1B9A,
+    0xFF5E35B1, 0xFF7986CB, 0xFF3949AB, 0xFF3D5AFE, 0xFF448AFF,
+    0xFF42A5F5, 0xFF2196F3, 0xFF1E88E5, 0xFF2980B9, 0xFF26C6DA,
+    0xFF00ACC1, 0xFF00838F, 0xFF26A69A, 0xFF009688, 0xFF81C784,
+    0xFF66BB6A, 0xFF4CAF50, 0xFF388E3C, 0xFF8BC34A, 0xFFFDD835,
+    0xFFA1887F, 0xFF795548, 0xFF607D8B, 0xFF9E9E9E, 0xFF616161,
+    0xFFE0E0E0
   ];
+
+  function hexStrToArgbInt(hexStr) {
+    const clean = String(hexStr || '#ffd600').replace('#', '').slice(0, 6);
+    if (clean.length !== 6) return 0xFFFFD600;
+    return (0xFF000000 | parseInt(clean, 16)) >>> 0;
+  }
+
+  function renderColorPickerHtml(prefix, activeHexInt) {
+    const activeCss = hexCss(activeHexInt);
+    return `
+      <div class="swatch-row" id="${prefix}Swatches">
+        ${SWATCHES.map((hex) => `<button type="button" class="swatch ${hex === activeHexInt ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}" title="${hexCss(hex)}"></button>`).join('')}
+      </div>
+      <label class="custom-color-wrap" style="flex-direction:row;margin-top:8px;">
+        <input type="color" class="custom-color-input" id="${prefix}CustomColor" value="${activeCss}" />
+        <span>Custom color: <span id="${prefix}ColorHex">${activeCss.toUpperCase()}</span></span>
+      </label>
+    `;
+  }
+
+  function wireColorPicker(prefix, onChange) {
+    const row = $(`${prefix}Swatches`);
+    const inp = $(`${prefix}CustomColor`);
+    const lbl = $(`${prefix}ColorHex`);
+    if (row) {
+      row.addEventListener('click', (e) => {
+        const s = e.target.closest('.swatch');
+        if (!s) return;
+        const hexInt = Number(s.dataset.hex) >>> 0;
+        const css = hexCss(hexInt);
+        row.querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b === s));
+        if (inp) inp.value = css;
+        if (lbl) lbl.textContent = css.toUpperCase();
+        onChange(hexInt);
+      });
+    }
+    if (inp) {
+      inp.addEventListener('input', () => {
+        const hexInt = hexStrToArgbInt(inp.value);
+        if (row) row.querySelectorAll('.swatch').forEach((b) => b.classList.remove('active'));
+        if (lbl) lbl.textContent = inp.value.toUpperCase();
+        onChange(hexInt);
+      });
+    }
+  }
 
   // Crisp Material Rounded SVG paths matching Android HabitIcons
   const ICON_PATHS = {
@@ -215,7 +266,7 @@
 
   // Register Service Worker + Phone/PC detection + iOS Safari install tip
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.7.6', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=1.7.7', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
   }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -1457,9 +1508,7 @@
         </label>
 
         <label>Accent Color
-          <div class="swatch-row" id="nhSwatches">
-            ${SWATCHES.map((hex) => `<button type="button" class="swatch ${hex === pickedColor ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}"></button>`).join('')}
-          </div>
+          ${renderColorPickerHtml('nh', pickedColor)}
         </label>
 
         <div class="row-gap" style="margin-top:16px;">
@@ -1533,12 +1582,7 @@
       pickedIcon = btn.dataset.icon;
       $('nhIcons').querySelectorAll('.icon-opt').forEach((b) => b.classList.toggle('active', b === btn));
     });
-    $('nhSwatches').addEventListener('click', (e) => {
-      const s = e.target.closest('.swatch');
-      if (!s) return;
-      pickedColor = Number(s.dataset.hex);
-      $('nhSwatches').querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b === s));
-    });
+    wireColorPicker('nh', (hexInt) => { pickedColor = hexInt; });
 
     if ($('nhArchive') && isEdit) {
       $('nhArchive').onclick = async () => {
@@ -2064,21 +2108,14 @@
             <input type="text" id="newCatName" required maxlength="60" placeholder="e.g. Sports, Study, Health" />
           </label>
           <label>Color
-            <div class="swatch-row" id="newCatSwatches">
-              ${SWATCHES.map((hex) => `<button type="button" class="swatch ${hex === pickedCatColor ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}"></button>`).join('')}
-            </div>
+            ${renderColorPickerHtml('newCat', pickedCatColor)}
           </label>
           <button type="submit" class="btn btn-primary full">Add Category</button>
         </form>
       `);
 
       $('catClose').onclick = closeModal;
-      $('newCatSwatches').addEventListener('click', (e) => {
-        const s = e.target.closest('.swatch');
-        if (!s) return;
-        pickedCatColor = Number(s.dataset.hex);
-        $('newCatSwatches').querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b === s));
-      });
+      wireColorPicker('newCat', (hexInt) => { pickedCatColor = hexInt; });
 
       $('addCatForm').onsubmit = async (e) => {
         e.preventDefault();
@@ -2115,9 +2152,7 @@
                 <input type="text" id="ecName" required maxlength="60" value="${esc(cat.name)}" />
               </label>
               <label>Color
-                <div class="swatch-row" id="ecSwatches">
-                  ${SWATCHES.map((hex) => `<button type="button" class="swatch ${hex === ecColor ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}"></button>`).join('')}
-                </div>
+                ${renderColorPickerHtml('ec', ecColor)}
               </label>
               <div class="row-gap" style="margin-top:16px;">
                 <button type="button" class="btn btn-ghost" style="flex:1;" id="ecBack">Back</button>
@@ -2126,12 +2161,7 @@
             </form>
           `);
           $('ecBack').onclick = renderCatModal;
-          $('ecSwatches').addEventListener('click', (e) => {
-            const s = e.target.closest('.swatch');
-            if (!s) return;
-            ecColor = Number(s.dataset.hex);
-            $('ecSwatches').querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b === s));
-          });
+          wireColorPicker('ec', (hexInt) => { ecColor = hexInt; });
           $('editCatForm').onsubmit = async (e) => {
             e.preventDefault();
             const updated = Object.assign({}, cat, {
