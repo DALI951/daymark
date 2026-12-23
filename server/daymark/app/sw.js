@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daymark-pwa-v1';
+const CACHE_NAME = 'daymark-pwa-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',

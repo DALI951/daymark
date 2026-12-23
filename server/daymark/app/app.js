@@ -5,10 +5,41 @@
   const USER_KEY = 'dm_pwa_user';
   const HABITS_KEY = 'dm_pwa_habits';
   const LOGS_KEY = 'dm_pwa_logs';
-  const SWATCHES = [0xFFFFD600, 0xFF34D399, 0xFF60A5FA, 0xFFF472B6, 0xFFA78BFA, 0xFFFB923C, 0xFFF87171, 0xFF2DD4BF];
+  const SWATCHES = [
+    0xFFFFD600, 0xFFFF8F00, 0xFFEF5350, 0xFFEC407A,
+    0xFFAB47BC, 0xFF42A5F5, 0xFF26C6DA, 0xFF4CAF50
+  ];
+
+  // Crisp Material Rounded SVG paths matching Android HabitIcons
+  const ICON_PATHS = {
+    sun: '<path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/>',
+    star: '<path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>',
+    dumbbell: '<path d="M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z"/>',
+    run: '<path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/>',
+    water: '<path d="M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z"/>',
+    book: '<path d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/>',
+    meditate: '<path d="M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm9 12v-2c-2.24 0-4.16-.96-5.6-2.68l-1.34-1.6A1.98 1.98 0 0 0 12.53 9H11.5c-.61 0-1.17.26-1.55.72l-1.34 1.6C7.16 13.04 5.24 14 3 14v2c2.77 0 5.19-1.17 7-3.25V15l-3.88 1.55c-.67.27-1.12.95-1.12 1.66C5 19.2 5.8 20 6.79 20H9v-.5a2.5 2.5 0 0 1 2.5-2.5h3c.28 0 .5.22.5.5s-.22.5-.5.5h-3c-.83 0-1.5.67-1.5 1.5v.5h7.21c.99 0 1.79-.8 1.79-1.79 0-.71-.45-1.39-1.12-1.66L14 15v-2.25c1.81 2.08 4.23 3.25 7 3.25z"/>',
+    code: '<path d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>',
+    sleep: '<path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/>',
+    heart: '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>',
+    food: '<path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/>',
+    timer: '<path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>',
+    no_phone: '<path d="M16 1H8C6.34 1 5 2.34 5 4v1.17l14 14V4c0-1.66-1.34-3-3-3zM2.81 2.81L1.39 4.22 5 7.83V20c0 1.66 1.34 3 3 3h8c.88 0 1.67-.38 2.22-.98l1.56 1.56 1.41-1.41L2.81 2.81zM14 21h-4v-1h4v1z"/>',
+    check: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>',
+    trophy: '<path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/>',
+    work: '<path d="M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z"/>',
+  };
+
+  const ICON_PICKER_KEYS = ['sun', 'dumbbell', 'run', 'water', 'book', 'meditate', 'code', 'sleep', 'heart', 'food', 'timer', 'work', 'no_phone', 'trophy', 'star'];
+
+  const SVG_NOTE_ADD = '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z"/></svg>';
+  const SVG_CHECK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+  const SVG_MEDAL = '<svg viewBox="0 0 26 26" width="24" height="24" aria-hidden="true"><path d="M7.8 16.1L5.7 25 9.9 22.4 12.5 25V16.1z" fill="#e65100"/><path d="M18.2 16.1L20.3 25 16.1 22.4 13.5 25V16.1z" fill="#ff6d00"/><circle cx="13" cy="11.4" r="9.3" fill="#ffb300"/><circle cx="13" cy="11.4" r="6.7" fill="#ffe082"/><circle cx="13" cy="11.4" r="3.6" fill="none" stroke="#f57f17" stroke-width="1.3"/></svg>';
 
   let authMode = 'login';
   let activeTab = 'habits';
+  let habitFilter = 'SCHEDULED'; // 'SCHEDULED' | 'DUE'
+  let selectedEpoch = null;
   let currentUser = null;
   let habits = [];
   let logs = [];
@@ -27,10 +58,53 @@
     return '#' + (n & 0xFFFFFF).toString(16).padStart(6, '0');
   }
 
+  function hexToRgba(hex, alpha) {
+    const clean = hex.replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16) || 255;
+    const g = parseInt(clean.slice(2, 4), 16) || 214;
+    const b = parseInt(clean.slice(4, 6), 16) || 0;
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  function contrastOnHex(hex) {
+    const clean = hex.replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.45 ? '#111111' : '#ffffff';
+  }
+
+  function habitIconSvg(iconKey, size = 22) {
+    const k = String(iconKey || 'sun').toLowerCase();
+    const alias = k === 'phone' ? 'no_phone' : (k === 'drop' ? 'water' : (k === 'menu_book' || k === 'journal' ? 'book' : (k === 'dark_mode' ? 'sleep' : k)));
+    const path = ICON_PATHS[alias] || ICON_PATHS.sun;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">${path}</svg>`;
+  }
+
   function todayEpoch() {
     const d = new Date();
     const utc = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
     return Math.floor(utc / 86400000);
+  }
+
+  function epochToUtcDate(ep) {
+    return new Date(ep * 86400000);
+  }
+
+  function formatOrdinalDayMonth(ep) {
+    const d = epochToUtcDate(ep);
+    const day = d.getUTCDate();
+    const mod100 = day % 100;
+    const suf = (mod100 >= 11 && mod100 <= 13) ? 'th'
+      : (day % 10 === 1 ? 'st' : day % 10 === 2 ? 'nd' : day % 10 === 3 ? 'rd' : 'th');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${day}${suf} ${months[d.getUTCMonth()]}`;
+  }
+
+  function shortWeekday(ep) {
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return days[epochToUtcDate(ep).getUTCDay()];
   }
 
   function toast(msg) {
@@ -93,14 +167,40 @@
     return data;
   }
 
-  // Register Service Worker + iOS Safari install tip
+  // Register Service Worker + Phone/PC detection + iOS Safari install tip
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-  if (isIos && !isStandalone && !localStorage.getItem('dm_ios_banner_dismissed')) {
-    $('iosInstallBanner').classList.remove('hidden');
+
+  function detectDeviceMode() {
+    const ua = navigator.userAgent || '';
+    const isMobileUa = /android|iphone|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua);
+    const isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const w = window.innerWidth || 0;
+    return (!isMobileUa && !isCoarse && w >= 860) || w >= 1024 ? 'desktop' : 'mobile';
+  }
+
+  function isDesktopMode() {
+    return document.documentElement.getAttribute('data-device') === 'desktop';
+  }
+
+  function applyDeviceMode() {
+    const mode = detectDeviceMode();
+    document.documentElement.setAttribute('data-device', mode);
+    if (mode === 'desktop') {
+      $('iosInstallBanner').classList.add('hidden');
+    } else if (isIos && !isStandalone && !localStorage.getItem('dm_ios_banner_dismissed')) {
+      $('iosInstallBanner').classList.remove('hidden');
+    }
+  }
+
+  applyDeviceMode();
+  window.addEventListener('resize', applyDeviceMode);
+  if (window.matchMedia) {
+    const coarseMq = window.matchMedia('(pointer: coarse)');
+    if (coarseMq.addEventListener) coarseMq.addEventListener('change', applyDeviceMode);
   }
   $('iosBannerDismiss').addEventListener('click', () => {
     $('iosInstallBanner').classList.add('hidden');
@@ -122,6 +222,9 @@
   $('modalBackdrop').addEventListener('click', (e) => {
     if (e.target === $('modalBackdrop')) closeModal();
   });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('modalBackdrop').classList.contains('hidden')) closeModal();
+  });
 
   function showAuth() {
     $('appShell').classList.add('hidden');
@@ -137,12 +240,46 @@
     $('setupUsername').value = currentUser?.username || '';
   }
 
+  function updateSidebarUser() {
+    const name = currentUser?.displayName || currentUser?.username || 'Account';
+    const handle = currentUser?.username ? `@${currentUser.username}` : (currentUser?.email || '');
+    if ($('sidebarUserName')) $('sidebarUserName').textContent = name;
+    if ($('sidebarUserHandle')) $('sidebarUserHandle').textContent = handle;
+    if ($('sidebarAvatar')) $('sidebarAvatar').textContent = (name.trim()[0] || 'D').toUpperCase();
+  }
+
+  function updateTopbarHeader() {
+    const t = todayEpoch();
+    if (selectedEpoch === null) selectedEpoch = t;
+    const titles = {
+      timeline: 'Timeline',
+      friends: 'Friends',
+      challenges: 'Challenges',
+      roadmap: 'Feedback & Roadmap',
+    };
+    if (activeTab === 'habits') {
+      const prefix = selectedEpoch === t ? 'Today' : shortWeekday(selectedEpoch);
+      $('topbarTitle').textContent = `${prefix},`;
+      $('topbarDateInline').textContent = formatOrdinalDayMonth(selectedEpoch);
+    } else {
+      $('topbarTitle').textContent = titles[activeTab] || 'DayMark';
+      $('topbarDateInline').textContent = '';
+    }
+    if ($('sidebarDate')) $('sidebarDate').textContent = `Today, ${formatOrdinalDayMonth(t)}`;
+    if ($('sidebarAddLabel')) $('sidebarAddLabel').textContent = activeTab === 'challenges' ? 'New Challenge' : 'New Habit';
+    if ($('btnBottomAdd')) $('btnBottomAdd').setAttribute('aria-label', activeTab === 'challenges' ? 'Create Challenge' : 'Add Habit');
+  }
+
   function showApp() {
     $('authView').classList.add('hidden');
     $('setupView').classList.add('hidden');
     $('appShell').classList.remove('hidden');
-    const now = new Date();
-    $('topbarSub').textContent = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    selectedEpoch = todayEpoch();
+    if (!localStorage.getItem('dm_roadmap_banner_dismissed')) {
+      $('roadmapBanner').classList.remove('hidden');
+    }
+    updateTopbarHeader();
+    updateSidebarUser();
     loadHabitsFromServer();
     if (pendingJoinCode) {
       const code = pendingJoinCode;
@@ -150,6 +287,30 @@
       joinChallengeCode(code);
     }
   }
+
+  // Roadmap banner actions
+  if ($('roadmapBannerOpen')) {
+    $('roadmapBannerOpen').addEventListener('click', () => {
+      localStorage.setItem('dm_roadmap_banner_dismissed', '1');
+      $('roadmapBanner').classList.add('hidden');
+      switchTab('roadmap');
+    });
+  }
+  if ($('roadmapBannerDismiss')) {
+    $('roadmapBannerDismiss').addEventListener('click', () => {
+      localStorage.setItem('dm_roadmap_banner_dismissed', '1');
+      $('roadmapBanner').classList.add('hidden');
+    });
+  }
+
+  // Clicking topbar title on Habits jumps back to Today
+  $('topbarTitleBtn').addEventListener('click', () => {
+    if (activeTab === 'habits' && selectedEpoch !== todayEpoch()) {
+      selectedEpoch = todayEpoch();
+      updateTopbarHeader();
+      renderHabits();
+    }
+  });
 
   // Auth tabs
   document.querySelectorAll('[data-auth-mode]').forEach((btn) => {
@@ -207,21 +368,39 @@
   // Navigation
   function switchTab(tab) {
     activeTab = tab;
-    document.querySelectorAll('.bnav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.bnav-item, .snav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab-view').forEach((v) => v.classList.toggle('hidden', v.id !== `tab-${tab}`));
-    const titles = { habits: 'Today', challenges: 'Challenges', friends: 'Friends', roadmap: 'Roadmap' };
-    $('topbarTitle').textContent = titles[tab] || 'DayMark';
+    updateTopbarHeader();
     if (tab === 'habits') renderHabits();
+    if (tab === 'timeline') renderTimeline();
     if (tab === 'challenges') loadChallenges();
     if (tab === 'friends') loadFriends();
     if (tab === 'roadmap') loadRoadmap();
   }
-  document.querySelectorAll('.bnav-item').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  document.querySelectorAll('.bnav-item, .snav-item').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  if ($('btnSidebarAccount')) $('btnSidebarAccount').addEventListener('click', () => $('btnSettings').click());
   $('btnRoadmapTop').addEventListener('click', () => switchTab('roadmap'));
+  $('habitScorePill').addEventListener('click', () => switchTab('timeline'));
   $('btnSync').addEventListener('click', () => {
     loadHabitsFromServer(true);
     if (activeTab === 'challenges') loadChallenges();
     if (activeTab === 'friends') loadFriends();
+  });
+
+  function handlePrimaryAdd() {
+    if (activeTab === 'challenges') openNewChallengeModal();
+    else openNewHabitModal();
+  }
+  if ($('btnBottomAdd')) $('btnBottomAdd').addEventListener('click', handlePrimaryAdd);
+  if ($('btnSidebarAdd')) $('btnSidebarAdd').addEventListener('click', handlePrimaryAdd);
+
+  // Filter buttons [Today (N) | Due (M)]
+  document.querySelectorAll('[data-hfilter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      habitFilter = btn.dataset.hfilter;
+      document.querySelectorAll('[data-hfilter]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderHabits();
+    });
   });
 
   // --- HABITS ---
@@ -242,6 +421,7 @@
       logs = d.logs || [];
       persistLocalHabits();
       renderHabits();
+      if (activeTab === 'timeline') renderTimeline();
       if (showMsg) toast('Synced!');
     } catch (err) {
       if (showMsg) toast(err.message);
@@ -256,6 +436,88 @@
     while (done.has(cur)) { s++; cur--; }
     return s;
   }
+
+  function calcBestStreak(habitUuid) {
+    const days = [...new Set(logs.filter((l) => l.habitClientUuid === habitUuid && l.isCompleted).map((l) => Number(l.epochDay)))].sort((a, b) => a - b);
+    let best = 0;
+    let run = 0;
+    let prev = null;
+    for (const d of days) {
+      run = (prev !== null && d === prev + 1) ? run + 1 : 1;
+      if (run > best) best = run;
+      prev = d;
+    }
+    return best;
+  }
+
+  function calcOverallScore() {
+    if (!habits.length) return 0;
+    const t = todayEpoch();
+    let sum = 0;
+    for (const h of habits) {
+      const created = Number(h.createdDateEpochDay || (t - 29));
+      const windowStart = Math.max(created, t - 29);
+      const span = Math.max(1, t - windowStart + 1);
+      const doneInWindow = new Set(
+        logs.filter((l) => l.habitClientUuid === h.clientUuid && l.isCompleted && Number(l.epochDay) >= windowStart && Number(l.epochDay) <= t)
+          .map((l) => Number(l.epochDay))
+      ).size;
+      sum += Math.min(100, (doneInWindow / span) * 100);
+    }
+    return sum / habits.length;
+  }
+
+  function renderDayRibbon() {
+    const ribbon = $('dayRibbon');
+    if (!ribbon) return;
+    const t = todayEpoch();
+    if (selectedEpoch === null) selectedEpoch = t;
+    const total = habits.length;
+    const doneByDay = new Map();
+    for (const l of logs) {
+      if (!l.isCompleted) continue;
+      const ep = Number(l.epochDay);
+      if (!doneByDay.has(ep)) doneByDay.set(ep, new Set());
+      doneByDay.get(ep).add(l.habitClientUuid);
+    }
+
+    const r = 19.5;
+    const circ = 2 * Math.PI * r;
+    let html = '';
+    for (let i = 29; i >= 0; i--) {
+      const ep = t - i;
+      const d = epochToUtcDate(ep);
+      const doneSet = doneByDay.get(ep);
+      const doneCount = doneSet ? habits.filter((h) => doneSet.has(h.clientUuid)).length : 0;
+      const ratio = total ? Math.min(1, doneCount / total) : 0;
+      const dashOffset = circ * (1 - ratio);
+      const sel = ep === selectedEpoch ? 'selected' : '';
+      html += `
+        <button type="button" class="day-ring-item ${sel}" data-pick-day="${ep}">
+          <span class="day-ring-wk">${shortWeekday(ep)}</span>
+          <span class="day-ring-circle">
+            <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+              <circle cx="22" cy="22" r="${r}" fill="none" stroke="#282828" stroke-width="3.6"/>
+              ${ratio > 0 ? `<circle cx="22" cy="22" r="${r}" fill="none" stroke="#ffd600" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}"/>` : ''}
+            </svg>
+            <span class="day-ring-num">${d.getUTCDate()}</span>
+          </span>
+        </button>`;
+    }
+    ribbon.innerHTML = html;
+    if (!ribbon.dataset.scrolledOnce) {
+      ribbon.scrollLeft = ribbon.scrollWidth;
+      ribbon.dataset.scrolledOnce = '1';
+    }
+  }
+
+  $('dayRibbon').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pick-day]');
+    if (!btn) return;
+    selectedEpoch = Number(btn.dataset.pickDay);
+    updateTopbarHeader();
+    renderHabits();
+  });
 
   function buildHeatmapHtml(habitUuid, colorCss) {
     const doneSet = new Set(logs.filter((l) => l.habitClientUuid === habitUuid && l.isCompleted).map((l) => Number(l.epochDay)));
@@ -288,7 +550,7 @@
         }
         const isDone = doneSet.has(ep);
         const isFuture = ep > t;
-        const bg = isDone ? colorCss : (isFuture ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.12)');
+        const bg = isDone ? colorCss : (isFuture ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.11)');
         const ring = ep === t && !isDone ? `outline:1px solid ${colorCss};` : '';
         cellsHtml += `<span class="hm-cell" style="background:${bg};${ring}"></span>`;
       }
@@ -298,28 +560,86 @@
 
   function renderHabits() {
     const t = todayEpoch();
+    if (selectedEpoch === null) selectedEpoch = t;
+    const dayEp = selectedEpoch;
+
+    renderDayRibbon();
+
+    const total = habits.length;
+    const dueList = habits.filter((h) => !logs.some((l) => l.habitClientUuid === h.clientUuid && Number(l.epochDay) === dayEp && l.isCompleted));
+    const doneCount = total - dueList.length;
+    const score = calcOverallScore();
+
+    const dayLabel = dayEp === t ? 'Today' : shortWeekday(dayEp);
+    $('fsegToday').textContent = `${dayLabel} (${total})`;
+    $('fsegDue').textContent = `Due (${dueList.length})`;
+    $('habitScoreVal').textContent = score <= 0 ? '0%' : `${score.toFixed(1)}%`;
+
+    // Sidebar progress summary (for PC)
+    const todayDone = habits.filter((h) => logs.some((l) => l.habitClientUuid === h.clientUuid && Number(l.epochDay) === t && l.isCompleted)).length;
+    const todayPct = total ? Math.round((todayDone / total) * 100) : 0;
+    if ($('sidebarProgressText')) $('sidebarProgressText').textContent = `${todayDone} / ${total}`;
+    if ($('sidebarProgressFill')) $('sidebarProgressFill').style.width = `${todayPct}%`;
+
+    // Perfect day pill
+    if (total > 0 && dueList.length === 0) {
+      $('perfectDayText').textContent = dayEp === t
+        ? `✨ Perfect Day · All ${total} habits done!`
+        : `✨ Perfect Day · ${total}/${total} completed`;
+      $('perfectDayPill').classList.remove('hidden');
+    } else {
+      $('perfectDayPill').classList.add('hidden');
+    }
+
     if (!habits.length) {
-      $('habitsList').innerHTML = `<div class="card" style="text-align:center;padding:28px;">
+      $('habitsList').innerHTML = `<div class="card empty-span" style="text-align:center;padding:32px 20px;">
         <div style="font-size:32px;margin-bottom:8px;">✨</div>
         <strong>No habits yet</strong>
-        <p class="muted small">Tap <strong>+ Habit</strong> above to start tracking your year.</p>
+        <p class="muted small" style="margin:6px 0 14px;">Tap the <strong>+</strong> button to start tracking your year.</p>
+        <button type="button" class="btn btn-primary btn-sm" id="btnEmptyAddHabit">+ Add Habit</button>
       </div>`;
+      if ($('btnEmptyAddHabit')) $('btnEmptyAddHabit').onclick = openNewHabitModal;
       return;
     }
-    $('habitsList').innerHTML = habits.map((h) => {
+
+    const visible = habitFilter === 'DUE' ? dueList : habits;
+    if (!visible.length) {
+      $('habitsList').innerHTML = `<div class="card empty-span" style="text-align:center;padding:30px 20px;">
+        <strong>All caught up!</strong>
+        <p class="muted small" style="margin:6px 0 12px;">You've completed every habit for ${esc(dayLabel)}.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnShowCompleted">Show Completed</button>
+      </div>`;
+      if ($('btnShowCompleted')) {
+        $('btnShowCompleted').onclick = () => {
+          habitFilter = 'SCHEDULED';
+          document.querySelectorAll('[data-hfilter]').forEach((b) => b.classList.toggle('active', b.dataset.hfilter === 'SCHEDULED'));
+          renderHabits();
+        };
+      }
+      return;
+    }
+
+    $('habitsList').innerHTML = visible.map((h) => {
       const c = hexCss(h.colorHex);
-      const done = logs.some((l) => l.habitClientUuid === h.clientUuid && Number(l.epochDay) === t && l.isCompleted);
+      const done = logs.some((l) => l.habitClientUuid === h.clientUuid && Number(l.epochDay) === dayEp && l.isCompleted);
       const streak = calcStreak(h.clientUuid);
-      const note = localStorage.getItem(`dm_note_${h.clientUuid}_${t}`) || '';
+      const word = streak === 1 ? 'day' : 'days';
+      const isQuit = String(h.type || 'BUILD').toUpperCase() === 'QUIT';
+      const note = localStorage.getItem(`dm_note_${h.clientUuid}_${dayEp}`) || '';
+      const subText = `${isQuit ? 'Clean' : 'Streak'}: ${streak} ${word}${note ? ' · Note saved' : ''}`;
+      const checkBg = done ? c : hexToRgba(c, 0.16);
+      const checkColor = done ? contrastOnHex(c) : '#ffffff';
+      const noteBg = hexToRgba(c, 0.14);
+
       return `<div class="card">
         <div class="habit-head">
-          <div class="habit-dot" style="background:${c}24;color:${c};">★</div>
+          <div class="habit-dot" style="color:${c};">${habitIconSvg(h.iconKey, 22)}</div>
           <div class="habit-info">
             <div class="habit-title">${esc(h.title)}</div>
-            <div class="habit-meta">🔥 ${streak}d streak · ${esc(h.type || 'BUILD')}${note ? ' · 📝 Note saved locally' : ''}</div>
+            <div class="habit-meta">${esc(subText)}</div>
           </div>
-          <button class="icon-btn-sm" data-note-uuid="${esc(h.clientUuid)}" data-note-title="${esc(h.title)}" title="Private local note">📝</button>
-          <button class="check-btn ${done ? 'done' : ''}" style="${done ? `background:${c};` : ''}" data-toggle-habit="${esc(h.clientUuid)}">${done ? '✓' : ''}</button>
+          <button class="habit-note-btn" style="background:${noteBg};" data-note-uuid="${esc(h.clientUuid)}" data-note-title="${esc(h.title)}" title="Private local note" aria-label="Add Note">${SVG_NOTE_ADD}</button>
+          <button class="check-btn ${done ? 'done' : ''}" style="background:${checkBg};color:${checkColor};" data-toggle-habit="${esc(h.clientUuid)}" aria-label="${done ? 'Completed' : 'Mark Done'}">${SVG_CHECK}</button>
         </div>
         ${buildHeatmapHtml(h.clientUuid, c)}
       </div>`;
@@ -330,12 +650,12 @@
     const tBtn = e.target.closest('[data-toggle-habit]');
     if (tBtn) {
       const uuid = tBtn.dataset.toggleHabit;
-      const t = todayEpoch();
-      const idx = logs.findIndex((l) => l.habitClientUuid === uuid && Number(l.epochDay) === t);
+      const dayEp = selectedEpoch ?? todayEpoch();
+      const idx = logs.findIndex((l) => l.habitClientUuid === uuid && Number(l.epochDay) === dayEp);
       const nowDone = !(idx >= 0 && logs[idx].isCompleted);
       const updated = {
         habitClientUuid: uuid,
-        epochDay: t,
+        epochDay: dayEp,
         completedCount: nowDone ? 1 : 0,
         isCompleted: nowDone,
         completedChecklistJson: '[]',
@@ -357,8 +677,8 @@
     const nBtn = e.target.closest('[data-note-uuid]');
     if (nBtn) {
       const uuid = nBtn.dataset.noteUuid;
-      const t = todayEpoch();
-      const key = `dm_note_${uuid}_${t}`;
+      const dayEp = selectedEpoch ?? todayEpoch();
+      const key = `dm_note_${uuid}_${dayEp}`;
       const existing = localStorage.getItem(key) || '';
       openModal(`
         <h3 style="margin:0 0 4px;">Private Note · ${esc(nBtn.dataset.noteTitle)}</h3>
@@ -379,8 +699,46 @@
     }
   });
 
-  $('btnNewHabit').addEventListener('click', () => {
+  // --- TIMELINE & ANALYTICS ---
+  function renderTimeline() {
+    const score = calcOverallScore();
+    let bestOverall = 0;
+    const totalDoneLogs = logs.filter((l) => l.isCompleted).length;
+    for (const h of habits) {
+      const b = calcBestStreak(h.clientUuid);
+      if (b > bestOverall) bestOverall = b;
+    }
+    $('tlScoreVal').textContent = score <= 0 ? '0%' : `${score.toFixed(1)}%`;
+    $('tlBestStreak').textContent = `${bestOverall}d`;
+    $('tlTotalLogs').textContent = String(totalDoneLogs);
+
+    if (!habits.length) {
+      $('timelineList').innerHTML = '<div class="card empty-span muted small" style="text-align:center;padding:24px;">Create a habit to start building your milestone timeline.</div>';
+      return;
+    }
+
+    $('timelineList').innerHTML = habits.map((h) => {
+      const c = hexCss(h.colorHex);
+      const cur = calcStreak(h.clientUuid);
+      const best = calcBestStreak(h.clientUuid);
+      const total = logs.filter((l) => l.habitClientUuid === h.clientUuid && l.isCompleted).length;
+      const started = h.createdDateEpochDay ? formatOrdinalDayMonth(Number(h.createdDateEpochDay)) : 'Recently';
+      return `<div class="card">
+        <div class="habit-head">
+          <div class="habit-dot" style="color:${c};">${habitIconSvg(h.iconKey, 22)}</div>
+          <div class="habit-info">
+            <div class="habit-title">${esc(h.title)}</div>
+            <div class="habit-meta">Current: ${cur}d · Best: ${best}d · ${total} total</div>
+          </div>
+          ${best >= 3 ? `<div title="Unlocked ${best} day streak">${SVG_MEDAL}</div>` : `<span class="pill">Started ${esc(started)}</span>`}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function openNewHabitModal() {
     let pickedColor = SWATCHES[0];
+    let pickedIcon = 'sun';
     openModal(`
       <h3 style="margin:0 0 8px;">New Habit</h3>
       <form id="newHabitForm">
@@ -392,6 +750,11 @@
             <option value="BUILD">Build a Habit</option>
             <option value="QUIT">Quit a Bad Habit</option>
           </select>
+        </label>
+        <label>Icon
+          <div class="icon-picker-row" id="nhIcons">
+            ${ICON_PICKER_KEYS.map((k, i) => `<button type="button" class="icon-opt ${i === 0 ? 'active' : ''}" data-icon="${k}">${habitIconSvg(k, 20)}</button>`).join('')}
+          </div>
         </label>
         <label>Accent Color
           <div class="swatch-row" id="nhSwatches">
@@ -405,6 +768,12 @@
       </form>
     `);
     $('mCancel').onclick = closeModal;
+    $('nhIcons').addEventListener('click', (e) => {
+      const btn = e.target.closest('.icon-opt');
+      if (!btn) return;
+      pickedIcon = btn.dataset.icon;
+      $('nhIcons').querySelectorAll('.icon-opt').forEach((b) => b.classList.toggle('active', b === btn));
+    });
     $('nhSwatches').addEventListener('click', (e) => {
       const s = e.target.closest('.swatch');
       if (!s) return;
@@ -420,7 +789,7 @@
         title,
         description: '',
         colorHex: pickedColor,
-        iconKey: 'star',
+        iconKey: pickedIcon,
         type: $('nhType').value,
         frequencyType: 'EVERYDAY',
         frequencyDaysCsv: '',
@@ -447,7 +816,7 @@
         toast(err.message);
       }
     });
-  });
+  }
 
   // --- CHALLENGES ---
   async function loadChallenges() {
@@ -472,7 +841,7 @@
 
       const all = [...(d.active || []), ...(d.completed || [])];
       if (!all.length) {
-        $('challengesList').innerHTML = '<div class="card muted small" style="text-align:center;padding:24px;">No challenges yet. Tap <strong>+ New</strong> or <strong>Join Code</strong> to race your friends!</div>';
+        $('challengesList').innerHTML = '<div class="card empty-span muted small" style="text-align:center;padding:24px;">No challenges yet. Tap <strong>+ New</strong> or <strong>Join Code</strong> to race your friends!</div>';
         return;
       }
       $('challengesList').innerHTML = all.map((c) => `
@@ -656,7 +1025,7 @@
     };
   }
 
-  $('btnNewChallenge').addEventListener('click', () => {
+  function openNewChallengeModal() {
     openModal(`
       <h3 style="margin:0 0 8px;">New Challenge</h3>
       <form id="newChForm">
@@ -700,7 +1069,9 @@
         loadChallenges();
       } catch (err) { toast(err.message); }
     };
-  });
+  }
+
+  $('btnNewChallenge').addEventListener('click', openNewChallengeModal);
 
   async function joinChallengeCode(raw) {
     const clean = String(raw || '').trim().split('/c/').pop().split('/').pop().split('?')[0].replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
@@ -749,7 +1120,7 @@
             <div><strong>${esc(f.displayName)}</strong><div class="muted small">@${esc(f.username || '')}</div></div>
             <span class="pill pill-ok">Friends</span>
           </div>`).join('')
-        : '<div class="card muted small" style="text-align:center;">No friends yet — share your friend code above!</div>';
+        : '<div class="card empty-span muted small" style="text-align:center;">No friends yet — share your friend code above!</div>';
     } catch (err) { toast(err.message); }
   }
 
@@ -798,7 +1169,7 @@
     try {
       const d = await api('/roadmap');
       if (!d.items?.length) {
-        $('rmVotePane').innerHTML = '<div class="card muted small" style="text-align:center;">No roadmap items yet — submit your first idea in the Send Feedback tab!</div>';
+        $('rmVotePane').innerHTML = '<div class="card muted small" style="text-align:center;">No roadmap items yet — submit your first idea in Send Feedback!</div>';
         return;
       }
       $('rmVotePane').innerHTML = d.items.map((it) => `
@@ -837,7 +1208,7 @@
           category: $('fbCategory').value,
           message: $('fbMessage').value.trim(),
           showUsernamePublicly: $('fbCredit').checked,
-          metadata: { platform: isIos ? 'iOS PWA' : 'Web PWA' },
+          metadata: { platform: isIos ? 'iOS PWA' : (isDesktopMode() ? 'Desktop Web' : 'Mobile Web') },
         }),
       });
       $('fbMessage').value = '';
@@ -852,7 +1223,7 @@
       <h3 style="margin:0 0 6px;">Account</h3>
       <div class="muted small" style="margin-bottom:14px;">${esc(currentUser?.displayName || '')} · @${esc(currentUser?.username || '')} · ${esc(currentUser?.email || '')}</div>
       <div class="card-stack">
-        <button class="btn btn-ghost full" id="stSync">↻ Sync Now</button>
+        <button class="btn btn-ghost full" id="stSync">Sync Now</button>
         <button class="btn btn-danger full" id="stLogout">Sign Out</button>
         <button class="btn btn-ghost full" id="stClose">Close</button>
       </div>
