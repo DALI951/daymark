@@ -690,10 +690,9 @@ private fun ScrollableDayProgressRibbon(
     weekStartDay: Int,
     onSelectDate: (LocalDate) -> Unit
 ) {
-    val doneOrFrozenByDay = remember(allLogs) {
-        allLogs.filter { it.isCompleted || it.isFrozen }
-            .groupBy { it.epochDay }
-            .mapValues { (_, v) -> v.map { it.habitId }.toSet() }
+    val logsByDay = remember(allLogs) {
+        allLogs.groupBy { it.epochDay }
+            .mapValues { (_, v) -> v.associateBy { it.habitId } }
     }
     val days = remember(today) { (0L until 60L).map { today.minusDays(it) } }
 
@@ -707,9 +706,11 @@ private fun ScrollableDayProgressRibbon(
     ) {
         items(days, key = { it.toEpochDay() }) { day ->
             val scheduled = habits.filter { HabitStreakEngine.isVisibleForDay(it, allLogs, day, weekStartDay) }
-            val fulfilledSet = doneOrFrozenByDay[day.toEpochDay()].orEmpty()
-            val doneCount = scheduled.count { it.id in fulfilledSet }
-            val ratio = if (scheduled.isEmpty()) 0f else (doneCount.toFloat() / scheduled.size.toFloat()).coerceIn(0f, 1f)
+            val dayLogs = logsByDay[day.toEpochDay()].orEmpty()
+            val doneSum = scheduled.sumOf { habit ->
+                habitCompletionRatio(habit, dayLogs[habit.id]).toDouble()
+            }.toFloat()
+            val ratio = if (scheduled.isEmpty()) 0f else (doneSum / scheduled.size.toFloat()).coerceIn(0f, 1f)
             DayProgressCircleItem(
                 day = day,
                 isSelected = day == selectedDate,
@@ -717,6 +718,26 @@ private fun ScrollableDayProgressRibbon(
                 onClick = { onSelectDate(day) }
             )
         }
+    }
+}
+
+private fun habitCompletionRatio(habit: HabitEntity, log: HabitLogEntity?): Float {
+    if (log == null) return 0f
+    if (log.isCompleted || log.isFrozen) return 1f
+    return when (habit.trackingTypeEnum()) {
+        TrackingType.CHECKLIST -> {
+            val total = habit.checklistItems().size
+            if (total <= 0) 0f else (log.completedChecklistIndices().size.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+        TrackingType.COUNT -> {
+            val target = habit.targetCount.coerceAtLeast(1)
+            (log.completedCount.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+        }
+        TrackingType.TIMER -> {
+            val targetSec = habit.timerTargetMinutes.coerceAtLeast(1) * 60
+            (log.timerSecondsSpent.toFloat() / targetSec.toFloat()).coerceIn(0f, 1f)
+        }
+        TrackingType.TICK -> 0f
     }
 }
 
@@ -1011,7 +1032,9 @@ private fun HabitCardHeaderRow(
         }
         habit.trackingTypeEnum() == TrackingType.CHECKLIST -> {
             val c = item.todayLog?.completedChecklistIndices()?.size ?: 0
-            "$c/${habit.checklistItems().size} completed"
+            val total = habit.checklistItems().size
+            val pct = if (total > 0) ((c.toFloat() / total.toFloat()) * 100f).toInt() else 0
+            "$c/$total completed ($pct%)"
         }
         habit.trackingTypeEnum() == TrackingType.TIMER -> {
             val spentMin = (item.todayLog?.timerSecondsSpent ?: 0) / 60
@@ -1098,7 +1121,9 @@ private fun HabitCardHeaderRow(
             Spacer(Modifier.width(10.dp))
         }
 
-        // Check / Play / Frozen button
+        // Check / Play / Frozen button (with proportional progress ring for partial checklist/count/timer)
+        val completionRatio = habitCompletionRatio(habit, item.todayLog)
+        val isPartial = !done && !frozen && completionRatio > 0f && completionRatio < 1f
         Box(
             modifier = Modifier
                 .size(42.dp)
@@ -1113,6 +1138,31 @@ private fun HabitCardHeaderRow(
                 .clickable(onClick = onCheckClick),
             contentAlignment = Alignment.Center
         ) {
+            if (isPartial) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val sw = 3.2.dp.toPx()
+                    val inset = sw / 2f
+                    val arcSize = Size(size.width - sw, size.height - sw)
+                    drawArc(
+                        color = habitColor.copy(alpha = 0.25f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = sw)
+                    )
+                    drawArc(
+                        color = habitColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * completionRatio,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = sw, cap = StrokeCap.Round)
+                    )
+                }
+            }
             Icon(
                 imageVector = when {
                     frozen -> Icons.Rounded.AcUnit
@@ -1122,6 +1172,7 @@ private fun HabitCardHeaderRow(
                 contentDescription = when {
                     done -> "Completed"
                     frozen -> "Frozen"
+                    isPartial -> "${(completionRatio * 100).toInt()}% completed"
                     isTimerPlay -> "Start Focus Timer"
                     else -> "Mark Done"
                 },

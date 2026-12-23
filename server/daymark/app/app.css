@@ -456,6 +456,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   padding: 0;
 }
 .check-btn {
+  position: relative;
   width: 42px;
   height: 42px;
   border-radius: 999px;
@@ -469,6 +470,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   padding: 0;
 }
 .check-btn.done { color: var(--on-accent); }
+.check-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 42px;
+  height: 42px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
 
 /* Sideways-scrollable 52-week heatmap grid */
 .hm-wrap {

@@ -563,11 +563,23 @@ fun HabitHeatmapGrid(
                         val log = if (isFuture) null else logMap[date.toEpochDay()]
                         val scheduled = HabitStreakEngine.isScheduledOn(habit, date)
 
+                        val partialRatio = if (log != null && !log.isCompleted && !log.isFrozen) {
+                            when (habit.trackingType) {
+                                "CHECKLIST" -> {
+                                    val total = habit.checklistItems().size
+                                    if (total > 0) (log.completedChecklistIndices().size.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                }
+                                "COUNT" -> (log.completedCount.toFloat() / habit.targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                                "TIMER" -> (log.timerSecondsSpent.toFloat() / (habit.timerTargetMinutes.coerceAtLeast(1) * 60).toFloat()).coerceIn(0f, 1f)
+                                else -> 0f
+                            }
+                        } else 0f
+
                         val cellColor = when {
                             isFuture -> futureEmptyColor
                             log?.isCompleted == true -> habitColor
                             log?.isFrozen == true -> freezeColor
-                            (log?.completedCount ?: 0) > 0 || (log?.timerSecondsSpent ?: 0) > 0 -> habitColor.copy(alpha = 0.52f)
+                            partialRatio > 0f -> habitColor.copy(alpha = 0.22f + 0.62f * partialRatio)
                             scheduled -> emptyScheduledColor
                             else -> restDayColor
                         }

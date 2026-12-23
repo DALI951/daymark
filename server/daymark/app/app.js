@@ -266,7 +266,7 @@
 
   // Register Service Worker + Phone/PC detection + iOS Safari install tip
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.7.7', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=1.7.8', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
   }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -702,6 +702,25 @@
     return best;
   }
 
+  function habitCompletionRatio(habit, log) {
+    if (!log) return 0;
+    if (log.isCompleted || log.isFrozen) return 1;
+    const tt = String(habit.trackingType || 'TICK').toUpperCase();
+    if (tt === 'CHECKLIST') {
+      let items = [];
+      let checked = [];
+      try { items = JSON.parse(habit.checklistItemsJson || '[]'); } catch { items = []; }
+      try { checked = JSON.parse(log.completedChecklistJson || '[]'); } catch { checked = []; }
+      if (!items.length) return 0;
+      return Math.max(0, Math.min(1, checked.length / items.length));
+    }
+    if (tt === 'COUNT') {
+      const target = Math.max(1, Number(habit.targetCount || 1));
+      return Math.max(0, Math.min(1, Number(log.completedCount || 0) / target));
+    }
+    return 0;
+  }
+
   function calcOverallScore() {
     if (!habits.length) return 0;
     const t = todayEpoch();
@@ -710,11 +729,17 @@
       const created = Number(h.createdDateEpochDay || (t - 29));
       const windowStart = Math.max(created, t - 29);
       const span = Math.max(1, t - windowStart + 1);
-      const doneInWindow = new Set(
-        logs.filter((l) => l.habitClientUuid === h.clientUuid && l.isCompleted && Number(l.epochDay) >= windowStart && Number(l.epochDay) <= t)
-          .map((l) => Number(l.epochDay))
-      ).size;
-      sum += Math.min(100, (doneInWindow / span) * 100);
+      const ratioByDay = new Map();
+      for (const l of logs) {
+        if (l.habitClientUuid !== h.clientUuid) continue;
+        const ep = Number(l.epochDay);
+        if (ep < windowStart || ep > t) continue;
+        const r = habitCompletionRatio(h, l);
+        if (r > (ratioByDay.get(ep) || 0)) ratioByDay.set(ep, r);
+      }
+      let hSum = 0;
+      for (const r of ratioByDay.values()) hSum += r;
+      sum += Math.min(100, (hSum / span) * 100);
     }
     return sum / habits.length;
   }
@@ -724,13 +749,11 @@
     if (!ribbon) return;
     const t = todayEpoch();
     if (selectedEpoch === null) selectedEpoch = t;
-    const total = habits.length;
-    const doneByDay = new Map();
+    const logsByDay = new Map();
     for (const l of logs) {
-      if (!l.isCompleted) continue;
       const ep = Number(l.epochDay);
-      if (!doneByDay.has(ep)) doneByDay.set(ep, new Set());
-      doneByDay.get(ep).add(l.habitClientUuid);
+      if (!logsByDay.has(ep)) logsByDay.set(ep, new Map());
+      logsByDay.get(ep).set(l.habitClientUuid, l);
     }
 
     const r = 19.5;
@@ -740,9 +763,14 @@
       const ep = t - i;
       const d = epochToUtcDate(ep);
       const sched = habits.filter((h) => isVisibleForDay(h, ep));
-      const doneSet = doneByDay.get(ep);
-      const doneCount = doneSet ? sched.filter((h) => doneSet.has(h.clientUuid)).length : 0;
-      const ratio = sched.length ? Math.min(1, doneCount / sched.length) : 0;
+      const dayMap = logsByDay.get(ep);
+      let doneSum = 0;
+      if (dayMap) {
+        for (const h of sched) {
+          doneSum += habitCompletionRatio(h, dayMap.get(h.clientUuid));
+        }
+      }
+      const ratio = sched.length ? Math.min(1, doneSum / sched.length) : 0;
       const dashOffset = circ * (1 - ratio);
       const sel = ep === selectedEpoch ? 'selected' : '';
       html += `
@@ -773,8 +801,10 @@
   });
 
   function buildHeatmapHtml(habitUuid, colorCss) {
-    const habitLogs = logs.filter((l) => l.habitClientUuid === habitUuid && (l.isCompleted || l.isFrozen));
-    const doneSet = new Set(habitLogs.filter((l) => l.isCompleted).map((l) => Number(l.epochDay)));
+    const habitObj = habits.find((h) => h.clientUuid === habitUuid) || archivedHabits.find((h) => h.clientUuid === habitUuid);
+    const habitLogsAll = logs.filter((l) => l.habitClientUuid === habitUuid);
+    const logByEp = new Map(habitLogsAll.map((l) => [Number(l.epochDay), l]));
+    const habitLogs = habitLogsAll.filter((l) => l.isCompleted || l.isFrozen || (habitObj && habitCompletionRatio(habitObj, l) > 0));
     const t = todayEpoch();
     const currentYear = new Date().getFullYear();
     const year = habitHeatmapYear[habitUuid] || currentYear;
@@ -822,9 +852,13 @@
           cellsHtml += `<span class="hm-cell" style="background:transparent"></span>`;
           continue;
         }
-        const isDone = doneSet.has(ep);
+        const dayL = logByEp.get(ep);
+        const ratio = habitObj && dayL ? habitCompletionRatio(habitObj, dayL) : 0;
+        const isDone = ratio >= 1;
         const isFuture = ep > t;
-        const bg = isDone ? colorCss : (isFuture ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.11)');
+        const bg = isDone
+          ? colorCss
+          : (ratio > 0 ? hexToRgba(colorCss, 0.22 + 0.62 * ratio) : (isFuture ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.11)'));
         const ring = ep === t && !isDone ? `outline:1px solid ${colorCss};` : '';
         cellsHtml += `<span class="hm-cell" style="background:${bg};${ring}"></span>`;
       }
@@ -884,14 +918,15 @@
     }
     $('habitScoreVal').textContent = score <= 0 ? '0%' : `${score.toFixed(1)}%`;
 
-    // Sidebar progress summary (for PC — uses today's scheduled habits)
+    // Sidebar progress summary (for PC — uses today's scheduled habits & fractional checklist progress)
     const todaySched = habits.filter((h) => isVisibleForDay(h, t));
-    const todayDone = todaySched.filter((h) => {
-      const l = dayLogFor(h.clientUuid, t);
-      return l && (l.isCompleted || l.isFrozen);
-    }).length;
-    const todayPct = todaySched.length ? Math.round((todayDone / todaySched.length) * 100) : 0;
-    if ($('sidebarProgressText')) $('sidebarProgressText').textContent = `${todayDone} / ${todaySched.length}`;
+    let todayDoneSum = 0;
+    for (const h of todaySched) {
+      todayDoneSum += habitCompletionRatio(h, dayLogFor(h.clientUuid, t));
+    }
+    const todayPct = todaySched.length ? Math.round((todayDoneSum / todaySched.length) * 100) : 0;
+    const todayDoneDisplay = Number.isInteger(todayDoneSum) ? todayDoneSum : todayDoneSum.toFixed(1);
+    if ($('sidebarProgressText')) $('sidebarProgressText').textContent = `${todayDoneDisplay} / ${todaySched.length} (${todayPct}%)`;
     if ($('sidebarProgressFill')) $('sidebarProgressFill').style.width = `${todayPct}%`;
 
     // Perfect day pill
@@ -971,7 +1006,8 @@
         let checked = [];
         try { items = JSON.parse(h.checklistItemsJson || '[]'); } catch { items = []; }
         try { checked = JSON.parse(dayLog?.completedChecklistJson || '[]'); } catch { checked = []; }
-        subText = `${checked.length}/${items.length} completed · Streak: ${streak}d`;
+        const pctCl = items.length ? Math.round((checked.length / items.length) * 100) : 0;
+        subText = `${checked.length}/${items.length} (${pctCl}%) · Streak: ${streak}d`;
       } else if (String(h.trackingType || '').toUpperCase() === 'COUNT') {
         const curC = Number(dayLog?.completedCount || 0);
         const tgtC = Math.max(1, Number(h.targetCount || 1));
@@ -986,9 +1022,20 @@
       }
       if (note) subText += ' · Note saved';
 
+      const ratio = habitCompletionRatio(h, dayLog);
+      const isPartial = !done && !frozen && ratio > 0 && ratio < 1;
       const checkBg = done ? c : hexToRgba(c, 0.16);
       const checkColor = done ? contrastOnHex(c) : '#ffffff';
       const noteBg = hexToRgba(c, 0.14);
+      const ringR = 19;
+      const ringCirc = 2 * Math.PI * ringR;
+      const ringOffset = ringCirc * (1 - ratio);
+      const progressRingSvg = isPartial
+        ? `<svg class="check-ring-svg" viewBox="0 0 42 42" aria-hidden="true">
+            <circle cx="21" cy="21" r="${ringR}" fill="none" stroke="${hexToRgba(c, 0.25)}" stroke-width="3.2"/>
+            <circle cx="21" cy="21" r="${ringR}" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${ringCirc.toFixed(2)}" stroke-dashoffset="${ringOffset.toFixed(2)}"/>
+          </svg>`
+        : '';
 
       const cat = findCategory(h.categoryClientUuid);
       const catTag = cat
@@ -1003,7 +1050,7 @@
             <div class="habit-meta">${esc(subText)}${catTag}</div>
           </div>
           ${prefs.showNoteBtn ? `<button class="habit-note-btn" style="background:${noteBg};" data-note-uuid="${esc(h.clientUuid)}" data-note-title="${esc(h.title)}" title="Private local note" aria-label="Add Note">${SVG_NOTE_ADD}</button>` : ''}
-          <button class="check-btn ${done ? 'done' : ''}" style="background:${checkBg};color:${checkColor};" data-toggle-habit="${esc(h.clientUuid)}" aria-label="${done ? 'Completed' : 'Mark Done'}">${SVG_CHECK}</button>
+          <button class="check-btn ${done ? 'done' : ''}" style="background:${checkBg};color:${checkColor};" data-toggle-habit="${esc(h.clientUuid)}" aria-label="${done ? 'Completed' : (isPartial ? `${Math.round(ratio * 100)}% completed` : 'Mark Done')}">${progressRingSvg}${SVG_CHECK}</button>
         </div>
         ${prefs.layout === 'AGENDA' ? '' : buildHeatmapHtml(h.clientUuid, c)}
       </div>`;
