@@ -32,6 +32,7 @@ class AuthSessionStore(private val context: Context) {
         val USER_JSON = stringPreferencesKey("user_json")
         val LAST_SYNC_MILLIS = longPreferencesKey("last_sync_millis")
         val DELETED_HABIT_UUIDS_JSON = stringPreferencesKey("deleted_habit_uuids_json")
+        val DELETED_CATEGORY_UUIDS_JSON = stringPreferencesKey("deleted_category_uuids_json")
     }
 
     val sessionFlow: Flow<AuthSession?> = context.authDataStore.data.map { p ->
@@ -105,6 +106,33 @@ class AuthSessionStore(private val context: Context) {
                 json.decodeFromString<List<String>>(p[Keys.DELETED_HABIT_UUIDS_JSON] ?: "[]")
             }.getOrDefault(emptyList()).filterNot { it in toRemove }
             p[Keys.DELETED_HABIT_UUIDS_JSON] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun addPendingDeletedCategoryUuid(uuid: String) {
+        if (uuid.isBlank()) return
+        context.authDataStore.edit { p ->
+            val current = runCatching {
+                json.decodeFromString<List<String>>(p[Keys.DELETED_CATEGORY_UUIDS_JSON] ?: "[]")
+            }.getOrDefault(emptyList()).toMutableSet()
+            current.add(uuid)
+            p[Keys.DELETED_CATEGORY_UUIDS_JSON] = json.encodeToString(current.toList())
+        }
+    }
+
+    suspend fun getPendingDeletedCategoryUuids(): List<String> {
+        val raw = context.authDataStore.data.first()[Keys.DELETED_CATEGORY_UUIDS_JSON] ?: "[]"
+        return runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+    }
+
+    suspend fun removePendingDeletedCategoryUuids(synced: Collection<String>) {
+        if (synced.isEmpty()) return
+        val toRemove = synced.toSet()
+        context.authDataStore.edit { p ->
+            val current = runCatching {
+                json.decodeFromString<List<String>>(p[Keys.DELETED_CATEGORY_UUIDS_JSON] ?: "[]")
+            }.getOrDefault(emptyList()).filterNot { it in toRemove }
+            p[Keys.DELETED_CATEGORY_UUIDS_JSON] = json.encodeToString(current)
         }
     }
 

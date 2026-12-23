@@ -1,5 +1,6 @@
 package com.daymark.app.data.remote
 
+import com.daymark.app.data.model.CategoryEntity
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.NotificationStyle
@@ -97,9 +98,30 @@ data class DeviceTokenRequest(
 // --- Sync DTOs (strictly NO 'note' field anywhere) ---
 
 @Serializable
+data class SyncCategoryPayload(
+    val serverId: Long = 0L,
+    val clientUuid: String,
+    val name: String,
+    val colorHex: Long = 0xFFFFD600L,
+    val iconKey: String = "category",
+    val sortOrder: Int = 0,
+    val updatedAtMillis: Long = 0L
+)
+
+fun CategoryEntity.toSyncPayload(): SyncCategoryPayload = SyncCategoryPayload(
+    clientUuid = clientUuid,
+    name = name,
+    colorHex = colorHex,
+    iconKey = iconKey,
+    sortOrder = sortOrder,
+    updatedAtMillis = updatedAtMillis
+)
+
+@Serializable
 data class SyncHabitPayload(
     val serverId: Long = 0L,
     val clientUuid: String,
+    val categoryClientUuid: String? = null,
     val title: String,
     val description: String = "",
     val colorHex: Long = 0xFFFFD600L,
@@ -132,8 +154,9 @@ data class SyncLogPayload(
     val updatedAtMillis: Long = 0L
 )
 
-fun HabitEntity.toSyncPayload(): SyncHabitPayload = SyncHabitPayload(
+fun HabitEntity.toSyncPayload(categoryUuidById: Map<Long, String> = emptyMap()): SyncHabitPayload = SyncHabitPayload(
     clientUuid = clientUuid,
+    categoryClientUuid = categoryId?.let { categoryUuidById[it] },
     title = title,
     description = description,
     colorHex = colorHex,
@@ -170,6 +193,8 @@ fun HabitLogEntity.toSyncPayload(habitClientUuid: String): SyncLogPayload = Sync
 
 @Serializable
 data class SyncPushRequest(
+    val categories: List<SyncCategoryPayload> = emptyList(),
+    val deletedCategoryUuids: List<String> = emptyList(),
     val habits: List<SyncHabitPayload>,
     val logs: List<SyncLogPayload>,
     val deletedHabitUuids: List<String> = emptyList()
@@ -184,6 +209,7 @@ data class SyncPushResponse(
 @Serializable
 data class SyncPullResponse(
     val serverTimeMillis: Long = 0L,
+    val categories: List<SyncCategoryPayload> = emptyList(),
     val habits: List<SyncHabitPayload> = emptyList(),
     val logs: List<SyncLogPayload> = emptyList()
 )

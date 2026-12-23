@@ -22,7 +22,7 @@
       document.documentElement.setAttribute('data-device', mode);
     })();
   </script>
-  <link rel="stylesheet" href="./app.css?v=1.7.5" />
+  <link rel="stylesheet" href="./app.css?v=1.7.6" />
 </head>
 <body>
   <!-- iOS Safari Add-to-Home-Screen Banner (shown only on iOS when not yet installed) -->
@@ -258,6 +258,9 @@
               </div>
             </div>
 
+            <!-- Category Filter Chips (exact Android row, hidden when no categories) -->
+            <div id="categoryChipsRow" class="category-chips-row hidden"></div>
+
             <!-- Perfect Day Banner (shown when all habits done) -->
             <div id="perfectDayPill" class="perfect-day-pill hidden">
               <span id="perfectDayText">✨ Perfect Day · All habits done!</span>
@@ -374,7 +377,7 @@
               </svg>
               <div>
                 <div class="settings-brand-name">DayMark</div>
-                <div class="muted small">Version 1.7.5 · Web &amp; PWA</div>
+                <div class="muted small">Version 1.7.6 · Web &amp; PWA</div>
               </div>
             </div>
 
@@ -423,8 +426,14 @@
                 </div>
               </div>
 
-              <!-- Habits, Roadmap & Backup -->
+              <!-- Habits, Categories, Roadmap & Backup -->
               <div class="settings-group">
+                <button type="button" class="settings-row" id="stRowCategories">
+                  <span class="st-ico">🏷</span>
+                  <span class="st-text"><strong>Categories</strong><small id="stCategoriesSub" class="muted">Organize &amp; sync across devices</small></span>
+                  <span class="st-chev">›</span>
+                </button>
+                <div class="settings-div"></div>
                 <button type="button" class="settings-row" id="stRowArchive">
                   <span class="st-ico">📦</span>
                   <span class="st-text"><strong>Archived Habits</strong><small id="stArchiveSub" class="muted">Restore archived habits</small></span>
@@ -536,6 +545,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="./app.js?v=1.7.5"></script>
+  <script src="./app.js?v=1.7.6"></script>
 </body>
 </html>

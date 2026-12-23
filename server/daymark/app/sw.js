@@ -1,9 +1,9 @@
-const CACHE_NAME = 'daymark-pwa-v7';
+const CACHE_NAME = 'daymark-pwa-v8';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './app.css?v=1.7.5',
-  './app.js?v=1.7.5',
+  './app.css?v=1.7.6',
+  './app.js?v=1.7.6',
   './manifest.webmanifest',
   './icon-180.png',
   './icon-192.png',

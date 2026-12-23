@@ -1,6 +1,7 @@
 package com.daymark.app.domain
 
 import com.daymark.app.data.db.DayMarkDao
+import com.daymark.app.data.model.CategoryEntity
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.remote.AuthSessionStore
@@ -14,8 +15,8 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
- * Bidirectional sync for personal habits & logs.
- * - Preserves all existing offline habits when signing in for the first time.
+ * Bidirectional sync for personal categories, habits & logs.
+ * - Preserves all existing offline categories & habits when signing in or updating.
  * - NEVER uploads personal daily notes (strictly local-only).
  * - Preserves local daily notes when pulling updates from the server.
  */
@@ -32,7 +33,20 @@ class SyncManager(
                 val session = sessionStore.currentSession() ?: return@runCatching
                 if (!session.user.profileCompleted) return@runCatching
 
-                // 1. Ensure every local habit has a non-blank clientUuid
+                // 1. Ensure every local category & habit has a stable non-blank clientUuid
+                val localCategories = dao.getAllCategoriesSync().map { c ->
+                    if (c.clientUuid.isBlank() || c.updatedAtMillis <= 0L) {
+                        val fixed = c.copy(
+                            clientUuid = c.clientUuid.ifBlank { UUID.randomUUID().toString() },
+                            updatedAtMillis = if (c.updatedAtMillis > 0L) c.updatedAtMillis else System.currentTimeMillis()
+                        )
+                        dao.upsertCategory(fixed)
+                        fixed
+                    } else c
+                }
+                val categoryUuidById = localCategories.associate { it.id to it.clientUuid }
+                val categoryIdByUuid = localCategories.associate { it.clientUuid to it.id }.toMutableMap()
+
                 val localHabits = dao.getAllHabitsSync().map { h ->
                     if (h.clientUuid.isBlank()) {
                         val fixed = h.copy(clientUuid = UUID.randomUUID().toString())
@@ -44,29 +58,74 @@ class SyncManager(
                 val localLogs = dao.getAllLogsSync()
 
                 val pendingDeletedUuids = sessionStore.getPendingDeletedHabitUuids()
+                val pendingDeletedCatUuids = sessionStore.getPendingDeletedCategoryUuids()
 
-                // 2. Push local habits, logs (notes stripped), and any permanently deleted habit UUIDs
+                // 2. Push local categories, habits, logs (notes stripped), and pending deletions
                 val pushReq = SyncPushRequest(
-                    habits = localHabits.map { it.toSyncPayload() },
+                    categories = localCategories.map { it.toSyncPayload() },
+                    deletedCategoryUuids = pendingDeletedCatUuids,
+                    habits = localHabits.map { it.toSyncPayload(categoryUuidById) },
                     logs = localLogs.mapNotNull { log ->
                         val uuid = habitUuidById[log.habitId] ?: return@mapNotNull null
                         log.toSyncPayload(uuid)
                     },
                     deletedHabitUuids = pendingDeletedUuids
                 )
-                if (pushReq.habits.isNotEmpty() || pushReq.logs.isNotEmpty() || pushReq.deletedHabitUuids.isNotEmpty()) {
+                if (
+                    pushReq.categories.isNotEmpty() ||
+                    pushReq.deletedCategoryUuids.isNotEmpty() ||
+                    pushReq.habits.isNotEmpty() ||
+                    pushReq.logs.isNotEmpty() ||
+                    pushReq.deletedHabitUuids.isNotEmpty()
+                ) {
                     api.pushSync(pushReq)
                     if (pendingDeletedUuids.isNotEmpty()) {
                         sessionStore.removePendingDeletedHabitUuids(pendingDeletedUuids)
                     }
+                    if (pendingDeletedCatUuids.isNotEmpty()) {
+                        sessionStore.removePendingDeletedCategoryUuids(pendingDeletedCatUuids)
+                    }
                 }
 
-                // 3. Pull remote habits & logs (supports multi-device & reinstall recovery)
+                // 3. Pull remote categories, habits & logs (supports multi-device & reinstall recovery)
                 val pulled = api.pullSync(sinceMillis = 0L)
+                for (rc in pulled.categories) {
+                    val existing = dao.getCategoryByClientUuid(rc.clientUuid)
+                    if (existing == null) {
+                        val newId = dao.upsertCategory(
+                            CategoryEntity(
+                                name = rc.name,
+                                colorHex = rc.colorHex,
+                                iconKey = rc.iconKey,
+                                sortOrder = rc.sortOrder,
+                                clientUuid = rc.clientUuid,
+                                updatedAtMillis = rc.updatedAtMillis
+                            )
+                        )
+                        categoryIdByUuid[rc.clientUuid] = newId
+                    } else if (rc.updatedAtMillis > existing.updatedAtMillis) {
+                        dao.upsertCategory(
+                            existing.copy(
+                                name = rc.name,
+                                colorHex = rc.colorHex,
+                                iconKey = rc.iconKey,
+                                sortOrder = rc.sortOrder,
+                                updatedAtMillis = rc.updatedAtMillis
+                            )
+                        )
+                        categoryIdByUuid[rc.clientUuid] = existing.id
+                    } else {
+                        categoryIdByUuid[rc.clientUuid] = existing.id
+                    }
+                }
+
                 val uuidToLocalId = mutableMapOf<String, Long>()
                 localHabits.forEach { uuidToLocalId[it.clientUuid] = it.id }
 
                 for (rh in pulled.habits) {
+                    val resolvedCategoryId = rh.categoryClientUuid
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { categoryIdByUuid[it] }
                     val existing = dao.getHabitByClientUuid(rh.clientUuid)
                     if (existing == null) {
                         val newId = dao.upsertHabit(
@@ -86,6 +145,7 @@ class SyncManager(
                                 checklistItemsJson = rh.checklistItemsJson,
                                 timerTargetMinutes = rh.timerTargetMinutes,
                                 timeOfDay = rh.timeOfDay,
+                                categoryId = resolvedCategoryId,
                                 isArchived = rh.isArchived,
                                 createdDateEpochDay = rh.createdDateEpochDay,
                                 sortOrder = dao.nextHabitSortOrder(),
@@ -112,6 +172,7 @@ class SyncManager(
                                 checklistItemsJson = rh.checklistItemsJson,
                                 timerTargetMinutes = rh.timerTargetMinutes,
                                 timeOfDay = rh.timeOfDay,
+                                categoryId = resolvedCategoryId,
                                 isArchived = rh.isArchived,
                                 updatedAtMillis = rh.updatedAtMillis
                             )

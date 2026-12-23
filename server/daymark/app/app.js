@@ -5,6 +5,7 @@
   const USER_KEY = 'dm_pwa_user';
   const HABITS_KEY = 'dm_pwa_habits';
   const ARCHIVED_KEY = 'dm_pwa_archived_habits';
+  const CATS_KEY = 'dm_pwa_categories';
   const LOGS_KEY = 'dm_pwa_logs';
   const PREFS_KEY = 'dm_pwa_prefs';
   const SWATCHES = [
@@ -57,6 +58,8 @@
   let habitFilter = 'SCHEDULED'; // 'SCHEDULED' | 'DUE' | 'ALL'
   let selectedEpoch = null;
   let currentUser = null;
+  let categories = [];
+  let selectedCategoryUuid = null;
   let habits = [];
   let archivedHabits = [];
   let logs = [];
@@ -212,7 +215,7 @@
 
   // Register Service Worker + Phone/PC detection + iOS Safari install tip
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1.7.5', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=1.7.6', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
   }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -451,13 +454,76 @@
 
   // --- HABITS ---
   function persistLocalHabits() {
+    localStorage.setItem(CATS_KEY, JSON.stringify(categories));
     localStorage.setItem(HABITS_KEY, JSON.stringify(habits));
     localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedHabits));
     localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
   }
 
+  function findCategory(catUuid) {
+    if (!catUuid) return null;
+    return categories.find((c) => c.clientUuid === catUuid) || null;
+  }
+
+  function renderCategoryChips() {
+    const row = $('categoryChipsRow');
+    if (!row) return;
+    if (!categories.length) {
+      row.classList.add('hidden');
+      row.innerHTML = '';
+      selectedCategoryUuid = null;
+      return;
+    }
+    if (selectedCategoryUuid && !categories.some((c) => c.clientUuid === selectedCategoryUuid)) {
+      selectedCategoryUuid = null;
+    }
+    row.classList.remove('hidden');
+    row.innerHTML = [
+      `<button type="button" class="cat-chip ${!selectedCategoryUuid ? 'active' : ''}" data-pick-cat="">
+        <span class="cat-dot" style="background:var(--accent)"></span>All
+      </button>`,
+      ...categories.map((cat) => {
+        const cc = hexCss(cat.colorHex);
+        const active = selectedCategoryUuid === cat.clientUuid ? 'active' : '';
+        return `<button type="button" class="cat-chip ${active}" data-pick-cat="${esc(cat.clientUuid)}">
+          <span class="cat-dot" style="background:${cc}"></span>${esc(cat.name)}
+        </button>`;
+      }),
+    ].join('');
+  }
+
+  if ($('categoryChipsRow')) {
+    $('categoryChipsRow').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-pick-cat]');
+      if (!chip) return;
+      selectedCategoryUuid = chip.dataset.pickCat || null;
+      renderHabits();
+    });
+  }
+
+  function describeHabitSchedule(h) {
+    const ft = String(h.frequencyType || 'EVERYDAY').toUpperCase();
+    if (ft === 'EVERYDAY') return 'Every Day';
+    if (ft === 'SPECIFIC_DAYS_OF_WEEK') {
+      const names = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };
+      const ds = [...parseSelectedDays(h)].sort((a, b) => a - b);
+      if (!ds.length) return 'Every Day';
+      return ds.map((d) => names[d] || d).join(', ');
+    }
+    if (ft === 'SPECIFIC_DAYS_OF_MONTH') {
+      const ds = [...parseSelectedDays(h)].sort((a, b) => a - b);
+      return ds.length ? `Days ${ds.join(', ')} of month` : 'Monthly';
+    }
+    if (ft === 'SOME_DAYS_PER_PERIOD') {
+      const p = String(h.periodUnit || 'WEEK').toUpperCase() === 'MONTH' ? 'month' : 'week';
+      return `${Math.max(1, Number(h.targetDaysPerPeriod || 3))}× per ${p}`;
+    }
+    return 'Every Day';
+  }
+
   async function loadHabitsFromServer(showMsg = false) {
     try {
+      categories = JSON.parse(localStorage.getItem(CATS_KEY) || '[]');
       habits = JSON.parse(localStorage.getItem(HABITS_KEY) || '[]');
       archivedHabits = JSON.parse(localStorage.getItem(ARCHIVED_KEY) || '[]');
       logs = JSON.parse(localStorage.getItem(LOGS_KEY) || '[]');
@@ -465,6 +531,7 @@
     } catch { /* ignore */ }
     try {
       const d = await api('/sync/pull?since=0');
+      categories = d.categories || [];
       const allH = d.habits || [];
       habits = allH.filter((h) => !h.isArchived);
       archivedHabits = allH.filter((h) => h.isArchived);
@@ -742,10 +809,15 @@
     const dayEp = selectedEpoch;
 
     renderDayRibbon();
+    renderCategoryChips();
 
-    const scheduledForDay = habits.filter((h) => isVisibleForDay(h, dayEp));
-    const dueList = habits.filter((h) => isDueOn(h, dayEp));
-    const hasOffDayHabits = scheduledForDay.length < habits.length;
+    const catFiltered = selectedCategoryUuid
+      ? habits.filter((h) => h.categoryClientUuid === selectedCategoryUuid)
+      : habits;
+
+    const scheduledForDay = catFiltered.filter((h) => isVisibleForDay(h, dayEp));
+    const dueList = catFiltered.filter((h) => isDueOn(h, dayEp));
+    const hasOffDayHabits = scheduledForDay.length < catFiltered.length;
     if (!hasOffDayHabits && habitFilter === 'ALL') {
       habitFilter = 'SCHEDULED';
       document.querySelectorAll('[data-hfilter]').forEach((b) => b.classList.toggle('active', b.dataset.hfilter === 'SCHEDULED'));
@@ -756,7 +828,7 @@
     $('fsegToday').textContent = `${dayLabel} (${scheduledForDay.length})`;
     $('fsegDue').textContent = `Due (${dueList.length})`;
     if ($('fsegAll')) {
-      $('fsegAll').textContent = `All (${habits.length})`;
+      $('fsegAll').textContent = `All (${catFiltered.length})`;
       $('fsegAll').classList.toggle('hidden', !hasOffDayHabits);
     }
     $('habitScoreVal').textContent = score <= 0 ? '0%' : `${score.toFixed(1)}%`;
@@ -794,15 +866,21 @@
 
     const visible = habitFilter === 'DUE'
       ? dueList
-      : (habitFilter === 'ALL' ? habits : scheduledForDay);
+      : (habitFilter === 'ALL' ? catFiltered : scheduledForDay);
 
     if (!visible.length) {
       const isDueEmpty = habitFilter === 'DUE';
-      const emptyTitle = isDueEmpty ? 'All caught up!' : `Nothing scheduled for ${dayLabel}`;
-      const emptySub = isDueEmpty
-        ? `You've completed every scheduled habit for ${dayLabel}.`
-        : `You have ${habits.length} habit${habits.length === 1 ? '' : 's'} scheduled on other days.`;
-      const actionLabel = isDueEmpty ? 'Show Completed' : `View All Habits (${habits.length})`;
+      const emptyTitle = selectedCategoryUuid && !catFiltered.length
+        ? 'No habits in this category'
+        : (isDueEmpty ? 'All caught up!' : `Nothing scheduled for ${dayLabel}`);
+      const emptySub = selectedCategoryUuid && !catFiltered.length
+        ? 'Assign a habit to this category or pick All.'
+        : (isDueEmpty
+          ? `You've completed every scheduled habit for ${dayLabel}.`
+          : `You have ${catFiltered.length} habit${catFiltered.length === 1 ? '' : 's'} scheduled on other days.`);
+      const actionLabel = selectedCategoryUuid && !catFiltered.length
+        ? 'Show All Categories'
+        : (isDueEmpty ? 'Show Completed' : `View All Habits (${catFiltered.length})`);
       $('habitsList').innerHTML = `<div class="card empty-span" style="text-align:center;padding:30px 20px;">
         <strong>${esc(emptyTitle)}</strong>
         <p class="muted small" style="margin:6px 0 12px;">${esc(emptySub)}</p>
@@ -810,8 +888,12 @@
       </div>`;
       if ($('btnShowAlt')) {
         $('btnShowAlt').onclick = () => {
-          habitFilter = isDueEmpty ? 'SCHEDULED' : 'ALL';
-          document.querySelectorAll('[data-hfilter]').forEach((b) => b.classList.toggle('active', b.dataset.hfilter === habitFilter));
+          if (selectedCategoryUuid && !catFiltered.length) {
+            selectedCategoryUuid = null;
+          } else {
+            habitFilter = isDueEmpty ? 'SCHEDULED' : 'ALL';
+            document.querySelectorAll('[data-hfilter]').forEach((b) => b.classList.toggle('active', b.dataset.hfilter === habitFilter));
+          }
           renderHabits();
         };
       }
@@ -857,12 +939,17 @@
       const checkColor = done ? contrastOnHex(c) : '#ffffff';
       const noteBg = hexToRgba(c, 0.14);
 
-      return `<div class="card">
+      const cat = findCategory(h.categoryClientUuid);
+      const catTag = cat
+        ? `<span class="habit-cat-tag"><span class="cat-dot" style="background:${hexCss(cat.colorHex)};width:6px;height:6px;"></span>${esc(cat.name)}</span>`
+        : '';
+
+      return `<div class="card habit-card-click" data-open-habit="${esc(h.clientUuid)}">
         <div class="habit-head">
-          <div class="habit-dot habit-info-click" data-edit-habit="${esc(h.clientUuid)}" style="color:${c};" title="Edit habit">${habitIconSvg(h.iconKey, 22)}</div>
-          <div class="habit-info habit-info-click" data-edit-habit="${esc(h.clientUuid)}" title="Edit habit">
+          <div class="habit-dot" style="color:${c};">${habitIconSvg(h.iconKey, 22)}</div>
+          <div class="habit-info">
             <div class="habit-title">${esc(h.title)}</div>
-            <div class="habit-meta">${esc(subText)}</div>
+            <div class="habit-meta">${esc(subText)}${catTag}</div>
           </div>
           ${prefs.showNoteBtn ? `<button class="habit-note-btn" style="background:${noteBg};" data-note-uuid="${esc(h.clientUuid)}" data-note-title="${esc(h.title)}" title="Private local note" aria-label="Add Note">${SVG_NOTE_ADD}</button>` : ''}
           <button class="check-btn ${done ? 'done' : ''}" style="background:${checkBg};color:${checkColor};" data-toggle-habit="${esc(h.clientUuid)}" aria-label="${done ? 'Completed' : 'Mark Done'}">${SVG_CHECK}</button>
@@ -890,13 +977,6 @@
       renderHabits();
       return;
     }
-    const editTrigger = e.target.closest('[data-edit-habit]');
-    if (editTrigger) {
-      const h = habits.find((x) => x.clientUuid === editTrigger.dataset.editHabit);
-      if (h) openNewHabitModal(h);
-      return;
-    }
-
     const tBtn = e.target.closest('[data-toggle-habit]');
     if (tBtn) {
       const uuid = tBtn.dataset.toggleHabit;
@@ -904,16 +984,8 @@
       const dayEp = selectedEpoch ?? todayEpoch();
       const trackType = String(habit?.trackingType || 'TICK').toUpperCase();
 
-      if (habit && trackType === 'CHECKLIST') {
-        let items = [];
-        try { items = JSON.parse(habit.checklistItemsJson || '[]'); } catch { items = []; }
-        if (items.length) {
-          openChecklistCheckinModal(habit, items, dayEp);
-          return;
-        }
-      }
-      if (habit && trackType === 'COUNT') {
-        openCountCheckinModal(habit, dayEp);
+      if (habit && (trackType === 'CHECKLIST' || trackType === 'COUNT')) {
+        openHabitDetailModal(habit, dayEp);
         return;
       }
 
@@ -942,140 +1014,67 @@
 
     const nBtn = e.target.closest('[data-note-uuid]');
     if (nBtn) {
-      const uuid = nBtn.dataset.noteUuid;
-      const dayEp = selectedEpoch ?? todayEpoch();
-      const key = `dm_note_${uuid}_${dayEp}`;
-      const existing = localStorage.getItem(key) || '';
-      openModal(`
-        <h3 style="margin:0 0 4px;">Private Note · ${esc(nBtn.dataset.noteTitle)}</h3>
-        <p class="muted small" style="margin:0 0 10px;">Stored 100% locally on your device — never uploaded to any server.</p>
-        <textarea id="localNoteInput" rows="4" style="width:100%;" placeholder="Write your daily note...">${esc(existing)}</textarea>
-        <div class="row-gap" style="margin-top:12px;">
-          <button class="btn btn-ghost" style="flex:1" id="mCancel">Cancel</button>
-          <button class="btn btn-primary" style="flex:1;margin:0;" id="mSaveNote">Save Locally</button>
-        </div>
-      `);
-      $('mCancel').onclick = closeModal;
-      $('mSaveNote').onclick = () => {
-        localStorage.setItem(key, $('localNoteInput').value.trim());
-        closeModal();
-        renderHabits();
-        toast('Note saved on this device');
-      };
+      openLocalNoteModal(nBtn.dataset.noteUuid, nBtn.dataset.noteTitle, selectedEpoch ?? todayEpoch());
+      return;
+    }
+
+    const card = e.target.closest('[data-open-habit]');
+    if (card) {
+      const h = habits.find((x) => x.clientUuid === card.dataset.openHabit);
+      if (h) openHabitDetailModal(h, selectedEpoch ?? todayEpoch());
     }
   });
 
-  // --- CHECKLIST & COUNT CHECK-IN MODALS ---
-  function openChecklistCheckinModal(habit, items, dayEp) {
-    const existing = dayLogFor(habit.clientUuid, dayEp);
-    let checkedArr = [];
-    try { checkedArr = JSON.parse(existing?.completedChecklistJson || '[]'); } catch { checkedArr = []; }
-    const checked = new Set(checkedArr.map(Number));
-
-    function renderChecklistModal() {
-      const doneCount = checked.size;
-      openModal(`
-        <div class="row-between" style="margin-bottom:8px;">
-          <div>
-            <h3 style="margin:0;">${esc(habit.title)}</h3>
-            <div class="muted small">${doneCount} / ${items.length} completed</div>
-          </div>
-          <button type="button" class="icon-btn-sm" id="clClose">✕</button>
-        </div>
-        ${habit.description ? `<p class="muted small" style="margin:0 0 10px;">${esc(habit.description)}</p>` : ''}
-        <div class="card-stack" style="gap:8px;margin-top:8px;">
-          ${items.map((txt, idx) => `
-            <label class="check-inline" style="margin:0;padding:10px 12px;background:var(--surface-2);border-radius:12px;cursor:pointer;">
-              <input type="checkbox" data-cl-idx="${idx}" ${checked.has(idx) ? 'checked' : ''} />
-              <span style="flex:1;${checked.has(idx) ? 'text-decoration:line-through;color:var(--muted);' : ''}">${esc(txt)}</span>
-            </label>
-          `).join('')}
-        </div>
-        <div class="row-gap" style="margin-top:14px;">
-          <button type="button" class="btn btn-ghost btn-sm" id="clAll" style="flex:1;">${doneCount === items.length ? 'Uncheck All' : 'Check All'}</button>
-          <button type="button" class="btn btn-primary btn-sm" id="clDone" style="flex:1;">Done</button>
-        </div>
-      `);
-      $('clClose').onclick = closeModal;
-      $('clDone').onclick = closeModal;
-      $('clAll').onclick = async () => {
-        if (checked.size === items.length) checked.clear();
-        else items.forEach((_, i) => checked.add(i));
-        await saveChecklistProgress();
-        renderChecklistModal();
-      };
-      $('modalSheet').querySelectorAll('[data-cl-idx]').forEach((cb) => {
-        cb.onchange = async () => {
-          const i = Number(cb.dataset.clIdx);
-          if (cb.checked) checked.add(i); else checked.delete(i);
-          await saveChecklistProgress();
-          renderChecklistModal();
-        };
-      });
-    }
-
-    async function saveChecklistProgress() {
-      const sorted = [...checked].sort((a, b) => a - b);
-      const allDone = sorted.length >= items.length && items.length > 0;
-      const idx = logs.findIndex((l) => l.habitClientUuid === habit.clientUuid && Number(l.epochDay) === dayEp);
-      const updated = {
-        habitClientUuid: habit.clientUuid,
-        epochDay: dayEp,
-        completedCount: sorted.length,
-        isCompleted: allDone,
-        completedChecklistJson: JSON.stringify(sorted),
-        isFrozen: false,
-        timerSecondsSpent: 0,
-        updatedAtMillis: Date.now(),
-      };
-      if (idx >= 0) logs[idx] = updated; else logs.push(updated);
-      persistLocalHabits();
+  function openLocalNoteModal(uuid, title, dayEp, onAfterSave) {
+    const key = `dm_note_${uuid}_${dayEp}`;
+    const existing = localStorage.getItem(key) || '';
+    openModal(`
+      <h3 style="margin:0 0 4px;">Private Note · ${esc(title)}</h3>
+      <p class="muted small" style="margin:0 0 10px;">Stored 100% locally on your device — never uploaded to any server.</p>
+      <textarea id="localNoteInput" rows="4" style="width:100%;" placeholder="Write your daily note...">${esc(existing)}</textarea>
+      <div class="row-gap" style="margin-top:12px;">
+        <button class="btn btn-ghost" style="flex:1" id="mCancel">Cancel</button>
+        <button class="btn btn-primary" style="flex:1;margin:0;" id="mSaveNote">Save Locally</button>
+      </div>
+    `);
+    $('mCancel').onclick = () => (onAfterSave ? onAfterSave() : closeModal());
+    $('mSaveNote').onclick = () => {
+      localStorage.setItem(key, $('localNoteInput').value.trim());
+      toast('Note saved on this device');
       renderHabits();
-      try {
-        await api('/sync/push', { method: 'POST', body: JSON.stringify({ habits: [], logs: [updated], deletedHabitUuids: [] }) });
-      } catch (err) { toast(err.message); }
-    }
-
-    renderChecklistModal();
+      if (onAfterSave) onAfterSave();
+      else closeModal();
+    };
   }
 
-  function openCountCheckinModal(habit, dayEp) {
-    const existing = dayLogFor(habit.clientUuid, dayEp);
-    let count = Number(existing?.completedCount || 0);
-    const target = Math.max(1, Number(habit.targetCount || 1));
-    const unit = habit.countUnit ? ` ${habit.countUnit}` : '';
+  // --- HABIT DETAIL VIEW (Inline Checklist, Count, Tick, Stats, Edit & Archive) ---
+  function openHabitDetailModal(habit, dayEp) {
+    const fresh = habits.find((x) => x.clientUuid === habit.clientUuid) || habit;
+    const c = hexCss(fresh.colorHex);
+    const onC = contrastOnHex(c);
+    const trackType = String(fresh.trackingType || 'TICK').toUpperCase();
+    const cat = findCategory(fresh.categoryClientUuid);
+    const curStreak = calcStreak(fresh.clientUuid);
+    const bestStreak = calcBestStreak(fresh.clientUuid);
+    const totalDone = logs.filter((l) => l.habitClientUuid === fresh.clientUuid && l.isCompleted).length;
+    const dayLog = dayLogFor(fresh.clientUuid, dayEp);
+    const isToday = dayEp === todayEpoch();
+    const dayText = isToday ? 'Today' : `${shortWeekday(dayEp)}, ${formatOrdinalDayMonth(dayEp)}`;
 
-    function renderCountModal() {
-      openModal(`
-        <div class="row-between" style="margin-bottom:10px;">
-          <h3 style="margin:0;">${esc(habit.title)}</h3>
-          <button type="button" class="icon-btn-sm" id="ctClose">✕</button>
-        </div>
-        <div style="text-align:center;padding:12px 0;">
-          <div style="font-size:32px;font-weight:800;color:var(--accent);">${count} / ${target}${esc(unit)}</div>
-        </div>
-        <div class="row-gap" style="margin-top:8px;">
-          <button type="button" class="btn btn-ghost" style="flex:1;font-size:20px;" id="ctMinus">−</button>
-          <button type="button" class="btn btn-primary" style="flex:1;margin:0;font-size:20px;" id="ctPlus">+</button>
-        </div>
-      `);
-      $('ctClose').onclick = closeModal;
-      $('ctMinus').onclick = async () => { count = Math.max(0, count - 1); await saveCount(); renderCountModal(); };
-      $('ctPlus').onclick = async () => { count = count + 1; await saveCount(); renderCountModal(); };
-    }
+    let checklistItems = [];
+    try { checklistItems = JSON.parse(fresh.checklistItemsJson || '[]'); } catch { checklistItems = []; }
+    if (!Array.isArray(checklistItems)) checklistItems = [];
 
-    async function saveCount() {
-      const idx = logs.findIndex((l) => l.habitClientUuid === habit.clientUuid && Number(l.epochDay) === dayEp);
-      const updated = {
-        habitClientUuid: habit.clientUuid,
-        epochDay: dayEp,
-        completedCount: count,
-        isCompleted: count >= target,
-        completedChecklistJson: '[]',
-        isFrozen: false,
-        timerSecondsSpent: 0,
-        updatedAtMillis: Date.now(),
-      };
+    let checkedArr = [];
+    try { checkedArr = JSON.parse(dayLog?.completedChecklistJson || '[]'); } catch { checkedArr = []; }
+    const checked = new Set(checkedArr.map(Number));
+
+    let countVal = Number(dayLog?.completedCount || 0);
+    const targetCount = Math.max(1, Number(fresh.targetCount || 1));
+    const unit = fresh.countUnit ? ` ${fresh.countUnit}` : '';
+
+    async function pushLog(updated) {
+      const idx = logs.findIndex((l) => l.habitClientUuid === fresh.clientUuid && Number(l.epochDay) === dayEp);
       if (idx >= 0) logs[idx] = updated; else logs.push(updated);
       persistLocalHabits();
       renderHabits();
@@ -1084,7 +1083,205 @@
       } catch (err) { toast(err.message); }
     }
 
-    renderCountModal();
+    function renderDetail() {
+      const latestLog = dayLogFor(fresh.clientUuid, dayEp);
+      const isDone = !!(latestLog && latestLog.isCompleted);
+      const doneItems = checked.size;
+      const pct = checklistItems.length ? Math.round((doneItems / checklistItems.length) * 100) : 0;
+
+      let trackingSection = '';
+      if (trackType === 'CHECKLIST' && checklistItems.length) {
+        trackingSection = `
+          <div style="margin:6px 0 14px;">
+            <div class="hd-progress-head">
+              <span>${esc(dayText)} Checklist</span>
+              <span style="color:${c};">${doneItems} / ${checklistItems.length} (${pct}%)</span>
+            </div>
+            <div class="hd-progress-bar">
+              <div class="hd-progress-fill" style="width:${pct}%;background:${c};"></div>
+            </div>
+            <div class="hd-checklist">
+              ${checklistItems.map((txt, idx) => {
+                const isChecked = checked.has(idx);
+                return `<div class="hd-check-row ${isChecked ? 'done' : ''}" data-hd-chk="${idx}">
+                  <span class="hd-check-box" style="${isChecked ? `background:${c};border-color:${c};color:${onC};` : ''}">${isChecked ? '✓' : ''}</span>
+                  <span class="hd-check-label">${esc(txt)}</span>
+                </div>`;
+              }).join('')}
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm full" id="hdToggleAllChk" style="margin-top:10px;">
+              ${doneItems === checklistItems.length ? 'Uncheck All Steps' : 'Check All Steps'}
+            </button>
+          </div>
+        `;
+      } else if (trackType === 'COUNT') {
+        trackingSection = `
+          <div style="margin:6px 0 14px;text-align:center;background:var(--surface-2);border-radius:14px;padding:14px;">
+            <div class="muted small" style="margin-bottom:4px;">${esc(dayText)} Progress</div>
+            <div style="font-size:32px;font-weight:800;color:${c};">${countVal} / ${targetCount}${esc(unit)}</div>
+            <div class="row-gap" style="margin-top:12px;">
+              <button type="button" class="btn btn-ghost" style="flex:1;font-size:20px;" id="hdCountMinus">−</button>
+              <button type="button" class="btn" style="flex:1;font-size:20px;background:${c};color:${onC};" id="hdCountPlus">+</button>
+            </div>
+          </div>
+        `;
+      } else if (trackType === 'TIMER') {
+        const mins = Math.max(1, Number(fresh.timerTargetMinutes || 15));
+        trackingSection = `
+          <div style="margin:6px 0 14px;">
+            <button type="button" class="btn full" id="hdQuickToggle" style="background:${isDone ? 'var(--surface-2)' : c};color:${isDone ? 'var(--text)' : onC};border:1px solid ${isDone ? 'var(--border)' : 'transparent'};">
+              ${isDone ? `✓ Completed (${mins}m) · Tap to Undo` : `Complete ${mins}m Focus Session`}
+            </button>
+          </div>
+        `;
+      } else {
+        trackingSection = `
+          <div style="margin:6px 0 14px;">
+            <button type="button" class="btn full" id="hdQuickToggle" style="background:${isDone ? 'var(--surface-2)' : c};color:${isDone ? 'var(--text)' : onC};border:1px solid ${isDone ? 'var(--border)' : 'transparent'};">
+              ${isDone ? `✓ Completed ${esc(dayText)} · Tap to Undo` : `Mark as Done for ${esc(dayText)}`}
+            </button>
+          </div>
+        `;
+      }
+
+      openModal(`
+        <div class="hd-hero">
+          <div class="hd-icon-circle" style="background:${hexToRgba(c, 0.16)};color:${c};">${habitIconSvg(fresh.iconKey, 26)}</div>
+          <div style="flex:1;min-width:0;">
+            <h3 class="hd-title">${esc(fresh.title)}</h3>
+            <div class="hd-meta-row">
+              <span class="pill">${esc(describeHabitSchedule(fresh))}</span>
+              ${cat ? `<span class="pill" style="color:${hexCss(cat.colorHex)};background:${hexToRgba(hexCss(cat.colorHex), 0.14)};"><span class="cat-dot" style="display:inline-block;width:6px;height:6px;background:${hexCss(cat.colorHex)};margin-right:4px;vertical-align:middle;"></span>${esc(cat.name)}</span>` : ''}
+            </div>
+          </div>
+          <button type="button" class="icon-btn-sm" id="hdClose">✕</button>
+        </div>
+
+        ${fresh.description ? `<p class="muted small" style="margin:10px 0 2px;">${esc(fresh.description)}</p>` : ''}
+        ${fresh.cueTrigger ? `<div class="muted small" style="margin:4px 0 0;"><strong>Cue:</strong> ${esc(fresh.cueTrigger)}</div>` : ''}
+
+        <div class="hd-stats-row">
+          <div class="hd-stat"><strong style="color:${c};">${curStreak}d</strong><small>Current Streak</small></div>
+          <div class="hd-stat"><strong>${bestStreak}d</strong><small>Best Streak</small></div>
+          <div class="hd-stat"><strong>${totalDone}</strong><small>Total Done</small></div>
+        </div>
+
+        ${trackingSection}
+
+        <div class="row-gap" style="margin-top:8px;">
+          <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" id="hdNote">📝 Note</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" id="hdEdit">✎ Edit Habit</button>
+          <button type="button" class="btn btn-danger btn-sm" id="hdArchive">Archive</button>
+        </div>
+      `);
+
+      $('hdClose').onclick = closeModal;
+      $('hdNote').onclick = () => openLocalNoteModal(fresh.clientUuid, fresh.title, dayEp, () => renderDetail());
+      $('hdEdit').onclick = () => openNewHabitModal(fresh);
+      $('hdArchive').onclick = async () => {
+        if (!confirm(`Archive "${fresh.title}"? You can restore it anytime from Settings → Archived Habits.`)) return;
+        const archived = Object.assign({}, fresh, { isArchived: true, updatedAtMillis: Date.now() });
+        habits = habits.filter((h) => h.clientUuid !== fresh.clientUuid);
+        archivedHabits.unshift(archived);
+        persistLocalHabits();
+        closeModal();
+        renderHabits();
+        try {
+          await api('/sync/push', { method: 'POST', body: JSON.stringify({ habits: [archived], logs: [], deletedHabitUuids: [] }) });
+          toast('Habit archived');
+        } catch (err) { toast(err.message); }
+      };
+
+      if ($('hdQuickToggle')) {
+        $('hdQuickToggle').onclick = async () => {
+          const nowDone = !isDone;
+          await pushLog({
+            habitClientUuid: fresh.clientUuid,
+            epochDay: dayEp,
+            completedCount: nowDone ? 1 : 0,
+            isCompleted: nowDone,
+            completedChecklistJson: '[]',
+            isFrozen: false,
+            timerSecondsSpent: nowDone && trackType === 'TIMER' ? Math.max(1, Number(fresh.timerTargetMinutes || 15)) * 60 : 0,
+            updatedAtMillis: Date.now(),
+          });
+          renderDetail();
+        };
+      }
+
+      if ($('hdCountMinus')) {
+        $('hdCountMinus').onclick = async () => {
+          countVal = Math.max(0, countVal - 1);
+          await pushLog({
+            habitClientUuid: fresh.clientUuid,
+            epochDay: dayEp,
+            completedCount: countVal,
+            isCompleted: countVal >= targetCount,
+            completedChecklistJson: '[]',
+            isFrozen: false,
+            timerSecondsSpent: 0,
+            updatedAtMillis: Date.now(),
+          });
+          renderDetail();
+        };
+      }
+      if ($('hdCountPlus')) {
+        $('hdCountPlus').onclick = async () => {
+          countVal = countVal + 1;
+          await pushLog({
+            habitClientUuid: fresh.clientUuid,
+            epochDay: dayEp,
+            completedCount: countVal,
+            isCompleted: countVal >= targetCount,
+            completedChecklistJson: '[]',
+            isFrozen: false,
+            timerSecondsSpent: 0,
+            updatedAtMillis: Date.now(),
+          });
+          renderDetail();
+        };
+      }
+
+      $('modalSheet').querySelectorAll('[data-hd-chk]').forEach((row) => {
+        row.onclick = async () => {
+          const idx = Number(row.dataset.hdChk);
+          if (checked.has(idx)) checked.delete(idx); else checked.add(idx);
+          const sorted = [...checked].sort((a, b) => a - b);
+          await pushLog({
+            habitClientUuid: fresh.clientUuid,
+            epochDay: dayEp,
+            completedCount: sorted.length,
+            isCompleted: sorted.length >= checklistItems.length && checklistItems.length > 0,
+            completedChecklistJson: JSON.stringify(sorted),
+            isFrozen: false,
+            timerSecondsSpent: 0,
+            updatedAtMillis: Date.now(),
+          });
+          renderDetail();
+        };
+      });
+
+      if ($('hdToggleAllChk')) {
+        $('hdToggleAllChk').onclick = async () => {
+          if (checked.size === checklistItems.length) checked.clear();
+          else checklistItems.forEach((_, i) => checked.add(i));
+          const sorted = [...checked].sort((a, b) => a - b);
+          await pushLog({
+            habitClientUuid: fresh.clientUuid,
+            epochDay: dayEp,
+            completedCount: sorted.length,
+            isCompleted: sorted.length >= checklistItems.length && checklistItems.length > 0,
+            completedChecklistJson: JSON.stringify(sorted),
+            isFrozen: false,
+            timerSecondsSpent: 0,
+            updatedAtMillis: Date.now(),
+          });
+          renderDetail();
+        };
+      }
+    }
+
+    renderDetail();
   }
 
   // --- TIMELINE & ANALYTICS ---
@@ -1246,6 +1443,13 @@
           <input type="text" id="nhCue" maxlength="160" value="${esc(existing?.cueTrigger || '')}" placeholder="e.g. Right after morning coffee" />
         </label>
 
+        <label>Category
+          <select id="nhCategory">
+            <option value="">No Category</option>
+            ${categories.map((cat) => `<option value="${esc(cat.clientUuid)}" ${existing?.categoryClientUuid === cat.clientUuid ? 'selected' : ''}>${esc(cat.name)}</option>`).join('')}
+          </select>
+        </label>
+
         <label>Icon
           <div class="icon-picker-row" id="nhIcons">
             ${ICON_PICKER_KEYS.map((k) => `<button type="button" class="icon-opt ${k === pickedIcon ? 'active' : ''}" data-icon="${k}">${habitIconSvg(k, 20)}</button>`).join('')}
@@ -1379,6 +1583,7 @@
         timerTargetMinutes: Math.max(1, Number($('nhTimerMins')?.value || 15)),
         timeOfDay: $('nhTimeOfDay').value,
         cueTrigger: $('nhCue').value.trim(),
+        categoryClientUuid: $('nhCategory')?.value || null,
         isArchived: false,
         createdDateEpochDay: existing?.createdDateEpochDay || todayEpoch(),
         updatedAtMillis: Date.now(),
@@ -1822,6 +2027,152 @@
         ? `${archivedHabits.length} archived habit${archivedHabits.length === 1 ? '' : 's'}`
         : 'No archived habits';
     }
+    if ($('stCategoriesSub')) {
+      $('stCategoriesSub').textContent = categories.length
+        ? `${categories.length} categor${categories.length === 1 ? 'y' : 'ies'} · Synced with phone`
+        : 'No categories yet · Tap to add';
+    }
+  }
+
+  if ($('stRowCategories')) {
+    $('stRowCategories').addEventListener('click', () => openCategoriesModal());
+  }
+
+  function openCategoriesModal() {
+    let pickedCatColor = SWATCHES[0];
+
+    function renderCatModal() {
+      const listHtml = categories.length
+        ? categories.map((cat) => `
+          <div class="hd-cat-row">
+            <span class="cat-dot" style="background:${hexCss(cat.colorHex)};width:12px;height:12px;"></span>
+            <span style="flex:1;font-weight:700;font-size:14px;">${esc(cat.name)}</span>
+            <button type="button" class="icon-btn-sm" data-edit-cat="${esc(cat.clientUuid)}" title="Edit">✎</button>
+            <button type="button" class="icon-btn-sm" data-del-cat="${esc(cat.clientUuid)}" title="Delete" style="color:var(--danger);">✕</button>
+          </div>
+        `).join('')
+        : '<div class="muted small" style="padding:8px 0;">No categories yet. Add one below (or sync from your Android app).</div>';
+
+      openModal(`
+        <div class="row-between" style="margin-bottom:8px;">
+          <h3 style="margin:0;">Categories</h3>
+          <button type="button" class="icon-btn-sm" id="catClose">✕</button>
+        </div>
+        <div id="catListWrap">${listHtml}</div>
+        <form id="addCatForm" style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
+          <label style="margin-top:0;">New Category Name
+            <input type="text" id="newCatName" required maxlength="60" placeholder="e.g. Sports, Study, Health" />
+          </label>
+          <label>Color
+            <div class="swatch-row" id="newCatSwatches">
+              ${SWATCHES.map((hex) => `<button type="button" class="swatch ${hex === pickedCatColor ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}"></button>`).join('')}
+            </div>
+          </label>
+          <button type="submit" class="btn btn-primary full">Add Category</button>
+        </form>
+      `);
+
+      $('catClose').onclick = closeModal;
+      $('newCatSwatches').addEventListener('click', (e) => {
+        const s = e.target.closest('.swatch');
+        if (!s) return;
+        pickedCatColor = Number(s.dataset.hex);
+        $('newCatSwatches').querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b === s));
+      });
+
+      $('addCatForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const name = $('newCatName').value.trim();
+        if (!name) return;
+        const newCat = {
+          clientUuid: (crypto.randomUUID ? crypto.randomUUID() : `cat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+          name,
+          colorHex: pickedCatColor,
+          iconKey: 'category',
+          sortOrder: categories.length,
+          updatedAtMillis: Date.now(),
+        };
+        categories.push(newCat);
+        persistLocalHabits();
+        renderSettings();
+        renderHabits();
+        renderCatModal();
+        try {
+          await api('/sync/push', { method: 'POST', body: JSON.stringify({ categories: [newCat], habits: [], logs: [] }) });
+          toast('Category added & synced!');
+        } catch (err) { toast(err.message); }
+      };
+
+      $('modalSheet').querySelectorAll('[data-edit-cat]').forEach((btn) => {
+        btn.onclick = () => {
+          const cat = findCategory(btn.dataset.editCat);
+          if (!cat) return;
+          let ecColor = Number(cat.colorHex || SWATCHES[0]);
+          openModal(`
+            <h3 style="margin:0 0 8px;">Edit Category</h3>
+            <form id="editCatForm">
+              <label>Name
+                <input type="text" id="ecName" required maxlength="60" value="${esc(cat.name)}" />
+              </label>
+              <label>Color
+                <div class="swatch-row" id="ecSwatches">
+                  ${SWATCHES.map((hex) => `<button type="button" class="swatch ${hex === ecColor ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}"></button>`).join('')}
+                </div>
+              </label>
+              <div class="row-gap" style="margin-top:16px;">
+                <button type="button" class="btn btn-ghost" style="flex:1;" id="ecBack">Back</button>
+                <button type="submit" class="btn btn-primary" style="flex:1;margin:0;">Save</button>
+              </div>
+            </form>
+          `);
+          $('ecBack').onclick = renderCatModal;
+          $('ecSwatches').addEventListener('click', (e) => {
+            const s = e.target.closest('.swatch');
+            if (!s) return;
+            ecColor = Number(s.dataset.hex);
+            $('ecSwatches').querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b === s));
+          });
+          $('editCatForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const updated = Object.assign({}, cat, {
+              name: $('ecName').value.trim(),
+              colorHex: ecColor,
+              updatedAtMillis: Date.now(),
+            });
+            const i = categories.findIndex((c) => c.clientUuid === cat.clientUuid);
+            if (i >= 0) categories[i] = updated;
+            persistLocalHabits();
+            renderSettings();
+            renderHabits();
+            renderCatModal();
+            try {
+              await api('/sync/push', { method: 'POST', body: JSON.stringify({ categories: [updated], habits: [], logs: [] }) });
+              toast('Category updated!');
+            } catch (err) { toast(err.message); }
+          };
+        };
+      });
+
+      $('modalSheet').querySelectorAll('[data-del-cat]').forEach((btn) => {
+        btn.onclick = async () => {
+          const cat = findCategory(btn.dataset.delCat);
+          if (!cat || !confirm(`Delete category "${cat.name}"? Habits in it will become uncategorized.`)) return;
+          categories = categories.filter((c) => c.clientUuid !== cat.clientUuid);
+          habits.forEach((h) => { if (h.categoryClientUuid === cat.clientUuid) h.categoryClientUuid = null; });
+          if (selectedCategoryUuid === cat.clientUuid) selectedCategoryUuid = null;
+          persistLocalHabits();
+          renderSettings();
+          renderHabits();
+          renderCatModal();
+          try {
+            await api('/sync/push', { method: 'POST', body: JSON.stringify({ deletedCategoryUuids: [cat.clientUuid], habits: [], logs: [] }) });
+            toast('Category removed');
+          } catch (err) { toast(err.message); }
+        };
+      });
+    }
+
+    renderCatModal();
   }
 
   $('btnSettings').addEventListener('click', () => switchTab('settings'));
@@ -1998,6 +2349,7 @@
       const payload = {
         exportedAt: new Date().toISOString(),
         user: currentUser ? { displayName: currentUser.displayName, username: currentUser.username } : null,
+        categories,
         habits: [...habits, ...archivedHabits],
         logs,
         localNotes: notes,

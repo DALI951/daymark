@@ -93,6 +93,12 @@ interface DayMarkDao {
     @Query("SELECT * FROM categories ORDER BY sortOrder ASC, id ASC")
     suspend fun getAllCategoriesSync(): List<CategoryEntity>
 
+    @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
+    suspend fun getCategoryById(id: Long): CategoryEntity?
+
+    @Query("SELECT * FROM categories WHERE clientUuid = :clientUuid LIMIT 1")
+    suspend fun getCategoryByClientUuid(clientUuid: String): CategoryEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCategory(category: CategoryEntity): Long
 
@@ -102,8 +108,8 @@ interface DayMarkDao {
     @Delete
     suspend fun deleteCategory(category: CategoryEntity)
 
-    @Query("UPDATE habits SET categoryId = NULL WHERE categoryId = :categoryId")
-    suspend fun clearCategoryFromHabits(categoryId: Long)
+    @Query("UPDATE habits SET categoryId = NULL, updatedAtMillis = :updatedAtMillis WHERE categoryId = :categoryId")
+    suspend fun clearCategoryFromHabits(categoryId: Long, updatedAtMillis: Long = System.currentTimeMillis())
 
     // Full restore transaction
     @Query("DELETE FROM habit_logs")

@@ -345,12 +345,18 @@ class HabitRepository(
     }
 
     suspend fun saveCategory(category: CategoryEntity): Long {
-        return dao.upsertCategory(category)
+        val withMeta = category.copy(
+            clientUuid = category.clientUuid.ifBlank { java.util.UUID.randomUUID().toString() },
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        return dao.upsertCategory(withMeta)
     }
 
-    suspend fun deleteCategory(category: CategoryEntity) {
-        dao.clearCategoryFromHabits(category.id)
+    suspend fun deleteCategory(category: CategoryEntity): String? {
+        val deletedUuid = category.clientUuid.takeIf { it.isNotBlank() }
+        dao.clearCategoryFromHabits(category.id, System.currentTimeMillis())
         dao.deleteCategory(category)
+        return deletedUuid
     }
 
     suspend fun restoreAllData(

@@ -13,7 +13,9 @@ data class CategoryEntity(
     val name: String,
     val colorHex: Long = 0xFFFFD600L,
     val iconKey: String = "category",
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val clientUuid: String = java.util.UUID.randomUUID().toString(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
 @Entity(

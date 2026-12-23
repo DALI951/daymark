@@ -1322,6 +1322,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.saveCategory(category)
             notifyUser("Category saved")
+            triggerBackgroundSync()
         }
     }
 
@@ -1330,8 +1331,12 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             if (selectedCategoryId.value == category.id) {
                 selectedCategoryId.value = null
             }
-            repository.deleteCategory(category)
+            val deletedUuid = repository.deleteCategory(category)
+            if (!deletedUuid.isNullOrBlank()) {
+                sessionStore.addPendingDeletedCategoryUuid(deletedUuid)
+            }
             notifyUser("Category removed")
+            triggerBackgroundSync()
         }
     }
 

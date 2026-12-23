@@ -1288,6 +1288,193 @@ html[data-device="desktop"] .settings-grid {
 .habit-info-click {
   cursor: pointer;
 }
+.habit-card-click {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+html[data-device="desktop"] .habit-card-click:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Category filter chips row (matches Android HabitsDashboardScreen) */
+.category-chips-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 12px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.category-chips-row::-webkit-scrollbar { display: none; }
+.cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.cat-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.cat-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.cat-chip.active .cat-dot {
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.25);
+}
+.habit-cat-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--muted);
+  vertical-align: middle;
+  margin-left: 6px;
+}
+
+/* Habit Detail Modal (Android HabitDetailScreen style with inline checklist) */
+.hd-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.hd-icon-circle {
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.hd-title {
+  font-size: 19px;
+  font-weight: 800;
+  margin: 0;
+  line-height: 1.25;
+}
+.hd-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  align-items: center;
+}
+.hd-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+}
+.hd-stat {
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 10px;
+  text-align: center;
+}
+.hd-stat strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+}
+.hd-stat small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.hd-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.hd-progress-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.hd-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+.hd-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.hd-check-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.hd-check-row:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.hd-check-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 2px solid var(--muted-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #111111;
+  font-size: 13px;
+  font-weight: 900;
+}
+.hd-check-row.done .hd-check-label {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.hd-check-label {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--text);
+}
+.hd-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  margin-top: 8px;
+}
 
 /* Toggle switch */
 .dm-switch {
