@@ -833,6 +833,17 @@
         subText = `Frozen · Streak: ${streak}d protected`;
       } else if (!scheduled && !done) {
         subText = `Rest · ${nextScheduledLabel(h, dayEp)}`;
+      } else if (String(h.trackingType || '').toUpperCase() === 'CHECKLIST') {
+        let items = [];
+        let checked = [];
+        try { items = JSON.parse(h.checklistItemsJson || '[]'); } catch { items = []; }
+        try { checked = JSON.parse(dayLog?.completedChecklistJson || '[]'); } catch { checked = []; }
+        subText = `${checked.length}/${items.length} completed · Streak: ${streak}d`;
+      } else if (String(h.trackingType || '').toUpperCase() === 'COUNT') {
+        const curC = Number(dayLog?.completedCount || 0);
+        const tgtC = Math.max(1, Number(h.targetCount || 1));
+        const unit = h.countUnit ? ` ${h.countUnit}` : '';
+        subText = `${curC}/${tgtC}${unit} · Streak: ${streak}d`;
       } else if (String(h.frequencyType || '').toUpperCase() === 'SOME_DAYS_PER_PERIOD') {
         const [pDone, pTarget] = periodProgress(h, dayEp);
         const pName = String(h.periodUnit || 'WEEK').toUpperCase() === 'MONTH' ? 'this month' : 'this week';
@@ -889,7 +900,23 @@
     const tBtn = e.target.closest('[data-toggle-habit]');
     if (tBtn) {
       const uuid = tBtn.dataset.toggleHabit;
+      const habit = habits.find((x) => x.clientUuid === uuid);
       const dayEp = selectedEpoch ?? todayEpoch();
+      const trackType = String(habit?.trackingType || 'TICK').toUpperCase();
+
+      if (habit && trackType === 'CHECKLIST') {
+        let items = [];
+        try { items = JSON.parse(habit.checklistItemsJson || '[]'); } catch { items = []; }
+        if (items.length) {
+          openChecklistCheckinModal(habit, items, dayEp);
+          return;
+        }
+      }
+      if (habit && trackType === 'COUNT') {
+        openCountCheckinModal(habit, dayEp);
+        return;
+      }
+
       const idx = logs.findIndex((l) => l.habitClientUuid === uuid && Number(l.epochDay) === dayEp);
       const nowDone = !(idx >= 0 && logs[idx].isCompleted);
       const updated = {
@@ -937,6 +964,128 @@
       };
     }
   });
+
+  // --- CHECKLIST & COUNT CHECK-IN MODALS ---
+  function openChecklistCheckinModal(habit, items, dayEp) {
+    const existing = dayLogFor(habit.clientUuid, dayEp);
+    let checkedArr = [];
+    try { checkedArr = JSON.parse(existing?.completedChecklistJson || '[]'); } catch { checkedArr = []; }
+    const checked = new Set(checkedArr.map(Number));
+
+    function renderChecklistModal() {
+      const doneCount = checked.size;
+      openModal(`
+        <div class="row-between" style="margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0;">${esc(habit.title)}</h3>
+            <div class="muted small">${doneCount} / ${items.length} completed</div>
+          </div>
+          <button type="button" class="icon-btn-sm" id="clClose">✕</button>
+        </div>
+        ${habit.description ? `<p class="muted small" style="margin:0 0 10px;">${esc(habit.description)}</p>` : ''}
+        <div class="card-stack" style="gap:8px;margin-top:8px;">
+          ${items.map((txt, idx) => `
+            <label class="check-inline" style="margin:0;padding:10px 12px;background:var(--surface-2);border-radius:12px;cursor:pointer;">
+              <input type="checkbox" data-cl-idx="${idx}" ${checked.has(idx) ? 'checked' : ''} />
+              <span style="flex:1;${checked.has(idx) ? 'text-decoration:line-through;color:var(--muted);' : ''}">${esc(txt)}</span>
+            </label>
+          `).join('')}
+        </div>
+        <div class="row-gap" style="margin-top:14px;">
+          <button type="button" class="btn btn-ghost btn-sm" id="clAll" style="flex:1;">${doneCount === items.length ? 'Uncheck All' : 'Check All'}</button>
+          <button type="button" class="btn btn-primary btn-sm" id="clDone" style="flex:1;">Done</button>
+        </div>
+      `);
+      $('clClose').onclick = closeModal;
+      $('clDone').onclick = closeModal;
+      $('clAll').onclick = async () => {
+        if (checked.size === items.length) checked.clear();
+        else items.forEach((_, i) => checked.add(i));
+        await saveChecklistProgress();
+        renderChecklistModal();
+      };
+      $('modalSheet').querySelectorAll('[data-cl-idx]').forEach((cb) => {
+        cb.onchange = async () => {
+          const i = Number(cb.dataset.clIdx);
+          if (cb.checked) checked.add(i); else checked.delete(i);
+          await saveChecklistProgress();
+          renderChecklistModal();
+        };
+      });
+    }
+
+    async function saveChecklistProgress() {
+      const sorted = [...checked].sort((a, b) => a - b);
+      const allDone = sorted.length >= items.length && items.length > 0;
+      const idx = logs.findIndex((l) => l.habitClientUuid === habit.clientUuid && Number(l.epochDay) === dayEp);
+      const updated = {
+        habitClientUuid: habit.clientUuid,
+        epochDay: dayEp,
+        completedCount: sorted.length,
+        isCompleted: allDone,
+        completedChecklistJson: JSON.stringify(sorted),
+        isFrozen: false,
+        timerSecondsSpent: 0,
+        updatedAtMillis: Date.now(),
+      };
+      if (idx >= 0) logs[idx] = updated; else logs.push(updated);
+      persistLocalHabits();
+      renderHabits();
+      try {
+        await api('/sync/push', { method: 'POST', body: JSON.stringify({ habits: [], logs: [updated], deletedHabitUuids: [] }) });
+      } catch (err) { toast(err.message); }
+    }
+
+    renderChecklistModal();
+  }
+
+  function openCountCheckinModal(habit, dayEp) {
+    const existing = dayLogFor(habit.clientUuid, dayEp);
+    let count = Number(existing?.completedCount || 0);
+    const target = Math.max(1, Number(habit.targetCount || 1));
+    const unit = habit.countUnit ? ` ${habit.countUnit}` : '';
+
+    function renderCountModal() {
+      openModal(`
+        <div class="row-between" style="margin-bottom:10px;">
+          <h3 style="margin:0;">${esc(habit.title)}</h3>
+          <button type="button" class="icon-btn-sm" id="ctClose">✕</button>
+        </div>
+        <div style="text-align:center;padding:12px 0;">
+          <div style="font-size:32px;font-weight:800;color:var(--accent);">${count} / ${target}${esc(unit)}</div>
+        </div>
+        <div class="row-gap" style="margin-top:8px;">
+          <button type="button" class="btn btn-ghost" style="flex:1;font-size:20px;" id="ctMinus">−</button>
+          <button type="button" class="btn btn-primary" style="flex:1;margin:0;font-size:20px;" id="ctPlus">+</button>
+        </div>
+      `);
+      $('ctClose').onclick = closeModal;
+      $('ctMinus').onclick = async () => { count = Math.max(0, count - 1); await saveCount(); renderCountModal(); };
+      $('ctPlus').onclick = async () => { count = count + 1; await saveCount(); renderCountModal(); };
+    }
+
+    async function saveCount() {
+      const idx = logs.findIndex((l) => l.habitClientUuid === habit.clientUuid && Number(l.epochDay) === dayEp);
+      const updated = {
+        habitClientUuid: habit.clientUuid,
+        epochDay: dayEp,
+        completedCount: count,
+        isCompleted: count >= target,
+        completedChecklistJson: '[]',
+        isFrozen: false,
+        timerSecondsSpent: 0,
+        updatedAtMillis: Date.now(),
+      };
+      if (idx >= 0) logs[idx] = updated; else logs.push(updated);
+      persistLocalHabits();
+      renderHabits();
+      try {
+        await api('/sync/push', { method: 'POST', body: JSON.stringify({ habits: [], logs: [updated], deletedHabitUuids: [] }) });
+      } catch (err) { toast(err.message); }
+    }
+
+    renderCountModal();
+  }
 
   // --- TIMELINE & ANALYTICS ---
   function renderTimeline() {
