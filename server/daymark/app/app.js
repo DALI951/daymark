@@ -4,7 +4,9 @@
   const REFRESH_KEY = 'dm_pwa_refresh';
   const USER_KEY = 'dm_pwa_user';
   const HABITS_KEY = 'dm_pwa_habits';
+  const ARCHIVED_KEY = 'dm_pwa_archived_habits';
   const LOGS_KEY = 'dm_pwa_logs';
+  const PREFS_KEY = 'dm_pwa_prefs';
   const SWATCHES = [
     0xFFFFD600, 0xFFFF8F00, 0xFFEF5350, 0xFFEC407A,
     0xFFAB47BC, 0xFF42A5F5, 0xFF26C6DA, 0xFF4CAF50
@@ -38,14 +40,40 @@
 
   let authMode = 'login';
   let activeTab = 'habits';
-  let habitFilter = 'SCHEDULED'; // 'SCHEDULED' | 'DUE'
+  let habitFilter = 'SCHEDULED'; // 'SCHEDULED' | 'DUE' | 'ALL'
   let selectedEpoch = null;
   let currentUser = null;
   let habits = [];
+  let archivedHabits = [];
   let logs = [];
   let friendsCache = [];
   let pendingJoinCode = null;
   let toastTimer = null;
+  let prefs = {
+    theme: 'dark',
+    accentHex: 0xFFFFD600,
+    layout: 'GRID', // 'GRID' | 'AGENDA'
+    weekStartDay: 1, // 1=Mon, 7=Sun, 6=Sat
+    showNoteBtn: true,
+  };
+
+  function loadPrefs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+      prefs = Object.assign(prefs, saved);
+    } catch { /* ignore */ }
+    applyPrefs();
+  }
+  function savePrefs() {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    applyPrefs();
+  }
+  function applyPrefs() {
+    document.documentElement.setAttribute('data-theme', prefs.theme === 'light' ? 'light' : 'dark');
+    const acc = hexCss(prefs.accentHex || 0xFFFFD600);
+    document.documentElement.style.setProperty('--accent', acc);
+    document.documentElement.style.setProperty('--on-accent', contrastOnHex(acc));
+  }
 
   const $ = (id) => document.getElementById(id);
 
@@ -197,6 +225,7 @@
   }
 
   applyDeviceMode();
+  loadPrefs();
   window.addEventListener('resize', applyDeviceMode);
   if (window.matchMedia) {
     const coarseMq = window.matchMedia('(pointer: coarse)');
@@ -256,6 +285,7 @@
       friends: 'Friends',
       challenges: 'Challenges',
       roadmap: 'Feedback & Roadmap',
+      settings: 'Settings',
     };
     if (activeTab === 'habits') {
       const prefix = selectedEpoch === t ? 'Today' : shortWeekday(selectedEpoch);
@@ -376,6 +406,7 @@
     if (tab === 'challenges') loadChallenges();
     if (tab === 'friends') loadFriends();
     if (tab === 'roadmap') loadRoadmap();
+    if (tab === 'settings') renderSettings();
   }
   document.querySelectorAll('.bnav-item, .snav-item').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
   if ($('btnSidebarAccount')) $('btnSidebarAccount').addEventListener('click', () => $('btnSettings').click());
@@ -406,26 +437,114 @@
   // --- HABITS ---
   function persistLocalHabits() {
     localStorage.setItem(HABITS_KEY, JSON.stringify(habits));
+    localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedHabits));
     localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
   }
 
   async function loadHabitsFromServer(showMsg = false) {
     try {
       habits = JSON.parse(localStorage.getItem(HABITS_KEY) || '[]');
+      archivedHabits = JSON.parse(localStorage.getItem(ARCHIVED_KEY) || '[]');
       logs = JSON.parse(localStorage.getItem(LOGS_KEY) || '[]');
       renderHabits();
     } catch { /* ignore */ }
     try {
       const d = await api('/sync/pull?since=0');
-      habits = (d.habits || []).filter((h) => !h.isArchived);
+      const allH = d.habits || [];
+      habits = allH.filter((h) => !h.isArchived);
+      archivedHabits = allH.filter((h) => h.isArchived);
       logs = d.logs || [];
       persistLocalHabits();
       renderHabits();
       if (activeTab === 'timeline') renderTimeline();
+      if (activeTab === 'settings') renderSettings();
       if (showMsg) toast('Synced!');
     } catch (err) {
       if (showMsg) toast(err.message);
     }
+  }
+
+  // Exact Android HabitStreakEngine scheduling helpers
+  function isoDayOfWeek(epochDay) {
+    const jsDay = epochToUtcDate(epochDay).getUTCDay(); // 0=Sun..6=Sat
+    return jsDay === 0 ? 7 : jsDay; // 1=Mon..7=Sun (matches Java DayOfWeek.value)
+  }
+
+  function parseSelectedDays(habit) {
+    const raw = String(habit.frequencyDaysCsv || '').trim();
+    if (!raw) return new Set();
+    return new Set(raw.split(',').map((s) => parseInt(s.trim(), 10)).filter((n) => !Number.isNaN(n)));
+  }
+
+  function isScheduledOn(habit, epochDay) {
+    const ft = String(habit.frequencyType || 'EVERYDAY').toUpperCase();
+    if (ft === 'EVERYDAY' || ft === 'SOME_DAYS_PER_PERIOD') return true;
+    const days = parseSelectedDays(habit);
+    if (!days.size) return true;
+    if (ft === 'SPECIFIC_DAYS_OF_WEEK') return days.has(isoDayOfWeek(epochDay));
+    if (ft === 'SPECIFIC_DAYS_OF_MONTH') return days.has(epochToUtcDate(epochDay).getUTCDate());
+    return true;
+  }
+
+  function periodProgress(habit, epochDay) {
+    const target = Math.max(1, Number(habit.targetDaysPerPeriod || 3));
+    const unit = String(habit.periodUnit || 'WEEK').toUpperCase();
+    let startEp, endEp;
+    if (unit === 'MONTH') {
+      const d = epochToUtcDate(epochDay);
+      const y = d.getUTCFullYear();
+      const m = d.getUTCMonth();
+      startEp = Math.floor(Date.UTC(y, m, 1) / 86400000);
+      endEp = Math.floor(Date.UTC(y, m + 1, 0) / 86400000);
+    } else {
+      const wStart = Number(prefs.weekStartDay || 1);
+      const offset = (isoDayOfWeek(epochDay) - wStart + 7) % 7;
+      startEp = epochDay - offset;
+      endEp = startEp + 6;
+    }
+    const done = new Set(
+      logs.filter((l) => l.habitClientUuid === habit.clientUuid && l.isCompleted && Number(l.epochDay) >= startEp && Number(l.epochDay) <= endEp)
+        .map((l) => Number(l.epochDay))
+    ).size;
+    return [done, target];
+  }
+
+  function isPeriodGoalMet(habit, epochDay) {
+    if (String(habit.frequencyType || '').toUpperCase() !== 'SOME_DAYS_PER_PERIOD') return false;
+    const [done, target] = periodProgress(habit, epochDay);
+    return done >= target;
+  }
+
+  function dayLogFor(habitUuid, epochDay) {
+    return logs.find((l) => l.habitClientUuid === habitUuid && Number(l.epochDay) === epochDay) || null;
+  }
+
+  function isVisibleForDay(habit, epochDay) {
+    const log = dayLogFor(habit.clientUuid, epochDay);
+    if (log && (log.isCompleted || log.isFrozen)) return true;
+    if (!isScheduledOn(habit, epochDay)) return false;
+    if (isPeriodGoalMet(habit, epochDay)) return false;
+    return true;
+  }
+
+  function isDueOn(habit, epochDay) {
+    if (!isScheduledOn(habit, epochDay)) return false;
+    const log = dayLogFor(habit.clientUuid, epochDay);
+    if (log && (log.isCompleted || log.isFrozen)) return false;
+    if (isPeriodGoalMet(habit, epochDay)) return false;
+    return true;
+  }
+
+  function nextScheduledLabel(habit, fromEpoch) {
+    for (let off = 1; off <= 45; off++) {
+      const cand = fromEpoch + off;
+      if (isScheduledOn(habit, cand)) {
+        if (off === 1) return 'Next: Tomorrow';
+        if (off <= 6) return `Next: ${shortWeekday(cand)}`;
+        return `Next: ${formatOrdinalDayMonth(cand)}`;
+      }
+    }
+    return 'Rest day';
   }
 
   function calcStreak(habitUuid) {
@@ -487,9 +606,10 @@
     for (let i = 29; i >= 0; i--) {
       const ep = t - i;
       const d = epochToUtcDate(ep);
+      const sched = habits.filter((h) => isVisibleForDay(h, ep));
       const doneSet = doneByDay.get(ep);
-      const doneCount = doneSet ? habits.filter((h) => doneSet.has(h.clientUuid)).length : 0;
-      const ratio = total ? Math.min(1, doneCount / total) : 0;
+      const doneCount = doneSet ? sched.filter((h) => doneSet.has(h.clientUuid)).length : 0;
+      const ratio = sched.length ? Math.min(1, doneCount / sched.length) : 0;
       const dashOffset = circ * (1 - ratio);
       const sel = ep === selectedEpoch ? 'selected' : '';
       html += `
@@ -498,7 +618,7 @@
           <span class="day-ring-circle">
             <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
               <circle cx="22" cy="22" r="${r}" fill="none" stroke="#282828" stroke-width="3.6"/>
-              ${ratio > 0 ? `<circle cx="22" cy="22" r="${r}" fill="none" stroke="#ffd600" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}"/>` : ''}
+              ${ratio > 0 ? `<circle cx="22" cy="22" r="${r}" fill="none" stroke="var(--accent)" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}"/>` : ''}
             </svg>
             <span class="day-ring-num">${d.getUTCDate()}</span>
           </span>
@@ -565,27 +685,39 @@
 
     renderDayRibbon();
 
-    const total = habits.length;
-    const dueList = habits.filter((h) => !logs.some((l) => l.habitClientUuid === h.clientUuid && Number(l.epochDay) === dayEp && l.isCompleted));
-    const doneCount = total - dueList.length;
-    const score = calcOverallScore();
+    const scheduledForDay = habits.filter((h) => isVisibleForDay(h, dayEp));
+    const dueList = habits.filter((h) => isDueOn(h, dayEp));
+    const hasOffDayHabits = scheduledForDay.length < habits.length;
+    if (!hasOffDayHabits && habitFilter === 'ALL') {
+      habitFilter = 'SCHEDULED';
+      document.querySelectorAll('[data-hfilter]').forEach((b) => b.classList.toggle('active', b.dataset.hfilter === 'SCHEDULED'));
+    }
 
+    const score = calcOverallScore();
     const dayLabel = dayEp === t ? 'Today' : shortWeekday(dayEp);
-    $('fsegToday').textContent = `${dayLabel} (${total})`;
+    $('fsegToday').textContent = `${dayLabel} (${scheduledForDay.length})`;
     $('fsegDue').textContent = `Due (${dueList.length})`;
+    if ($('fsegAll')) {
+      $('fsegAll').textContent = `All (${habits.length})`;
+      $('fsegAll').classList.toggle('hidden', !hasOffDayHabits);
+    }
     $('habitScoreVal').textContent = score <= 0 ? '0%' : `${score.toFixed(1)}%`;
 
-    // Sidebar progress summary (for PC)
-    const todayDone = habits.filter((h) => logs.some((l) => l.habitClientUuid === h.clientUuid && Number(l.epochDay) === t && l.isCompleted)).length;
-    const todayPct = total ? Math.round((todayDone / total) * 100) : 0;
-    if ($('sidebarProgressText')) $('sidebarProgressText').textContent = `${todayDone} / ${total}`;
+    // Sidebar progress summary (for PC — uses today's scheduled habits)
+    const todaySched = habits.filter((h) => isVisibleForDay(h, t));
+    const todayDone = todaySched.filter((h) => {
+      const l = dayLogFor(h.clientUuid, t);
+      return l && (l.isCompleted || l.isFrozen);
+    }).length;
+    const todayPct = todaySched.length ? Math.round((todayDone / todaySched.length) * 100) : 0;
+    if ($('sidebarProgressText')) $('sidebarProgressText').textContent = `${todayDone} / ${todaySched.length}`;
     if ($('sidebarProgressFill')) $('sidebarProgressFill').style.width = `${todayPct}%`;
 
     // Perfect day pill
-    if (total > 0 && dueList.length === 0) {
+    if (scheduledForDay.length > 0 && dueList.length === 0) {
       $('perfectDayText').textContent = dayEp === t
-        ? `✨ Perfect Day · All ${total} habits done!`
-        : `✨ Perfect Day · ${total}/${total} completed`;
+        ? `✨ Perfect Day · All ${scheduledForDay.length} habits done!`
+        : `✨ Perfect Day · ${scheduledForDay.length}/${scheduledForDay.length} completed`;
       $('perfectDayPill').classList.remove('hidden');
     } else {
       $('perfectDayPill').classList.add('hidden');
@@ -602,17 +734,26 @@
       return;
     }
 
-    const visible = habitFilter === 'DUE' ? dueList : habits;
+    const visible = habitFilter === 'DUE'
+      ? dueList
+      : (habitFilter === 'ALL' ? habits : scheduledForDay);
+
     if (!visible.length) {
+      const isDueEmpty = habitFilter === 'DUE';
+      const emptyTitle = isDueEmpty ? 'All caught up!' : `Nothing scheduled for ${dayLabel}`;
+      const emptySub = isDueEmpty
+        ? `You've completed every scheduled habit for ${dayLabel}.`
+        : `You have ${habits.length} habit${habits.length === 1 ? '' : 's'} scheduled on other days.`;
+      const actionLabel = isDueEmpty ? 'Show Completed' : `View All Habits (${habits.length})`;
       $('habitsList').innerHTML = `<div class="card empty-span" style="text-align:center;padding:30px 20px;">
-        <strong>All caught up!</strong>
-        <p class="muted small" style="margin:6px 0 12px;">You've completed every habit for ${esc(dayLabel)}.</p>
-        <button type="button" class="btn btn-ghost btn-sm" id="btnShowCompleted">Show Completed</button>
+        <strong>${esc(emptyTitle)}</strong>
+        <p class="muted small" style="margin:6px 0 12px;">${esc(emptySub)}</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnShowAlt">${esc(actionLabel)}</button>
       </div>`;
-      if ($('btnShowCompleted')) {
-        $('btnShowCompleted').onclick = () => {
-          habitFilter = 'SCHEDULED';
-          document.querySelectorAll('[data-hfilter]').forEach((b) => b.classList.toggle('active', b.dataset.hfilter === 'SCHEDULED'));
+      if ($('btnShowAlt')) {
+        $('btnShowAlt').onclick = () => {
+          habitFilter = isDueEmpty ? 'SCHEDULED' : 'ALL';
+          document.querySelectorAll('[data-hfilter]').forEach((b) => b.classList.toggle('active', b.dataset.hfilter === habitFilter));
           renderHabits();
         };
       }
@@ -621,12 +762,28 @@
 
     $('habitsList').innerHTML = visible.map((h) => {
       const c = hexCss(h.colorHex);
-      const done = logs.some((l) => l.habitClientUuid === h.clientUuid && Number(l.epochDay) === dayEp && l.isCompleted);
+      const dayLog = dayLogFor(h.clientUuid, dayEp);
+      const done = !!(dayLog && dayLog.isCompleted);
+      const frozen = !!(dayLog && dayLog.isFrozen && !done);
+      const scheduled = isScheduledOn(h, dayEp);
       const streak = calcStreak(h.clientUuid);
       const word = streak === 1 ? 'day' : 'days';
       const isQuit = String(h.type || 'BUILD').toUpperCase() === 'QUIT';
       const note = localStorage.getItem(`dm_note_${h.clientUuid}_${dayEp}`) || '';
-      const subText = `${isQuit ? 'Clean' : 'Streak'}: ${streak} ${word}${note ? ' · Note saved' : ''}`;
+      let subText = '';
+      if (frozen) {
+        subText = `Frozen · Streak: ${streak}d protected`;
+      } else if (!scheduled && !done) {
+        subText = `Rest · ${nextScheduledLabel(h, dayEp)}`;
+      } else if (String(h.frequencyType || '').toUpperCase() === 'SOME_DAYS_PER_PERIOD') {
+        const [pDone, pTarget] = periodProgress(h, dayEp);
+        const pName = String(h.periodUnit || 'WEEK').toUpperCase() === 'MONTH' ? 'this month' : 'this week';
+        subText = pDone >= pTarget ? `${pDone}/${pTarget} ${pName} ✓` : `${pDone}/${pTarget} ${pName} · Streak: ${streak}d`;
+      } else {
+        subText = `${isQuit ? 'Clean' : 'Streak'}: ${streak} ${word}`;
+      }
+      if (note) subText += ' · Note saved';
+
       const checkBg = done ? c : hexToRgba(c, 0.16);
       const checkColor = done ? contrastOnHex(c) : '#ffffff';
       const noteBg = hexToRgba(c, 0.14);
@@ -638,10 +795,10 @@
             <div class="habit-title">${esc(h.title)}</div>
             <div class="habit-meta">${esc(subText)}</div>
           </div>
-          <button class="habit-note-btn" style="background:${noteBg};" data-note-uuid="${esc(h.clientUuid)}" data-note-title="${esc(h.title)}" title="Private local note" aria-label="Add Note">${SVG_NOTE_ADD}</button>
+          ${prefs.showNoteBtn ? `<button class="habit-note-btn" style="background:${noteBg};" data-note-uuid="${esc(h.clientUuid)}" data-note-title="${esc(h.title)}" title="Private local note" aria-label="Add Note">${SVG_NOTE_ADD}</button>` : ''}
           <button class="check-btn ${done ? 'done' : ''}" style="background:${checkBg};color:${checkColor};" data-toggle-habit="${esc(h.clientUuid)}" aria-label="${done ? 'Completed' : 'Mark Done'}">${SVG_CHECK}</button>
         </div>
-        ${buildHeatmapHtml(h.clientUuid, c)}
+        ${prefs.layout === 'AGENDA' ? '' : buildHeatmapHtml(h.clientUuid, c)}
       </div>`;
     }).join('');
   }
@@ -739,18 +896,40 @@
   function openNewHabitModal() {
     let pickedColor = SWATCHES[0];
     let pickedIcon = 'sun';
+    const pickedDays = new Set([1, 2, 3, 4, 5]); // Mon-Fri default when specific days chosen
+    const dowLabels = [[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [7, 'S']];
     openModal(`
       <h3 style="margin:0 0 8px;">New Habit</h3>
       <form id="newHabitForm">
         <label>Habit Title
           <input type="text" id="nhTitle" required maxlength="120" placeholder="e.g. Morning Workout, Read 20 Pages" />
         </label>
-        <label>Type
-          <select id="nhType">
-            <option value="BUILD">Build a Habit</option>
-            <option value="QUIT">Quit a Bad Habit</option>
-          </select>
-        </label>
+        <div class="row-gap">
+          <label style="flex:1;">Type
+            <select id="nhType">
+              <option value="BUILD">Build a Habit</option>
+              <option value="QUIT">Quit a Bad Habit</option>
+            </select>
+          </label>
+          <label style="flex:1;">Schedule
+            <select id="nhFreq">
+              <option value="EVERYDAY">Every Day</option>
+              <option value="SPECIFIC_DAYS_OF_WEEK">Specific Days</option>
+              <option value="SOME_DAYS_PER_PERIOD">Days / Week</option>
+            </select>
+          </label>
+        </div>
+        <div id="nhDowWrap" class="hidden" style="margin-top:10px;">
+          <div class="small muted" style="font-weight:600;">Select Days of Week</div>
+          <div class="dow-row" id="nhDowRow">
+            ${dowLabels.map(([v, lbl]) => `<button type="button" class="dow-chip ${pickedDays.has(v) ? 'active' : ''}" data-dow="${v}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+        <div id="nhPeriodWrap" class="hidden">
+          <label>Target Days Per Week
+            <input type="number" id="nhTargetDays" value="3" min="1" max="7" />
+          </label>
+        </div>
         <label>Icon
           <div class="icon-picker-row" id="nhIcons">
             ${ICON_PICKER_KEYS.map((k, i) => `<button type="button" class="icon-opt ${i === 0 ? 'active' : ''}" data-icon="${k}">${habitIconSvg(k, 20)}</button>`).join('')}
@@ -768,6 +947,19 @@
       </form>
     `);
     $('mCancel').onclick = closeModal;
+    $('nhFreq').addEventListener('change', () => {
+      const v = $('nhFreq').value;
+      $('nhDowWrap').classList.toggle('hidden', v !== 'SPECIFIC_DAYS_OF_WEEK');
+      $('nhPeriodWrap').classList.toggle('hidden', v !== 'SOME_DAYS_PER_PERIOD');
+    });
+    $('nhDowRow').addEventListener('click', (e) => {
+      const chip = e.target.closest('.dow-chip');
+      if (!chip) return;
+      const d = Number(chip.dataset.dow);
+      if (pickedDays.has(d)) { if (pickedDays.size > 1) pickedDays.delete(d); }
+      else pickedDays.add(d);
+      chip.classList.toggle('active', pickedDays.has(d));
+    });
     $('nhIcons').addEventListener('click', (e) => {
       const btn = e.target.closest('.icon-opt');
       if (!btn) return;
@@ -784,6 +976,7 @@
       e.preventDefault();
       const title = $('nhTitle').value.trim();
       if (!title) return;
+      const freq = $('nhFreq').value;
       const newH = {
         clientUuid: (crypto.randomUUID ? crypto.randomUUID() : `web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
         title,
@@ -791,9 +984,9 @@
         colorHex: pickedColor,
         iconKey: pickedIcon,
         type: $('nhType').value,
-        frequencyType: 'EVERYDAY',
-        frequencyDaysCsv: '',
-        targetDaysPerPeriod: 3,
+        frequencyType: freq,
+        frequencyDaysCsv: freq === 'SPECIFIC_DAYS_OF_WEEK' ? [...pickedDays].sort((a, b) => a - b).join(',') : '',
+        targetDaysPerPeriod: Number($('nhTargetDays')?.value || 3),
         periodUnit: 'WEEK',
         trackingType: 'TICK',
         targetCount: 1,
@@ -1217,21 +1410,249 @@
     } catch (err) { toast(err.message); }
   });
 
-  // --- ACCOUNT / SETTINGS ---
-  $('btnSettings').addEventListener('click', () => {
-    openModal(`
-      <h3 style="margin:0 0 6px;">Account</h3>
-      <div class="muted small" style="margin-bottom:14px;">${esc(currentUser?.displayName || '')} · @${esc(currentUser?.username || '')} · ${esc(currentUser?.email || '')}</div>
-      <div class="card-stack">
-        <button class="btn btn-ghost full" id="stSync">Sync Now</button>
-        <button class="btn btn-danger full" id="stLogout">Sign Out</button>
-        <button class="btn btn-ghost full" id="stClose">Close</button>
-      </div>
-    `);
-    $('stSync').onclick = () => { closeModal(); loadHabitsFromServer(true); };
-    $('stLogout').onclick = () => { clearSession(); closeModal(); showAuth(); };
-    $('stClose').onclick = closeModal;
+  // --- FULL SETTINGS SCREEN ---
+  function renderSettings() {
+    if ($('stUserTitle')) {
+      $('stUserTitle').textContent = `${currentUser?.displayName || 'Account'}${currentUser?.username ? ` (@${currentUser.username})` : ''}`;
+    }
+    if ($('stUserSub')) {
+      $('stUserSub').textContent = `${currentUser?.email || ''} · Friend Code: ${currentUser?.friendCode || '------'}`;
+    }
+    const style = String(currentUser?.notificationStyle || 'MALE').toUpperCase();
+    document.querySelectorAll('[data-noti-style]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.notiStyle === style);
+    });
+    const weekNames = { 1: 'Monday', 7: 'Sunday', 6: 'Saturday' };
+    if ($('stThemeSub')) $('stThemeSub').textContent = `${prefs.theme === 'light' ? 'Light' : 'Dark'} · ${hexCss(prefs.accentHex).toUpperCase()}`;
+    if ($('stLayoutSub')) $('stLayoutSub').textContent = prefs.layout === 'AGENDA' ? 'Compact Agenda' : 'Grid (Heatmaps)';
+    if ($('stWeekStartSub')) $('stWeekStartSub').textContent = weekNames[prefs.weekStartDay] || 'Monday';
+    if ($('stToggleNotes')) $('stToggleNotes').checked = !!prefs.showNoteBtn;
+    if ($('stArchiveSub')) {
+      $('stArchiveSub').textContent = archivedHabits.length
+        ? `${archivedHabits.length} archived habit${archivedHabits.length === 1 ? '' : 's'}`
+        : 'No archived habits';
+    }
+  }
+
+  $('btnSettings').addEventListener('click', () => switchTab('settings'));
+
+  document.querySelectorAll('[data-noti-style]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const nextStyle = btn.dataset.notiStyle;
+      try {
+        const d = await api('/profile/me', {
+          method: 'PATCH',
+          body: JSON.stringify({ notificationStyle: nextStyle }),
+        });
+        if (d.user) saveSession(null, null, d.user);
+        else if (currentUser) { currentUser.notificationStyle = nextStyle; saveSession(null, null, currentUser); }
+        renderSettings();
+        toast(`Notification style updated to ${nextStyle === 'FEMALE' ? 'Woman' : 'Man'}`);
+      } catch (err) { toast(err.message); }
+    });
   });
+
+  if ($('stSyncBtn')) $('stSyncBtn').addEventListener('click', () => loadHabitsFromServer(true));
+  if ($('stLogoutBtn')) $('stLogoutBtn').addEventListener('click', () => { clearSession(); showAuth(); });
+  if ($('stRowRoadmap')) $('stRowRoadmap').addEventListener('click', () => switchTab('roadmap'));
+
+  if ($('stToggleNotes')) {
+    $('stToggleNotes').addEventListener('change', (e) => {
+      prefs.showNoteBtn = e.target.checked;
+      savePrefs();
+      renderHabits();
+    });
+  }
+
+  if ($('stRowTheme')) {
+    $('stRowTheme').addEventListener('click', () => {
+      let chosenTheme = prefs.theme;
+      let chosenAccent = prefs.accentHex;
+      openModal(`
+        <h3 style="margin:0 0 10px;">Theme &amp; Accent Color</h3>
+        <div class="seg-tabs" id="thModeTabs">
+          <button type="button" class="seg-btn ${chosenTheme !== 'light' ? 'active' : ''}" data-th="dark">Dark (OLED)</button>
+          <button type="button" class="seg-btn ${chosenTheme === 'light' ? 'active' : ''}" data-th="light">Light</button>
+        </div>
+        <label style="margin-top:16px;">Accent Color
+          <div class="swatch-row" id="thSwatches">
+            ${SWATCHES.map((hex) => `<button type="button" class="swatch ${hex === chosenAccent ? 'active' : ''}" data-hex="${hex}" style="background:${hexCss(hex)}"></button>`).join('')}
+          </div>
+        </label>
+        <div class="row-gap" style="margin-top:18px;">
+          <button type="button" class="btn btn-ghost" style="flex:1;" id="thCancel">Cancel</button>
+          <button type="button" class="btn btn-primary" style="flex:1;margin:0;" id="thSave">Apply</button>
+        </div>
+      `);
+      $('thModeTabs').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-th]');
+        if (!b) return;
+        chosenTheme = b.dataset.th;
+        $('thModeTabs').querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('active', x === b));
+      });
+      $('thSwatches').addEventListener('click', (e) => {
+        const s = e.target.closest('.swatch');
+        if (!s) return;
+        chosenAccent = Number(s.dataset.hex);
+        $('thSwatches').querySelectorAll('.swatch').forEach((x) => x.classList.toggle('active', x === s));
+      });
+      $('thCancel').onclick = closeModal;
+      $('thSave').onclick = () => {
+        prefs.theme = chosenTheme;
+        prefs.accentHex = chosenAccent;
+        savePrefs();
+        renderSettings();
+        renderHabits();
+        closeModal();
+        toast('Theme updated');
+      };
+    });
+  }
+
+  if ($('stRowLayout')) {
+    $('stRowLayout').addEventListener('click', () => {
+      openModal(`
+        <h3 style="margin:0 0 10px;">Dashboard Layout</h3>
+        <div class="card-stack">
+          <button type="button" class="btn ${prefs.layout !== 'AGENDA' ? 'btn-primary' : 'btn-ghost'} full" style="margin:0;" id="layGrid">Grid View (52-Week Heatmaps)</button>
+          <button type="button" class="btn ${prefs.layout === 'AGENDA' ? 'btn-primary' : 'btn-ghost'} full" style="margin:0;" id="layAgenda">Compact Agenda View</button>
+          <button type="button" class="btn btn-ghost full" id="layClose">Close</button>
+        </div>
+      `);
+      $('layGrid').onclick = () => { prefs.layout = 'GRID'; savePrefs(); renderSettings(); renderHabits(); closeModal(); };
+      $('layAgenda').onclick = () => { prefs.layout = 'AGENDA'; savePrefs(); renderSettings(); renderHabits(); closeModal(); };
+      $('layClose').onclick = closeModal;
+    });
+  }
+
+  if ($('stRowWeekStart')) {
+    $('stRowWeekStart').addEventListener('click', () => {
+      openModal(`
+        <h3 style="margin:0 0 10px;">Week Starts On</h3>
+        <div class="card-stack">
+          <button type="button" class="btn ${prefs.weekStartDay === 1 ? 'btn-primary' : 'btn-ghost'} full" style="margin:0;" data-ws="1">Monday</button>
+          <button type="button" class="btn ${prefs.weekStartDay === 7 ? 'btn-primary' : 'btn-ghost'} full" style="margin:0;" data-ws="7">Sunday</button>
+          <button type="button" class="btn ${prefs.weekStartDay === 6 ? 'btn-primary' : 'btn-ghost'} full" style="margin:0;" data-ws="6">Saturday</button>
+        </div>
+      `);
+      $('modalSheet').querySelectorAll('[data-ws]').forEach((b) => {
+        b.onclick = () => {
+          prefs.weekStartDay = Number(b.dataset.ws);
+          savePrefs();
+          renderSettings();
+          renderHabits();
+          closeModal();
+        };
+      });
+    });
+  }
+
+  if ($('stRowArchive')) {
+    $('stRowArchive').addEventListener('click', () => {
+      const listHtml = archivedHabits.length
+        ? archivedHabits.map((h) => `
+          <div class="lb-row">
+            <span>${esc(h.title)}</span>
+            <button type="button" class="btn btn-primary btn-sm" data-unarch="${esc(h.clientUuid)}">Restore</button>
+          </div>
+        `).join('')
+        : '<div class="muted small" style="padding:12px 0;">You have no archived habits.</div>';
+      openModal(`
+        <div class="row-between">
+          <h3 style="margin:0;">Archived Habits</h3>
+          <button class="icon-btn-sm" id="archClose">✕</button>
+        </div>
+        <div style="margin-top:10px;">${listHtml}</div>
+      `);
+      $('archClose').onclick = closeModal;
+      $('modalSheet').querySelectorAll('[data-unarch]').forEach((btn) => {
+        btn.onclick = async () => {
+          const uuid = btn.dataset.unarch;
+          const idx = archivedHabits.findIndex((h) => h.clientUuid === uuid);
+          if (idx < 0) return;
+          const restored = Object.assign({}, archivedHabits[idx], { isArchived: false, updatedAtMillis: Date.now() });
+          archivedHabits.splice(idx, 1);
+          habits.unshift(restored);
+          persistLocalHabits();
+          renderSettings();
+          renderHabits();
+          closeModal();
+          try {
+            await api('/sync/push', { method: 'POST', body: JSON.stringify({ habits: [restored], logs: [], deletedHabitUuids: [] }) });
+            toast('Habit restored!');
+          } catch (err) { toast(err.message); }
+        };
+      });
+    });
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  if ($('stRowExportJson')) {
+    $('stRowExportJson').addEventListener('click', () => {
+      const notes = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('dm_note_')) notes[k] = localStorage.getItem(k);
+      }
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        user: currentUser ? { displayName: currentUser.displayName, username: currentUser.username } : null,
+        habits: [...habits, ...archivedHabits],
+        logs,
+        localNotes: notes,
+      };
+      downloadFile(`daymark-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      toast('JSON backup downloaded!');
+    });
+  }
+
+  if ($('stRowExportCsv')) {
+    $('stRowExportCsv').addEventListener('click', () => {
+      const byUuid = new Map([...habits, ...archivedHabits].map((h) => [h.clientUuid, h.title]));
+      const rows = [['Date', 'Habit', 'Completed', 'Count']];
+      for (const l of logs) {
+        const dt = epochToUtcDate(Number(l.epochDay)).toISOString().slice(0, 10);
+        const title = String(byUuid.get(l.habitClientUuid) || l.habitClientUuid).replace(/"/g, '""');
+        rows.push([dt, `"${title}"`, l.isCompleted ? 'true' : 'false', String(l.completedCount || 0)]);
+      }
+      downloadFile(`daymark-logs-${new Date().toISOString().slice(0, 10)}.csv`, rows.map((r) => r.join(',')).join('\n'), 'text/csv');
+      toast('CSV exported!');
+    });
+  }
+
+  if ($('stRowDeleteAccount')) {
+    $('stRowDeleteAccount').addEventListener('click', () => {
+      openModal(`
+        <h3 style="margin:0 0 6px;color:var(--danger);">Delete Account Permanently?</h3>
+        <p class="muted small" style="margin:0 0 14px;">This permanently deletes your DayMark account, synced habits, friends, and challenge records from our servers. This cannot be undone.</p>
+        <div class="row-gap">
+          <button type="button" class="btn btn-ghost" style="flex:1;" id="delCancel">Cancel</button>
+          <button type="button" class="btn btn-danger" style="flex:1;" id="delConfirm">Delete Forever</button>
+        </div>
+      `);
+      $('delCancel').onclick = closeModal;
+      $('delConfirm').onclick = async () => {
+        try {
+          await api('/profile/me', { method: 'DELETE' });
+          clearSession();
+          closeModal();
+          showAuth();
+          toast('Account deleted.');
+        } catch (err) { toast(err.message); }
+      };
+    });
+  }
 
   // --- BOOTSTRAP ---
   (async function init() {

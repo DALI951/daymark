@@ -244,6 +244,7 @@
                 <div class="filter-seg">
                   <button type="button" class="fseg-btn active" id="fsegToday" data-hfilter="SCHEDULED">Today (0)</button>
                   <button type="button" class="fseg-btn" id="fsegDue" data-hfilter="DUE">Due (0)</button>
+                  <button type="button" class="fseg-btn hidden" id="fsegAll" data-hfilter="ALL">All (0)</button>
                 </div>
               </div>
               <div class="score-col">
@@ -359,6 +360,121 @@
                   </label>
                   <button type="submit" class="btn btn-primary full">Send Feedback</button>
                 </form>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 5: SETTINGS (Full Android-matched Settings screen) -->
+          <section id="tab-settings" class="tab-view hidden">
+            <div class="settings-brand-head">
+              <svg class="dm-logo-mark" viewBox="0 0 56 56" width="58" height="58" aria-hidden="true">
+                <rect width="56" height="56" rx="13.5" fill="var(--accent)"/>
+                <circle cx="28" cy="28" r="19" fill="#111111"/>
+                <path d="M19 28.5L25.8 35.3L37.5 21.3" fill="none" stroke="var(--accent)" stroke-width="5.3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <div>
+                <div class="settings-brand-name">DayMark</div>
+                <div class="muted small">Version 1.7.2 · Web &amp; PWA</div>
+              </div>
+            </div>
+
+            <div class="settings-grid">
+              <!-- Account & Persona -->
+              <div class="settings-group">
+                <div class="settings-account-box">
+                  <div id="stUserTitle" class="settings-account-name">Account</div>
+                  <div id="stUserSub" class="muted small"></div>
+                  <div class="settings-field-label">Gender / Notification Style</div>
+                  <div class="row-gap" style="margin-top:6px;">
+                    <button type="button" class="persona-btn" id="stStyleFemale" data-noti-style="FEMALE">Woman</button>
+                    <button type="button" class="persona-btn" id="stStyleMale" data-noti-style="MALE">Man</button>
+                  </div>
+                  <div class="row-gap" style="margin-top:10px;">
+                    <button type="button" class="btn btn-ghost btn-sm" id="stSyncBtn" style="flex:1;color:var(--accent);">Sync Now</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="stLogoutBtn" style="flex:1;">Sign Out</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Theme & Appearance -->
+              <div class="settings-group">
+                <button type="button" class="settings-row" id="stRowTheme">
+                  <span class="st-ico">🎨</span>
+                  <span class="st-text"><strong>Theme &amp; Accent Color</strong><small id="stThemeSub" class="muted">Dark · Gold</small></span>
+                  <span class="st-chev">›</span>
+                </button>
+                <div class="settings-div"></div>
+                <button type="button" class="settings-row" id="stRowLayout">
+                  <span class="st-ico">⊞</span>
+                  <span class="st-text"><strong>Dashboard Layout</strong><small id="stLayoutSub" class="muted">Grid (Heatmaps)</small></span>
+                  <span class="st-chev">›</span>
+                </button>
+                <div class="settings-div"></div>
+                <button type="button" class="settings-row" id="stRowWeekStart">
+                  <span class="st-ico">📅</span>
+                  <span class="st-text"><strong>Week Starts On</strong><small id="stWeekStartSub" class="muted">Monday</small></span>
+                  <span class="st-chev">›</span>
+                </button>
+                <div class="settings-div"></div>
+                <div class="settings-row" style="cursor:default;">
+                  <span class="st-ico">📝</span>
+                  <span class="st-text"><strong>Show Note Button on Cards</strong><small class="muted">Quick private on-device notes</small></span>
+                  <input type="checkbox" id="stToggleNotes" class="dm-switch" checked />
+                </div>
+              </div>
+
+              <!-- Habits, Roadmap & Backup -->
+              <div class="settings-group">
+                <button type="button" class="settings-row" id="stRowArchive">
+                  <span class="st-ico">📦</span>
+                  <span class="st-text"><strong>Archived Habits</strong><small id="stArchiveSub" class="muted">Restore archived habits</small></span>
+                  <span class="st-chev">›</span>
+                </button>
+                <div class="settings-div"></div>
+                <button type="button" class="settings-row" id="stRowRoadmap">
+                  <span class="st-ico">💡</span>
+                  <span class="st-text"><strong>Feedback &amp; Roadmap</strong><small class="muted">Vote on features or suggest ideas</small></span>
+                  <span class="st-chev">›</span>
+                </button>
+                <div class="settings-div"></div>
+                <button type="button" class="settings-row" id="stRowExportJson">
+                  <span class="st-ico">⬆</span>
+                  <span class="st-text"><strong>Export Backup (JSON)</strong><small class="muted">Habits, logs &amp; local notes</small></span>
+                  <span class="st-chev">›</span>
+                </button>
+                <div class="settings-div"></div>
+                <button type="button" class="settings-row" id="stRowExportCsv">
+                  <span class="st-ico">📊</span>
+                  <span class="st-text"><strong>Export Logs (CSV)</strong><small class="muted">Spreadsheet-compatible history</small></span>
+                  <span class="st-chev">›</span>
+                </button>
+              </div>
+
+              <!-- Website, Legal & Account Deletion -->
+              <div class="settings-group">
+                <a class="settings-row" href="../" target="_blank" rel="noopener">
+                  <span class="st-ico">🌐</span>
+                  <span class="st-text"><strong>DayMark Website &amp; Android APK</strong><small class="muted">modali.powerpme.com</small></span>
+                  <span class="st-chev">›</span>
+                </a>
+                <div class="settings-div"></div>
+                <a class="settings-row" href="../legal/privacy.html" target="_blank" rel="noopener">
+                  <span class="st-ico">📄</span>
+                  <span class="st-text"><strong>Privacy Policy</strong></span>
+                  <span class="st-chev">›</span>
+                </a>
+                <div class="settings-div"></div>
+                <a class="settings-row" href="../legal/terms.html" target="_blank" rel="noopener">
+                  <span class="st-ico">📄</span>
+                  <span class="st-text"><strong>Terms of Service</strong></span>
+                  <span class="st-chev">›</span>
+                </a>
+                <div class="settings-div"></div>
+                <button type="button" class="settings-row danger-row" id="stRowDeleteAccount">
+                  <span class="st-ico">🗑</span>
+                  <span class="st-text"><strong>Delete My Account</strong><small class="muted">Permanent</small></span>
+                  <span class="st-chev">›</span>
+                </button>
               </div>
             </div>
           </section>
