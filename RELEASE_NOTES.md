@@ -1,5 +1,4 @@
-## Fixes & Improvements
-- **Reset Today's Check-Ins on Tracking Mode Change**: Switching a challenge's tracking mode (e.g. Tick -> Phone Usage) now automatically resets today's check-ins and recalculates points cleanly
-- **Strict Automatic Phone Usage Mode**: Manual check-ins and uncheck actions are completely disabled for Phone Usage challenges on both Android and Web — screen time is read automatically from your phone
-- **Instant Phone Usage Permission Prompts**: Selecting Phone Usage while editing a challenge, opening a Phone Usage challenge, or viewing the Challenges tab now immediately prompts you to grant Android Usage Access permission
-- **Backend Tracking Mode Persistence**: Fixed tracking mode updates on the challenge edit endpoint so switching to Phone Usage saves reliably without reverting to Tick
+## Web App PC & Phone UI Overhaul
+- **Automatic PC vs. Phone Detection**: The DayMark web app now automatically detects whether you're on a PC or phone (by pointer capability, user agent, and viewport size) and switches smoothly between a full desktop layout and the phone layout.
+- **PC-Suitable Desktop Workspace**: On PC, DayMark renders with a dedicated left navigation sidebar, a prominent `+ New Habit` / `+ New Challenge` action button, Today's Progress bar, 2-column grids for Habits, Timeline, Challenges, and Friends, side-by-side Public Roadmap & Send Feedback, centered dialog modals (with `Esc` to close), and bottom-right toasts.
+- **1:1 Android App Look on Phone**: The phone web version now matches the native Android DayMark app — pure OLED black (`#000000`) theme, `#101010` cards, `#ffd600` gold accent, custom SVG DayMark logo & Material Rounded habit icons, scrollable Day Progress Ring ribbon, `Filter [Today | Due]` + `Habit Score` bar, circular note & check buttons, dismissible Roadmap banner, and the exact 5-item Android bottom navigation bar (2x2 Grid, Timeline, white rounded-square `+` button, Friends, Challenges).
