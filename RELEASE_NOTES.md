@@ -1,4 +1,4 @@
-## Web App Heatmap Year Pill, Auto-Focus & Full Habit Customization
-- **Year Selector on Heatmaps**: Every habit heatmap now shows the `< 2026 >` year selector pill (matching the Android app) so you can view and switch across years.
-- **Auto-Scroll to Last Submission & Top-Left Layout**: Heatmaps automatically scroll horizontally to focus on each habit's latest submission (or today's date if none yet) so you never need to scroll manually to find your recent progress, and habit cards align cleanly from the top-left.
-- **Full Habit Customization (Create & Edit)**: Upgraded the web Habit creator/editor to match Android's `AddEditHabitScreen` — Title, Description, Build/Quit type, Time of Day (`Anytime`, `Morning`, `Afternoon`, `Evening`), all 4 Schedule modes (`Every Day`, `Specific Days of Week`, `Specific Days of Month` 1–31 grid, `X Days per Week/Month`), all 4 Tracking modes (`Tick`, `Daily Count + Unit`, `Checklist` with dynamic steps, `Focus Timer`), Cue/Trigger, 24 Material Rounded icons, 16 accent color swatches, plus click-any-habit to edit or archive.
+## Web App Cache Fix & Checklist Check-In
+- **Fixed Stale Cache Bug**: Added `.htaccess` (`Cache-Control: no-cache, must-revalidate` for HTML/CSS/JS/webmanifest), versioned asset URLs (`?v=1.7.5`), and updated `sw.js` (`daymark-pwa-v7` with `cache: 'no-cache'` and `updateViaCache: 'none'`) so browsers and installed PWAs always load the latest build immediately.
+- **Interactive Checklist & Count Check-Ins**: Clicking a checklist habit's check button now opens a live step-by-step checklist modal (with Check All / Uncheck All and instant sync); count habits open a `−` / `+` counter modal.
+- **Version Display**: Updated web app Settings version label to `1.7.5`.

@@ -1,9 +1,9 @@
-const CACHE_NAME = 'daymark-pwa-v6';
+const CACHE_NAME = 'daymark-pwa-v7';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './app.css',
-  './app.js',
+  './app.css?v=1.7.5',
+  './app.js?v=1.7.5',
   './manifest.webmanifest',
   './icon-180.png',
   './icon-192.png',
@@ -12,7 +12,9 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(SHELL_ASSETS.map((u) => new Request(u, { cache: 'no-cache' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -29,8 +31,10 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || url.pathname.includes('/api/')) {
     return; // Never cache API requests
   }
+  const isShell = /\.(html|css|js|webmanifest)$/i.test(url.pathname) || url.pathname.endsWith('/');
+  const fetchReq = isShell ? new Request(event.request.url, { cache: 'no-cache' }) : event.request;
   event.respondWith(
-    fetch(event.request)
+    fetch(fetchReq)
       .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const copy = res.clone();

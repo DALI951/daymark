@@ -212,7 +212,7 @@
 
   // Register Service Worker + Phone/PC detection + iOS Safari install tip
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=1.7.5', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
   }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
