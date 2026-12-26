@@ -7,12 +7,13 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.daymark.app.data.model.CategoryEntity
+import com.daymark.app.data.model.DailyCheckInEntity
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 
 @Database(
-    entities = [HabitEntity::class, HabitLogEntity::class, CategoryEntity::class],
-    version = 4,
+    entities = [HabitEntity::class, HabitLogEntity::class, CategoryEntity::class, DailyCheckInEntity::class],
+    version = 5,
     exportSchema = false
 )
 abstract class DayMarkDatabase : RoomDatabase() {
@@ -50,6 +51,27 @@ abstract class DayMarkDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN identityStatement TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habits ADD COLUMN microVersion TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habits ADD COLUMN scheduledHour INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE habit_logs ADD COLUMN isMicroWin INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS daily_checkins (
+                        epochDay INTEGER NOT NULL PRIMARY KEY,
+                        moodScore INTEGER NOT NULL DEFAULT 3,
+                        energyScore INTEGER NOT NULL DEFAULT 3,
+                        frictionTag TEXT NOT NULL DEFAULT '',
+                        reflection TEXT NOT NULL DEFAULT '',
+                        updatedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: DayMarkDatabase? = null
 
@@ -59,7 +81,7 @@ abstract class DayMarkDatabase : RoomDatabase() {
                     context.applicationContext,
                     DayMarkDatabase::class.java,
                     "daymark_database.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
                     .also { INSTANCE = it }

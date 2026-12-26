@@ -3,6 +3,7 @@ package com.daymark.app.domain
 import android.content.Context
 import com.daymark.app.data.db.DayMarkDao
 import com.daymark.app.data.model.CategoryEntity
+import com.daymark.app.data.model.DailyCheckInEntity
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.HabitType
@@ -23,6 +24,7 @@ class HabitRepository(
     val allHabitsFlow: Flow<List<HabitEntity>> = dao.observeAllHabits()
     val allLogsFlow: Flow<List<HabitLogEntity>> = dao.observeAllLogs()
     val categoriesFlow: Flow<List<CategoryEntity>> = dao.observeCategories()
+    val dailyCheckInsFlow: Flow<List<DailyCheckInEntity>> = dao.observeDailyCheckIns()
 
     fun observeHabit(id: Long): Flow<HabitEntity?> = dao.observeHabitById(id)
     fun observeLogsForHabit(habitId: Long): Flow<List<HabitLogEntity>> = dao.observeLogsForHabit(habitId)
@@ -245,6 +247,57 @@ class HabitRepository(
         syncReminderAfterChange(habit, date, fulfilled = true)
         DayMarkWidgetUpdater.updateAll(context)
         return true to "Day frozen — streak protected ❄️"
+    }
+
+    /**
+     * Toggles a compassionate "Micro-Win" (2-minute fallback credit) that protects streak momentum
+     * on tough days without requiring a Streak Freeze.
+     */
+    suspend fun toggleMicroWin(habit: HabitEntity, date: LocalDate): Pair<Boolean, String> {
+        val epochDay = date.toEpochDay()
+        val existing = dao.getLog(habit.id, epochDay)
+        if (existing?.isMicroWin == true && !existing.isCompleted) {
+            dao.upsertLog(existing.copy(isMicroWin = false, updatedAtMillis = System.currentTimeMillis()))
+            syncReminderAfterChange(habit, date, fulfilled = false)
+            DayMarkWidgetUpdater.updateAll(context)
+            return false to "Micro-Win cleared"
+        }
+        val updated = existing?.copy(
+            isMicroWin = true,
+            isCompleted = false,
+            isFrozen = false,
+            updatedAtMillis = System.currentTimeMillis()
+        ) ?: HabitLogEntity(
+            habitId = habit.id,
+            epochDay = epochDay,
+            isCompleted = false,
+            isFrozen = false,
+            isMicroWin = true
+        )
+        dao.upsertLog(updated)
+        syncReminderAfterChange(habit, date, fulfilled = true)
+        DayMarkWidgetUpdater.updateAll(context)
+        val label = habit.microVersion.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        return true to "Micro-Win logged$label · Momentum kept ✨"
+    }
+
+    suspend fun saveDailyCheckIn(
+        date: LocalDate,
+        moodScore: Int,
+        energyScore: Int,
+        frictionTag: String,
+        reflection: String
+    ) {
+        dao.upsertDailyCheckIn(
+            DailyCheckInEntity(
+                epochDay = date.toEpochDay(),
+                moodScore = moodScore.coerceIn(1, 5),
+                energyScore = energyScore.coerceIn(1, 5),
+                frictionTag = frictionTag.trim(),
+                reflection = reflection.trim(),
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
     }
 
     /**

@@ -47,6 +47,7 @@ data class HabitStats(
     val completedToday: Boolean,
     val scheduledToday: Boolean,
     val frozenToday: Boolean = false,
+    val microWinToday: Boolean = false,
     val availableFreezes: Int = 0,
     val usedFreezes: Int = 0
 )
@@ -176,7 +177,7 @@ object HabitStreakEngine {
     ): Boolean {
         val epoch = date.toEpochDay()
         val dayLog = logs.firstOrNull { it.habitId == habit.id && it.epochDay == epoch }
-        if (dayLog?.isCompleted == true || dayLog?.isFrozen == true) return true
+        if (dayLog?.isCompleted == true || dayLog?.isFrozen == true || dayLog?.isMicroWin == true) return true
         if (!isScheduledOn(habit, date)) return false
         if (habit.frequencyTypeEnum() == FrequencyType.SOME_DAYS_PER_PERIOD) {
             return !isPeriodGoalMet(habit, logs, date, weekStartDay)
@@ -196,7 +197,7 @@ object HabitStreakEngine {
         if (!isScheduledOn(habit, date)) return false
         val epoch = date.toEpochDay()
         val dayLog = logs.firstOrNull { it.habitId == habit.id && it.epochDay == epoch }
-        if (dayLog?.isCompleted == true || dayLog?.isFrozen == true) return false
+        if (dayLog?.isCompleted == true || dayLog?.isFrozen == true || dayLog?.isMicroWin == true) return false
         if (habit.frequencyTypeEnum() == FrequencyType.SOME_DAYS_PER_PERIOD &&
             isPeriodGoalMet(habit, logs, date, weekStartDay)
         ) {
@@ -255,13 +256,19 @@ object HabitStreakEngine {
             .filter { !it.isAfter(today) }
             .toSet()
         val frozenDays = habitLogs.asSequence()
-            .filter { it.isFrozen && !it.isCompleted }
+            .filter { (it.isFrozen || it.isMicroWin) && !it.isCompleted }
+            .map { LocalDate.ofEpochDay(it.epochDay) }
+            .filter { !it.isAfter(today) }
+            .toSet()
+        val microWinDays = habitLogs.asSequence()
+            .filter { it.isMicroWin && !it.isCompleted }
             .map { LocalDate.ofEpochDay(it.epochDay) }
             .filter { !it.isAfter(today) }
             .toSet()
 
         val completedToday = today in completedDays
-        val frozenToday = today in frozenDays
+        val frozenToday = habitLogs.any { it.epochDay == today.toEpochDay() && it.isFrozen && !it.isCompleted }
+        val microWinToday = today in microWinDays
         val scheduledToday = isScheduledOn(habit, today)
         val currentStreak = computeCurrentStreak(habit, completedDays, today, frozenDays)
         val bestStreak = maxOf(computeBestStreak(habit, completedDays, today, frozenDays), currentStreak)
@@ -283,6 +290,7 @@ object HabitStreakEngine {
             completedToday = completedToday,
             scheduledToday = scheduledToday,
             frozenToday = frozenToday,
+            microWinToday = microWinToday,
             availableFreezes = availFreezes,
             usedFreezes = usedFreezes
         )

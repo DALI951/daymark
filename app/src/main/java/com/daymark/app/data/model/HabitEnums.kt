@@ -39,14 +39,63 @@ enum class HomeFilterMode {
 
 enum class DashboardLayout(val title: String, val subtitle: String) {
     GRID("Grid View", "See your habits in a streak-based grid"),
-    LIST("List View", "See your habits in a concise list"),
-    AGENDA("Agenda View", "See only the habits you need to complete today")
+    LIST("List View", "See your habits in a concise matrix"),
+    AGENDA("Agenda View", "See only the habits you need to complete today"),
+    TIMELINE("24h Timeline", "Chronological day rail with habit stacking cues")
 }
 
 enum class AppearanceMode(val label: String) {
     SYSTEM("System"),
     LIGHT("Light"),
     DARK("Dark")
+}
+
+enum class ThemeAtmosphere(
+    val label: String,
+    val subtitle: String,
+    val previewBgHex: Long,
+    val previewSurfaceHex: Long,
+    val isDark: Boolean,
+    val isSystemAuto: Boolean = false
+) {
+    OBSIDIAN("Obsidian Gold", "Luminous OLED dark studio", 0xFF050507L, 0xFF111216L, true),
+    SWISS_PAPER("Swiss Paper", "Warm tactile editorial light", 0xFFF6F4EFL, 0xFFFFFFFFL, false),
+    MIDNIGHT("Midnight Slate", "Deep sapphire night canvas", 0xFF070B14L, 0xFF101726L, true),
+    FOREST("Forest Sanctuary", "Calm emerald charcoal", 0xFF06100CL, 0xFF0E1C16L, true),
+    AMBER_NOIR("Warm Espresso", "Cozy amber-tinted dark", 0xFF0C0907L, 0xFF17120EL, true),
+    MONOCHROME("Monochrome Pro", "Pure pitch-black minimal", 0xFF000000L, 0xFF0F0F0FL, true),
+    SYSTEM("System Auto", "Follows device light/dark", 0xFF1A1B20L, 0xFFEAE8E1L, true, isSystemAuto = true)
+}
+
+enum class MasteryTier(
+    val label: String,
+    val minStreakDays: Int,
+    val primaryHex: Long,
+    val secondaryHex: Long,
+    val sides: Int
+) {
+    STARTER("Spark", 1, 0xFF78909CL, 0xFF455A64L, 6),
+    BRONZE("Bronze", 7, 0xFFCD7F32L, 0xFF8C4A19L, 8),
+    SILVER("Silver", 21, 0xFFD8E1ECL, 0xFF8B99ABL, 9),
+    GOLD("Gold", 66, 0xFFFFD600L, 0xFFB8860BL, 10),
+    DIAMOND("Diamond", 100, 0xFF64E8FFL, 0xFF0088CCL, 12),
+    OBSIDIAN("Obsidian", 365, 0xFFE0B0FFL, 0xFF5B21B6L, 14);
+
+    companion object {
+        fun forBestStreak(days: Int): MasteryTier? =
+            entries.lastOrNull { days >= it.minStreakDays }
+
+        fun nextTier(days: Int): MasteryTier? =
+            entries.firstOrNull { days < it.minStreakDays }
+    }
+}
+
+enum class FocusSoundscape(val label: String, val subtitle: String) {
+    OFF("Silent", "Pure quiet focus"),
+    RAIN("Soft Rain", "Gentle filtered rainfall"),
+    BROWN_NOISE("Brown Noise", "Deep calming rumble"),
+    WARM_BREEZE("Warm Breeze", "Slow breathing wind"),
+    FOCUS_HUM("40Hz Focus", "Subtle gamma pulse")
 }
 
 enum class AutoLockTimeout(val label: String, val delayMs: Long) {

@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import com.daymark.app.data.model.CategoryEntity
+import com.daymark.app.data.model.DailyCheckInEntity
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import kotlinx.coroutines.flow.Flow
@@ -89,6 +90,16 @@ interface DayMarkDao {
     // Categories
     @Query("SELECT * FROM categories ORDER BY sortOrder ASC, id ASC")
     fun observeCategories(): Flow<List<CategoryEntity>>
+
+    // Daily Mood / Energy Check-Ins
+    @Query("SELECT * FROM daily_checkins ORDER BY epochDay DESC")
+    fun observeDailyCheckIns(): Flow<List<DailyCheckInEntity>>
+
+    @Query("SELECT * FROM daily_checkins WHERE epochDay = :epochDay LIMIT 1")
+    suspend fun getDailyCheckIn(epochDay: Long): DailyCheckInEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyCheckIn(checkIn: DailyCheckInEntity)
 
     @Query("SELECT * FROM categories ORDER BY sortOrder ASC, id ASC")
     suspend fun getAllCategoriesSync(): List<CategoryEntity>

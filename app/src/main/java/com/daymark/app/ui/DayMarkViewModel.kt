@@ -12,10 +12,12 @@ import com.daymark.app.data.backup.BackupExportManager
 import com.daymark.app.data.model.AppearanceMode
 import com.daymark.app.data.model.AutoLockTimeout
 import com.daymark.app.data.model.CategoryEntity
+import com.daymark.app.data.model.DailyCheckInEntity
 import com.daymark.app.data.model.DashboardLayout
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.data.model.NotificationStyle
+import com.daymark.app.data.model.ThemeAtmosphere
 import com.daymark.app.data.prefs.UserSettings
 import com.daymark.app.data.remote.AiChallengeDesignResponse
 import com.daymark.app.data.remote.ApiException
@@ -73,6 +75,8 @@ data class DayMarkUiState(
     val archivedHabits: List<HabitEntity> = emptyList(),
     val allLogs: List<HabitLogEntity> = emptyList(),
     val categories: List<CategoryEntity> = emptyList(),
+    val dailyCheckIns: List<DailyCheckInEntity> = emptyList(),
+    val todayCheckIn: DailyCheckInEntity? = null,
     val timelineEvents: List<TimelineEvent> = emptyList(),
     val settings: UserSettings = UserSettings(),
     val isSettingsLoaded: Boolean = false,
@@ -170,6 +174,17 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
 
+    private val _shortcutRoute = MutableStateFlow<String?>(null)
+    val shortcutRoute: StateFlow<String?> = _shortcutRoute.asStateFlow()
+
+    fun dispatchShortcutAction(action: String?) {
+        if (!action.isNullOrBlank()) _shortcutRoute.value = action
+    }
+
+    fun consumeShortcutAction() {
+        _shortcutRoute.value = null
+    }
+
     private var updateCheckInFlight = false
 
     val uiState: StateFlow<DayMarkUiState> = combine(
@@ -177,14 +192,15 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             repository.activeHabitsFlow,
             repository.archivedHabitsFlow,
             repository.allLogsFlow,
-            repository.categoriesFlow
-        ) { active, archived, logs, cats -> Quad(active, archived, logs, cats) },
+            repository.categoriesFlow,
+            repository.dailyCheckInsFlow
+        ) { active, archived, logs, cats, checkIns -> Quint(active, archived, logs, cats, checkIns) },
         prefs.settingsFlow,
         selectedCategoryId,
         todayFlow,
         selectedDateFlow
     ) { data, settings, selCat, today, selDate ->
-        val (active, archived, logs, cats) = data
+        val (active, archived, logs, cats, checkIns) = data
         val logsByHabit = logs.groupBy { it.habitId }
         val selEpoch = selDate.toEpochDay()
         val detailed = active.map { habit ->
@@ -202,6 +218,8 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             archivedHabits = archived,
             allLogs = logs,
             categories = cats,
+            dailyCheckIns = checkIns,
+            todayCheckIn = checkIns.firstOrNull { it.epochDay == selEpoch },
             timelineEvents = timeline,
             settings = settings,
             isSettingsLoaded = true,
@@ -1237,6 +1255,28 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun toggleMicroWin(habit: HabitEntity, date: LocalDate) {
+        viewModelScope.launch {
+            val (activated, msg) = repository.toggleMicroWin(habit, date)
+            if (activated) playCompletionSoundIfEnabled()
+            notifyUser(msg)
+            triggerBackgroundSync()
+        }
+    }
+
+    fun saveDailyCheckIn(
+        date: LocalDate,
+        moodScore: Int,
+        energyScore: Int,
+        frictionTag: String,
+        reflection: String
+    ) {
+        viewModelScope.launch {
+            repository.saveDailyCheckIn(date, moodScore, energyScore, frictionTag, reflection)
+            notifyUser("Daily pulse saved ✨")
+        }
+    }
+
     fun logTimerSession(
         habit: HabitEntity,
         date: LocalDate,
@@ -1343,6 +1383,8 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     // Settings
     fun setAccentColor(colorHex: Long) = viewModelScope.launch { prefs.setAccentColor(colorHex) }
     fun setAppearanceMode(mode: AppearanceMode) = viewModelScope.launch { prefs.setAppearanceMode(mode) }
+    fun setThemeAtmosphere(atmosphere: ThemeAtmosphere) = viewModelScope.launch { prefs.setThemeAtmosphere(atmosphere) }
+    fun setReducedMotion(enabled: Boolean) = viewModelScope.launch { prefs.setReducedMotion(enabled) }
     fun setDashboardLayout(layout: DashboardLayout) = viewModelScope.launch { prefs.setDashboardLayout(layout) }
     fun setShowGridMonthLabels(enabled: Boolean) = viewModelScope.launch { prefs.setShowGridMonthLabels(enabled) }
     fun setGridYearMode(enabled: Boolean) = viewModelScope.launch { prefs.setGridYearMode(enabled) }
@@ -1564,4 +1606,5 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+private data class Quint<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
 }

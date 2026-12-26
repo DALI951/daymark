@@ -1,6 +1,9 @@
 package com.daymark.app.ui.theme
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
@@ -92,13 +95,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daymark.app.data.model.AppearanceMode
+import com.daymark.app.data.model.ThemeAtmosphere
+import com.daymark.app.ui.components.LocalReducedMotion
 
 @Immutable
 data class DayMarkColors(
@@ -106,28 +118,36 @@ data class DayMarkColors(
     val background: Color,
     val surface: Color,
     val surfaceElevated: Color,
+    val surfaceOverlay: Color = surfaceElevated,
     val border: Color,
+    val specularTop: Color = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.05f),
+    val specularBottom: Color = if (isDark) Color.White.copy(alpha = 0.02f) else Color.Black.copy(alpha = 0.08f),
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
     val accent: Color,
     val onAccent: Color,
-    val danger: Color
+    val danger: Color,
+    val success: Color = if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
+    val freeze: Color = Color(0xFF4FC3F7),
+    val microWin: Color = if (isDark) Color(0xFFC8D3E6) else Color(0xFF52627A),
+    val atmosphere: ThemeAtmosphere = ThemeAtmosphere.OBSIDIAN
 )
 
 val LocalDayMarkColors = staticCompositionLocalOf {
     DayMarkColors(
         isDark = true,
-        background = Color(0xFF000000),
-        surface = Color(0xFF101010),
-        surfaceElevated = Color(0xFF1B1B1B),
-        border = Color(0xFF222222),
-        textPrimary = Color(0xFFFFFFFF),
-        textSecondary = Color(0xFF8E8E93),
-        textMuted = Color(0xFF636366),
+        background = Color(0xFF050507),
+        surface = Color(0xFF111216),
+        surfaceElevated = Color(0xFF1B1D24),
+        surfaceOverlay = Color(0xFF181A22),
+        border = Color(0xFF252832),
+        textPrimary = Color(0xFFF7F7FA),
+        textSecondary = Color(0xFF9498A6),
+        textMuted = Color(0xFF646773),
         accent = Color(0xFFFFD600),
         onAccent = Color(0xFF111111),
-        danger = Color(0xFFEF5350)
+        danger = Color(0xFFF87171)
     )
 }
 
@@ -286,15 +306,92 @@ object HabitIcons {
 }
 
 private val DayMarkTypography = Typography(
-    headlineLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
-    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 24.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+    displaySmall = TextStyle(
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 34.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.9).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    headlineLarge = TextStyle(
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.7).sp
+    ),
+    headlineMedium = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.45).sp
+    ),
+    titleLarge = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.25).sp
+    ),
+    titleMedium = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.15).sp
+    ),
     bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp),
     bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp)
+    labelMedium = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.2.sp
+    ),
+    labelSmall = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.5.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.8.sp
+    )
 )
+
+/**
+ * Studio atmospheric card modifier following DESIGN.md:
+ * - Layered surface background with optional ambient aura when a habit is completed/active
+ * - Subtle vertical specular top-edge hairline border (overhead light simulation)
+ */
+fun Modifier.studioCardSurface(
+    cornerRadius: Dp = 20.dp,
+    highlightColor: Color? = null,
+    isActiveGlow: Boolean = false
+): Modifier = composed {
+    val colors = LocalDayMarkColors.current
+    val shape: Shape = RoundedCornerShape(cornerRadius)
+    val bgBrush = if (isActiveGlow && highlightColor != null) {
+        val auraAlpha = if (colors.isDark) 0.13f else 0.10f
+        Brush.linearGradient(
+            colors = listOf(
+                highlightColor.copy(alpha = auraAlpha),
+                colors.surface,
+                colors.surface
+            )
+        )
+    } else {
+        Brush.verticalGradient(listOf(colors.surface, colors.surface))
+    }
+    val borderBrush = if (isActiveGlow && highlightColor != null) {
+        Brush.verticalGradient(
+            colors = listOf(
+                highlightColor.copy(alpha = if (colors.isDark) 0.44f else 0.36f),
+                highlightColor.copy(alpha = 0.12f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(listOf(colors.specularTop, colors.specularBottom))
+    }
+    this
+        .clip(shape)
+        .background(bgBrush, shape)
+        .border(width = 1.dp, brush = borderBrush, shape = shape)
+}
 
 fun contrastContentColor(bg: Color): Color =
     if (bg.luminance() > 0.45f) Color(0xFF111111) else Color(0xFFFFFFFF)
@@ -310,55 +407,144 @@ fun habitTintedDarkBg(habitColor: Color, alpha: Float = 0.17f): Color =
         alpha = 1f
     )
 
-@Composable
-fun DayMarkTheme(
-    appearanceMode: AppearanceMode = AppearanceMode.DARK,
-    accentColorHex: Long = 0xFFFFD600L,
-    content: @Composable () -> Unit
-) {
-    val darkTheme = when (appearanceMode) {
-        AppearanceMode.DARK -> true
-        AppearanceMode.LIGHT -> false
-        AppearanceMode.SYSTEM -> isSystemInDarkTheme()
-    }
-
-    val accent = Color(accentColorHex)
+fun resolveDayMarkColors(
+    atmosphere: ThemeAtmosphere,
+    systemDark: Boolean,
+    accent: Color
+): DayMarkColors {
     val onAccent = contrastContentColor(accent)
-
-    val dmColors = if (darkTheme) {
-        DayMarkColors(
+    val effective = if (atmosphere.isSystemAuto) {
+        if (systemDark) ThemeAtmosphere.OBSIDIAN else ThemeAtmosphere.SWISS_PAPER
+    } else {
+        atmosphere
+    }
+    return when (effective) {
+        ThemeAtmosphere.SWISS_PAPER -> DayMarkColors(
+            isDark = false,
+            background = Color(0xFFF6F4EF),
+            surface = Color(0xFFFFFFFF),
+            surfaceElevated = Color(0xFFECE9E1),
+            surfaceOverlay = Color(0xF5FFFFFF),
+            border = Color(0xFFDDD9CE),
+            specularTop = Color.Black.copy(alpha = 0.04f),
+            specularBottom = Color.Black.copy(alpha = 0.09f),
+            textPrimary = Color(0xFF141413),
+            textSecondary = Color(0xFF5F5D57),
+            textMuted = Color(0xFF8C8980),
+            accent = accent,
+            onAccent = onAccent,
+            danger = Color(0xFFDC2626),
+            atmosphere = effective
+        )
+        ThemeAtmosphere.MIDNIGHT -> DayMarkColors(
+            isDark = true,
+            background = Color(0xFF070B14),
+            surface = Color(0xFF101726),
+            surfaceElevated = Color(0xFF1A2438),
+            surfaceOverlay = Color(0xEB131C2E),
+            border = Color(0xFF26334D),
+            specularTop = Color(0xFFB8D4FF).copy(alpha = 0.13f),
+            specularBottom = Color(0xFF5A7AB8).copy(alpha = 0.04f),
+            textPrimary = Color(0xFFF4F7FF),
+            textSecondary = Color(0xFF8FA0BD),
+            textMuted = Color(0xFF5E7091),
+            accent = accent,
+            onAccent = onAccent,
+            danger = Color(0xFFF87171),
+            atmosphere = effective
+        )
+        ThemeAtmosphere.FOREST -> DayMarkColors(
+            isDark = true,
+            background = Color(0xFF06100C),
+            surface = Color(0xFF0E1C16),
+            surfaceElevated = Color(0xFF172B22),
+            surfaceOverlay = Color(0xEB11221B),
+            border = Color(0xFF233E32),
+            specularTop = Color(0xFFA7F3D0).copy(alpha = 0.12f),
+            specularBottom = Color(0xFF34D399).copy(alpha = 0.03f),
+            textPrimary = Color(0xFFF1FAF5),
+            textSecondary = Color(0xFF89A89A),
+            textMuted = Color(0xFF5A7A6B),
+            accent = accent,
+            onAccent = onAccent,
+            danger = Color(0xFFF87171),
+            atmosphere = effective
+        )
+        ThemeAtmosphere.AMBER_NOIR -> DayMarkColors(
+            isDark = true,
+            background = Color(0xFF0C0907),
+            surface = Color(0xFF17120E),
+            surfaceElevated = Color(0xFF241C16),
+            surfaceOverlay = Color(0xEB1D1611),
+            border = Color(0xFF342820),
+            specularTop = Color(0xFFFDE68A).copy(alpha = 0.12f),
+            specularBottom = Color(0xFFD97706).copy(alpha = 0.03f),
+            textPrimary = Color(0xFFFAF5F0),
+            textSecondary = Color(0xFFA69688),
+            textMuted = Color(0xFF736559),
+            accent = accent,
+            onAccent = onAccent,
+            danger = Color(0xFFF87171),
+            atmosphere = effective
+        )
+        ThemeAtmosphere.MONOCHROME -> DayMarkColors(
             isDark = true,
             background = Color(0xFF000000),
-            surface = Color(0xFF101010),
+            surface = Color(0xFF0F0F0F),
             surfaceElevated = Color(0xFF1B1B1B),
-            border = Color(0xFF222222),
+            surfaceOverlay = Color(0xEB141414),
+            border = Color(0xFF262626),
+            specularTop = Color.White.copy(alpha = 0.09f),
+            specularBottom = Color.White.copy(alpha = 0.02f),
             textPrimary = Color(0xFFFFFFFF),
             textSecondary = Color(0xFF8E8E93),
             textMuted = Color(0xFF636366),
             accent = accent,
             onAccent = onAccent,
-            danger = Color(0xFFEF5350)
+            danger = Color(0xFFEF5350),
+            atmosphere = effective
         )
-    } else {
-        DayMarkColors(
-            isDark = false,
-            background = Color(0xFFF5F5F7),
-            surface = Color(0xFFFFFFFF),
-            surfaceElevated = Color(0xFFEDEDEF),
-            border = Color(0xFFE0E0E4),
-            textPrimary = Color(0xFF121212),
-            textSecondary = Color(0xFF616161),
-            textMuted = Color(0xFF8E8E93),
+        else -> DayMarkColors(
+            isDark = true,
+            background = Color(0xFF050507),
+            surface = Color(0xFF111216),
+            surfaceElevated = Color(0xFF1B1D24),
+            surfaceOverlay = Color(0xEB161820),
+            border = Color(0xFF252832),
+            specularTop = Color.White.copy(alpha = 0.10f),
+            specularBottom = Color.White.copy(alpha = 0.025f),
+            textPrimary = Color(0xFFF7F7FA),
+            textSecondary = Color(0xFF9498A6),
+            textMuted = Color(0xFF646773),
             accent = accent,
             onAccent = onAccent,
-            danger = Color(0xFFD32F2F)
+            danger = Color(0xFFF87171),
+            atmosphere = ThemeAtmosphere.OBSIDIAN
         )
     }
+}
 
-    val materialScheme = if (darkTheme) {
+@Composable
+fun DayMarkTheme(
+    appearanceMode: AppearanceMode = AppearanceMode.DARK,
+    themeAtmosphere: ThemeAtmosphere? = null,
+    accentColorHex: Long = 0xFFFFD600L,
+    reducedMotion: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val resolvedAtmosphere = themeAtmosphere ?: when (appearanceMode) {
+        AppearanceMode.DARK -> ThemeAtmosphere.OBSIDIAN
+        AppearanceMode.LIGHT -> ThemeAtmosphere.SWISS_PAPER
+        AppearanceMode.SYSTEM -> ThemeAtmosphere.SYSTEM
+    }
+    val systemDark = isSystemInDarkTheme()
+    val accent = Color(accentColorHex)
+    val dmColors = resolveDayMarkColors(resolvedAtmosphere, systemDark, accent)
+
+    val materialScheme = if (dmColors.isDark) {
         darkColorScheme(
-            primary = accent,
-            onPrimary = onAccent,
+            primary = dmColors.accent,
+            onPrimary = dmColors.onAccent,
             background = dmColors.background,
             onBackground = dmColors.textPrimary,
             surface = dmColors.surface,
@@ -370,8 +556,8 @@ fun DayMarkTheme(
         )
     } else {
         lightColorScheme(
-            primary = accent,
-            onPrimary = onAccent,
+            primary = dmColors.accent,
+            onPrimary = dmColors.onAccent,
             background = dmColors.background,
             onBackground = dmColors.textPrimary,
             surface = dmColors.surface,
@@ -383,7 +569,10 @@ fun DayMarkTheme(
         )
     }
 
-    CompositionLocalProvider(LocalDayMarkColors provides dmColors) {
+    CompositionLocalProvider(
+        LocalDayMarkColors provides dmColors,
+        LocalReducedMotion provides reducedMotion
+    ) {
         MaterialTheme(
             colorScheme = materialScheme,
             typography = DayMarkTypography,

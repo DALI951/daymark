@@ -4,23 +4,54 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -51,8 +82,11 @@ import com.daymark.app.ui.components.AppLockScreenOverlay
 import com.daymark.app.ui.components.BottomGridIcon
 import com.daymark.app.ui.components.BottomTimelineIcon
 import com.daymark.app.ui.components.ConfettiBurstOverlay
+import com.daymark.app.ui.components.DailyMoodPulseSheet
 import com.daymark.app.ui.components.UpdateReadyDialog
+import com.daymark.app.ui.components.bouncyClick
 import com.daymark.app.ui.screens.AddEditHabitScreen
+import com.daymark.app.ui.screens.MasteryVaultScreen
 import com.daymark.app.ui.screens.AppLockSettingsScreen
 import com.daymark.app.ui.screens.ArchiveScreen
 import com.daymark.app.ui.screens.AuthScreen
@@ -112,6 +146,7 @@ private sealed interface ScreenRoute {
     data object GuideHub : ScreenRoute
     data object FeedbackRoadmap : ScreenRoute
     data object WrappedReview : ScreenRoute
+    data object MasteryVault : ScreenRoute
     data class RoutineRunner(val routineLabel: String) : ScreenRoute
 }
 
@@ -134,6 +169,7 @@ fun DayMarkApp(
     val updateState by viewModel.updateState.collectAsState()
     val showUpdateModal by viewModel.showUpdateModal.collectAsState()
     val isLocked by viewModel.isLocked.collectAsState()
+    val shortcutRoute by viewModel.shortcutRoute.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -146,6 +182,8 @@ fun DayMarkApp(
     var showLayoutSheet by remember { mutableStateOf(false) }
     var showWidgetsSheet by remember { mutableStateOf(false) }
     var showTemplatesSheet by remember { mutableStateOf(false) }
+    var showMoodSheet by remember { mutableStateOf(false) }
+    var showSpeedDial by remember { mutableStateOf(false) }
 
     fun navigateTo(route: ScreenRoute) {
         backStack = backStack + route
@@ -208,17 +246,41 @@ fun DayMarkApp(
         }
     }
 
+    LaunchedEffect(shortcutRoute, authGate) {
+        if (authGate is AuthGateState.Authenticated && !shortcutRoute.isNullOrBlank()) {
+            when (shortcutRoute) {
+                "new_habit" -> navigateTo(ScreenRoute.AddEditHabit(null))
+                "routine" -> navigateTo(ScreenRoute.RoutineRunner("Today's Routine"))
+                "vault" -> navigateTo(ScreenRoute.MasteryVault)
+                "mood" -> showMoodSheet = true
+                "focus" -> {
+                    val firstTimer = uiState.habits.firstOrNull {
+                        it.habit.trackingType == "TIMER"
+                    } ?: uiState.habits.firstOrNull()
+                    if (firstTimer != null) {
+                        navigateTo(ScreenRoute.FocusTimer(firstTimer.habit.id, uiState.today.toEpochDay()))
+                    }
+                }
+            }
+            viewModel.consumeShortcutAction()
+        }
+    }
+
     DayMarkTheme(
         appearanceMode = uiState.settings.appearanceMode,
-        accentColorHex = uiState.settings.accentColorHex
+        themeAtmosphere = uiState.settings.themeAtmosphere,
+        accentColorHex = uiState.settings.accentColorHex,
+        reducedMotion = uiState.settings.reducedMotion
     ) {
         val colors = LocalDayMarkColors.current
 
         BackHandler(
-            enabled = showThemeSheet || showLayoutSheet || showWidgetsSheet || showTemplatesSheet ||
+            enabled = showSpeedDial || showMoodSheet || showThemeSheet || showLayoutSheet || showWidgetsSheet || showTemplatesSheet ||
                 backStack.size > 1 || activeTab != 0
         ) {
             when {
+                showSpeedDial -> showSpeedDial = false
+                showMoodSheet -> showMoodSheet = false
                 showTemplatesSheet -> showTemplatesSheet = false
                 showThemeSheet -> showThemeSheet = false
                 showLayoutSheet -> showLayoutSheet = false
@@ -292,16 +354,24 @@ fun DayMarkApp(
                     if (currentRoute == ScreenRoute.Home) {
                         DayMarkBottomNavBar(
                             activeTab = activeTab,
-                            onSelectTab = { activeTab = it },
+                            hapticsEnabled = uiState.settings.hapticsEnabled,
+                            speedDialOpen = showSpeedDial,
+                            onSelectTab = {
+                                showSpeedDial = false
+                                activeTab = it
+                            },
                             onAddClick = {
-                                if (activeTab == 3) {
+                                if (showSpeedDial) {
+                                    showSpeedDial = false
+                                } else if (activeTab == 3) {
                                     viewModel.refreshFriends()
                                     viewModel.clearAiDesignState()
                                     navigateTo(ScreenRoute.CreateChallenge(null))
                                 } else {
                                     navigateTo(ScreenRoute.AddEditHabit(null))
                                 }
-                            }
+                            },
+                            onAddLongClick = { showSpeedDial = !showSpeedDial }
                         )
                     }
                 }
@@ -311,7 +381,18 @@ fun DayMarkApp(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    Crossfade(targetState = currentRoute, label = "screen_route") { route ->
+                    AnimatedContent(
+                        targetState = currentRoute,
+                        transitionSpec = {
+                            if (uiState.settings.reducedMotion) {
+                                fadeIn(tween(120)).togetherWith(fadeOut(tween(100)))
+                            } else {
+                                (fadeIn(tween(210, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.975f, animationSpec = tween(210)))
+                                    .togetherWith(fadeOut(tween(140)))
+                            }
+                        },
+                        label = "screen_route"
+                    ) { route ->
                         when (route) {
                             ScreenRoute.Home -> {
                                 when (activeTab) {
@@ -324,6 +405,9 @@ fun DayMarkApp(
                                         onSetHabitCount = { habit, date, c -> viewModel.setHabitCount(habit, date, c) },
                                         onToggleChecklistItem = { h, date, idx -> viewModel.toggleChecklistItem(h, date, idx) },
                                         onToggleFreeze = { habit, date -> viewModel.toggleFreeze(habit, date) },
+                                        onToggleMicroWin = { habit, date -> viewModel.toggleMicroWin(habit, date) },
+                                        onOpenDailyMood = { showMoodSheet = true },
+                                        onOpenMasteryVault = { navigateTo(ScreenRoute.MasteryVault) },
                                         onOpenFocusTimer = { id, date ->
                                             navigateTo(ScreenRoute.FocusTimer(id, date.toEpochDay()))
                                         },
@@ -561,6 +645,7 @@ fun DayMarkApp(
                                     },
                                     onOpenShareProgress = { navigateTo(ScreenRoute.ShareProgress) },
                                     onOpenWrapped = { navigateTo(ScreenRoute.WrappedReview) },
+                                    onOpenMasteryVault = { navigateTo(ScreenRoute.MasteryVault) },
                                     onOpenGuideHub = { navigateTo(ScreenRoute.GuideHub) },
                                     onOpenFeedbackRoadmap = { navigateTo(ScreenRoute.FeedbackRoadmap) },
                                     onOpenThemeSheet = { showThemeSheet = true },
@@ -607,6 +692,7 @@ fun DayMarkApp(
                                     onConfettiChange = viewModel::setConfettiEnabled,
                                     onSoundChange = viewModel::setSoundEnabled,
                                     onHapticsChange = viewModel::setHapticsEnabled,
+                                    onReducedMotionChange = viewModel::setReducedMotion,
                                     onStreakSaverChange = { enabled ->
                                         if (enabled) onRequestNotificationPermission(false, null)
                                         viewModel.setStreakSaverEnabled(enabled)
@@ -780,6 +866,14 @@ fun DayMarkApp(
                                 )
                             }
 
+                            ScreenRoute.MasteryVault -> {
+                                MasteryVaultScreen(
+                                    uiState = uiState,
+                                    onOpenHabitDetail = { navigateTo(ScreenRoute.HabitDetail(it)) },
+                                    onBack = ::navigateBack
+                                )
+                            }
+
                             is ScreenRoute.RoutineRunner -> {
                                 val dueNow = uiState.habits.filter { item ->
                                     com.daymark.app.domain.HabitStreakEngine.isDueOn(
@@ -865,8 +959,110 @@ fun DayMarkApp(
                     settings = uiState.settings,
                     onSelectColor = viewModel::setAccentColor,
                     onSelectAppearance = viewModel::setAppearanceMode,
+                    onSelectAtmosphere = viewModel::setThemeAtmosphere,
                     onDismiss = { showThemeSheet = false }
                 )
+            }
+            if (showMoodSheet) {
+                DailyMoodPulseSheet(
+                    date = uiState.selectedDate,
+                    existing = uiState.todayCheckIn,
+                    onSave = { m, e, f, r ->
+                        viewModel.saveDailyCheckIn(uiState.selectedDate, m, e, f, r)
+                    },
+                    onDismiss = { showMoodSheet = false }
+                )
+            }
+            AnimatedVisibility(
+                visible = showSpeedDial && currentRoute == ScreenRoute.Home,
+                enter = fadeIn(tween(160)),
+                exit = fadeOut(tween(130))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .clickable { showSpeedDial = false }
+                        .padding(bottom = 104.dp, start = 24.dp, end = 24.dp),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.surfaceOverlay)
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(listOf(colors.specularTop, colors.specularBottom)),
+                                RoundedCornerShape(24.dp)
+                            )
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "QUICK LAUNCH",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp,
+                            color = colors.accent,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            SpeedDialTile(
+                                icon = Icons.Rounded.Add,
+                                label = "New Habit",
+                                tint = colors.accent,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showSpeedDial = false
+                                    navigateTo(ScreenRoute.AddEditHabit(null))
+                                }
+                            )
+                            SpeedDialTile(
+                                icon = Icons.Rounded.AutoAwesome,
+                                label = "Templates",
+                                tint = Color(0xFF42A5F5),
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showSpeedDial = false
+                                    showTemplatesSheet = true
+                                }
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            SpeedDialTile(
+                                icon = Icons.Rounded.PlayArrow,
+                                label = "Routine",
+                                tint = colors.success,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showSpeedDial = false
+                                    navigateTo(ScreenRoute.RoutineRunner("Today's Routine"))
+                                }
+                            )
+                            SpeedDialTile(
+                                icon = Icons.Rounded.WorkspacePremium,
+                                label = "Vault",
+                                tint = Color(0xFFE0B0FF),
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showSpeedDial = false
+                                    navigateTo(ScreenRoute.MasteryVault)
+                                }
+                            )
+                            SpeedDialTile(
+                                icon = Icons.Rounded.Mood,
+                                label = "Mood",
+                                tint = colors.freeze,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showSpeedDial = false
+                                    showMoodSheet = true
+                                }
+                            )
+                        }
+                    }
+                }
             }
             if (showLayoutSheet) {
                 LayoutBottomSheet(
@@ -930,97 +1126,190 @@ fun DayMarkApp(
 }
 
 @Composable
-private fun DayMarkBottomNavBar(
-    activeTab: Int,
-    onSelectTab: (Int) -> Unit,
-    onAddClick: () -> Unit
+private fun SpeedDialTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
-    Row(
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceElevated)
+            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+            .bouncyClick(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DayMarkBottomNavBar(
+    activeTab: Int,
+    hapticsEnabled: Boolean = true,
+    speedDialOpen: Boolean = false,
+    onSelectTab: (Int) -> Unit,
+    onAddClick: () -> Unit,
+    onAddLongClick: () -> Unit = {}
+) {
+    val colors = LocalDayMarkColors.current
+    val haptics = LocalHapticFeedback.current
+    val fabRotation by animateFloatAsState(
+        targetValue = if (speedDialOpen) 45f else 0f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+        label = "fab_rot"
+    )
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.background)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .background(Color.Transparent)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        // 0: Habits
-        Box(
+        Row(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onSelectTab(0) },
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(colors.surfaceOverlay)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(listOf(colors.specularTop, colors.specularBottom)),
+                    shape = RoundedCornerShape(28.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            BottomGridIcon(
-                tint = if (activeTab == 0) colors.accent else colors.textMuted,
-                size = 25.dp
-            )
-        }
+            DockTabButton(
+                label = "Habits",
+                active = activeTab == 0,
+                onClick = {
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectTab(0)
+                }
+            ) {
+                BottomGridIcon(
+                    tint = if (activeTab == 0) colors.accent else colors.textMuted,
+                    size = 21.dp
+                )
+            }
 
-        // 1: Timeline
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onSelectTab(1) },
-            contentAlignment = Alignment.Center
-        ) {
-            BottomTimelineIcon(
+            DockTabButton(
+                label = "Feed",
                 active = activeTab == 1,
-                activeColor = colors.accent,
-                inactiveColor = colors.textMuted,
-                size = 26.dp
-            )
-        }
+                onClick = {
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectTab(1)
+                }
+            ) {
+                BottomTimelineIcon(
+                    active = activeTab == 1,
+                    activeColor = colors.accent,
+                    inactiveColor = colors.textMuted,
+                    size = 22.dp
+                )
+            }
 
-        // Center + button (adds Habit or Challenge)
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (colors.isDark) Color.White else Color(0xFF121212))
-                .clickable(onClick = onAddClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = if (activeTab == 3) "Create Challenge" else "Add Habit",
-                tint = if (colors.isDark) Color.Black else Color.White,
-                modifier = Modifier.size(26.dp)
-            )
-        }
+            // Center glowing + button (Tap = New Habit/Challenge, Hold = Quick Speed-Dial)
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(colors.accent, colors.accent.copy(alpha = 0.82f))
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
+                    .combinedClickable(
+                        onClick = {
+                            if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddClick()
+                        },
+                        onLongClick = {
+                            if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onAddLongClick()
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = if (activeTab == 3) "Create Challenge" else "Add Habit (hold for quick menu)",
+                    tint = colors.onAccent,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .graphicsLayer { rotationZ = fabRotation }
+                )
+            }
 
-        // 2: Friends
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onSelectTab(2) },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Groups,
-                contentDescription = "Friends",
-                tint = if (activeTab == 2) colors.accent else colors.textMuted,
-                modifier = Modifier.size(26.dp)
-            )
-        }
+            DockTabButton(
+                label = "Friends",
+                active = activeTab == 2,
+                onClick = {
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectTab(2)
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Groups,
+                    contentDescription = "Friends",
+                    tint = if (activeTab == 2) colors.accent else colors.textMuted,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
 
-        // 3: Challenges
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onSelectTab(3) },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.EmojiEvents,
-                contentDescription = "Challenges",
-                tint = if (activeTab == 3) colors.accent else colors.textMuted,
-                modifier = Modifier.size(26.dp)
-            )
+            DockTabButton(
+                label = "Compete",
+                active = activeTab == 3,
+                onClick = {
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectTab(3)
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.EmojiEvents,
+                    contentDescription = "Challenges",
+                    tint = if (activeTab == 3) colors.accent else colors.textMuted,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun DockTabButton(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (active) colors.accent.copy(alpha = 0.14f) else Color.Transparent)
+            .bouncyClick(pressedScale = 0.92f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        icon()
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+            color = if (active) colors.accent else colors.textMuted,
+            maxLines = 1
+        )
     }
 }

@@ -49,6 +49,9 @@ data class HabitEntity(
     val cueTrigger: String = "",
     val timerTargetMinutes: Int = 15,
     val quitStartEpochMillis: Long = 0L,
+    val identityStatement: String = "",
+    val microVersion: String = "",
+    val scheduledHour: Int = -1,
     val clientUuid: String = java.util.UUID.randomUUID().toString(),
     val updatedAtMillis: Long = System.currentTimeMillis()
 ) {
@@ -94,7 +97,8 @@ data class HabitLogEntity(
     val note: String = "",
     val updatedAtMillis: Long = System.currentTimeMillis(),
     val isFrozen: Boolean = false,
-    val timerSecondsSpent: Int = 0
+    val timerSecondsSpent: Int = 0,
+    val isMicroWin: Boolean = false
 ) {
     fun completedChecklistIndices(): Set<Int> = runCatching {
         Json.decodeFromString<List<Int>>(completedChecklistJson).toSet()
@@ -105,3 +109,13 @@ data class HabitLogEntity(
             Json.encodeToString(indices.sorted())
     }
 }
+
+@Entity(tableName = "daily_checkins")
+data class DailyCheckInEntity(
+    @PrimaryKey val epochDay: Long,
+    val moodScore: Int = 3,
+    val energyScore: Int = 3,
+    val frictionTag: String = "",
+    val reflection: String = "",
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)

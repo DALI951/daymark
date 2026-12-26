@@ -13,6 +13,7 @@ import com.daymark.app.data.model.AppearanceMode
 import com.daymark.app.data.model.AutoLockTimeout
 import com.daymark.app.data.model.DashboardLayout
 import com.daymark.app.data.model.NotificationStyle
+import com.daymark.app.data.model.ThemeAtmosphere
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -22,6 +23,8 @@ private val Context.dayMarkDataStore: DataStore<Preferences> by preferencesDataS
 data class UserSettings(
     val accentColorHex: Long = 0xFFFFD600L,
     val appearanceMode: AppearanceMode = AppearanceMode.DARK,
+    val themeAtmosphere: ThemeAtmosphere = ThemeAtmosphere.OBSIDIAN,
+    val reducedMotion: Boolean = false,
     val dashboardLayout: DashboardLayout = DashboardLayout.GRID,
     val weekStartDay: Int = 1, // 1=Monday, 7=Sunday, 6=Saturday
     val showAddNoteButton: Boolean = true,
@@ -54,6 +57,8 @@ class UserPreferences(private val context: Context) {
     private object Keys {
         val ACCENT_COLOR = longPreferencesKey("accent_color")
         val APPEARANCE_MODE = stringPreferencesKey("appearance_mode")
+        val THEME_ATMOSPHERE = stringPreferencesKey("theme_atmosphere")
+        val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val DASHBOARD_LAYOUT = stringPreferencesKey("dashboard_layout")
         val WEEK_START_DAY = intPreferencesKey("week_start_day")
         val SHOW_ADD_NOTE = booleanPreferencesKey("show_add_note")
@@ -80,10 +85,19 @@ class UserPreferences(private val context: Context) {
     }
 
     val settingsFlow: Flow<UserSettings> = context.dayMarkDataStore.data.map { p ->
+        val resolvedAppearance = AppearanceMode.entries.firstOrNull { it.name == p[Keys.APPEARANCE_MODE] }
+            ?: AppearanceMode.DARK
+        val resolvedAtmosphere = ThemeAtmosphere.entries.firstOrNull { it.name == p[Keys.THEME_ATMOSPHERE] }
+            ?: when (resolvedAppearance) {
+                AppearanceMode.LIGHT -> ThemeAtmosphere.SWISS_PAPER
+                AppearanceMode.SYSTEM -> ThemeAtmosphere.SYSTEM
+                AppearanceMode.DARK -> ThemeAtmosphere.OBSIDIAN
+            }
         UserSettings(
             accentColorHex = p[Keys.ACCENT_COLOR] ?: 0xFFFFD600L,
-            appearanceMode = AppearanceMode.entries.firstOrNull { it.name == p[Keys.APPEARANCE_MODE] }
-                ?: AppearanceMode.DARK,
+            appearanceMode = resolvedAppearance,
+            themeAtmosphere = resolvedAtmosphere,
+            reducedMotion = p[Keys.REDUCED_MOTION] ?: false,
             dashboardLayout = DashboardLayout.entries.firstOrNull { it.name == p[Keys.DASHBOARD_LAYOUT] }
                 ?: DashboardLayout.GRID,
             weekStartDay = p[Keys.WEEK_START_DAY] ?: 1,
@@ -120,7 +134,29 @@ class UserPreferences(private val context: Context) {
     }
 
     suspend fun setAppearanceMode(mode: AppearanceMode) {
-        context.dayMarkDataStore.edit { it[Keys.APPEARANCE_MODE] = mode.name }
+        context.dayMarkDataStore.edit {
+            it[Keys.APPEARANCE_MODE] = mode.name
+            it[Keys.THEME_ATMOSPHERE] = when (mode) {
+                AppearanceMode.LIGHT -> ThemeAtmosphere.SWISS_PAPER.name
+                AppearanceMode.SYSTEM -> ThemeAtmosphere.SYSTEM.name
+                AppearanceMode.DARK -> ThemeAtmosphere.OBSIDIAN.name
+            }
+        }
+    }
+
+    suspend fun setThemeAtmosphere(atmosphere: ThemeAtmosphere) {
+        context.dayMarkDataStore.edit {
+            it[Keys.THEME_ATMOSPHERE] = atmosphere.name
+            it[Keys.APPEARANCE_MODE] = when {
+                atmosphere.isSystemAuto -> AppearanceMode.SYSTEM.name
+                atmosphere.isDark -> AppearanceMode.DARK.name
+                else -> AppearanceMode.LIGHT.name
+            }
+        }
+    }
+
+    suspend fun setReducedMotion(enabled: Boolean) {
+        context.dayMarkDataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
     }
 
     suspend fun setDashboardLayout(layout: DashboardLayout) {

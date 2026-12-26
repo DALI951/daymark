@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GridView
@@ -63,8 +64,10 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Unarchive
@@ -117,6 +120,7 @@ import com.daymark.app.data.model.CategoryEntity
 import com.daymark.app.data.model.DashboardLayout
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.NotificationStyle
+import com.daymark.app.data.model.ThemeAtmosphere
 import com.daymark.app.data.prefs.UserSettings
 import com.daymark.app.data.remote.UserDto
 import com.daymark.app.security.AppLockManager
@@ -147,6 +151,7 @@ fun SettingsScreen(
     onDeleteAccount: () -> Unit,
     onOpenShareProgress: () -> Unit,
     onOpenWrapped: () -> Unit = {},
+    onOpenMasteryVault: () -> Unit = {},
     onOpenGuideHub: () -> Unit = {},
     onOpenFeedbackRoadmap: () -> Unit = {},
     onOpenThemeSheet: () -> Unit,
@@ -283,6 +288,8 @@ fun SettingsScreen(
                 SettingsRow(Icons.Rounded.Share, "Share Progress", onClick = onOpenShareProgress)
                 SettingsDivider()
                 SettingsRow(Icons.Rounded.AutoAwesome, "Weekly & Monthly Wrapped", onClick = onOpenWrapped)
+                SettingsDivider()
+                SettingsRow(Icons.Rounded.EmojiEvents, "Mastery & Identity Vault", onClick = onOpenMasteryVault)
                 SettingsDivider()
                 SettingsRow(Icons.Rounded.HelpOutline, "How to Use DayMark", onClick = onOpenGuideHub)
                 SettingsDivider()
@@ -559,6 +566,7 @@ fun ThemeBottomSheet(
     settings: UserSettings,
     onSelectColor: (Long) -> Unit,
     onSelectAppearance: (AppearanceMode) -> Unit,
+    onSelectAtmosphere: (ThemeAtmosphere) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = LocalDayMarkColors.current
@@ -567,25 +575,30 @@ fun ThemeBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = if (colors.isDark) Color.Black else colors.surface
+        containerColor = colors.surface
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
+        ) {
             Text(
-                text = "Theme",
+                text = "Studio Theme",
                 fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
             Text(
-                text = "Color",
-                fontSize = 14.sp,
+                text = "Accent Color",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
                 color = colors.textSecondary,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             Column(
                 modifier = Modifier
@@ -622,60 +635,90 @@ fun ThemeBottomSheet(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
             Text(
-                text = "Appearance",
-                fontSize = 14.sp,
+                text = "Atmosphere (6 Curated Presets)",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
                 color = colors.textSecondary,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val options = listOf(
-                    Triple(AppearanceMode.SYSTEM, "System", Icons.Rounded.WbTwilight),
-                    Triple(AppearanceMode.LIGHT, "Light", Icons.Rounded.LightMode),
-                    Triple(AppearanceMode.DARK, "Dark", Icons.Rounded.DarkMode)
-                )
-                options.forEach { (mode, label, icon) ->
-                    val sel = settings.appearanceMode == mode
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(114.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (sel) colors.accent.copy(alpha = 0.14f) else colors.surface)
-                            .border(
-                                width = if (sel) 1.8.dp else 1.dp,
-                                color = if (sel) colors.accent else colors.border,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable { onSelectAppearance(mode) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                ThemeAtmosphere.entries.chunked(2).forEach { pair ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            icon,
-                            contentDescription = label,
-                            tint = if (sel) colors.accent else colors.textSecondary,
-                            modifier = Modifier.size(30.dp)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            label,
-                            fontSize = 15.sp,
-                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                            color = if (sel) colors.textPrimary else colors.textSecondary
-                        )
+                        pair.forEach { preset ->
+                            val sel = settings.themeAtmosphere == preset
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (sel) colors.accent.copy(alpha = 0.14f) else colors.surfaceElevated)
+                                    .border(
+                                        width = if (sel) 1.8.dp else 1.dp,
+                                        color = if (sel) colors.accent else colors.border,
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .clickable {
+                                        onSelectAtmosphere(preset)
+                                        if (preset.isSystemAuto) onSelectAppearance(AppearanceMode.SYSTEM)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(preset.previewBgHex))
+                                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.BottomEnd
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(4.dp)
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(preset.previewSurfaceHex))
+                                            .border(1.dp, colors.accent, CircleShape)
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = preset.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = preset.subtitle,
+                                        fontSize = 10.5.sp,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(28.dp))
         }
     }
 }
@@ -717,7 +760,8 @@ fun LayoutBottomSheet(
             val icons = mapOf(
                 DashboardLayout.GRID to Icons.Rounded.GridView,
                 DashboardLayout.LIST to Icons.Rounded.ViewStream,
-                DashboardLayout.AGENDA to Icons.Rounded.ViewAgenda
+                DashboardLayout.AGENDA to Icons.Rounded.ViewAgenda,
+                DashboardLayout.TIMELINE to Icons.Rounded.Schedule
             )
             DashboardLayout.entries.forEach { layout ->
                 val active = layout == currentLayout
@@ -1134,6 +1178,7 @@ fun GeneralSettingsScreen(
     onConfettiChange: (Boolean) -> Unit,
     onSoundChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
+    onReducedMotionChange: (Boolean) -> Unit = {},
     onStreakSaverChange: (Boolean) -> Unit,
     onStreakSaverTimeChange: (Int, Int) -> Unit,
     onRequestNotificationPermission: (openSettingsIfBlocked: Boolean, onGranted: (() -> Unit)?) -> Unit,
@@ -1219,6 +1264,8 @@ fun GeneralSettingsScreen(
             GeneralSwitchRow(Icons.AutoMirrored.Rounded.VolumeUp, "Achievement Sound", settings.soundEnabled, onSoundChange)
             HorizontalDivider(color = Color(0xFF141414))
             GeneralSwitchRow(Icons.Rounded.Vibration, "Haptic Feedback", settings.hapticsEnabled, onHapticsChange)
+            HorizontalDivider(color = Color(0xFF141414))
+            GeneralSwitchRow(Icons.Rounded.SlowMotionVideo, "Reduced Motion", settings.reducedMotion, onReducedMotionChange)
             HorizontalDivider(color = Color(0xFF141414))
             GeneralSwitchRow(Icons.Rounded.NotificationsActive, "Streak Saver Alert", settings.streakSaverEnabled, onStreakSaverChange)
             if (settings.streakSaverEnabled) {
