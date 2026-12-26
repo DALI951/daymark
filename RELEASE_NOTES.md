@@ -1,4 +1,4 @@
-## Percentage Progress Fill for Checklist Habits (Web & Android)
-- **Proportional Check-Circle Progress Ring**: Checklist, count, and timer habits now fill the check circle ring proportionally to how much you've completed (e.g., 3/8 checked fills 38% of the ring) instead of all-or-nothing.
-- **Day Progress Ring Ribbon**: Daily progress rings at the top now count fractional completion across checklist and count habits so every step you check off visibly fills today's circle.
-- **Heatmap Shading & Percentage Labels**: Heatmap cells shade proportionally for partially completed days, checklist cards display completion percentages (e.g., `3/8 (38%)`), and the web app Habit Score and PC sidebar progress bar reflect fractional progress.
+## Social Media Detox Screen Time Fix
+- **Accurate Per-Activity Usage Tracking**: Fixed a bug where delayed `ACTIVITY_STOPPED` events from previous screens inside Instagram or TikTok stopped tracking the active session, and merged overlapping activity intervals so time is never double-counted.
+- **No More Phantom / Yesterday Data**: Removed the rolling `INTERVAL_DAILY` fallback that could pull yesterday's screen time into today when today's usage was `0m`, and closed open sessions on screen-off (`SCREEN_NON_INTERACTIVE`), lock screen (`KEYGUARD_SHOWN`), device shutdown, or app switch.
+- **Exact Midnight & Epoch-Day Alignment**: Added a 12-hour pre-midnight lookback clamped strictly to `[00:00, endOfWindow]` and aligned all live and background sync reads to the server's exact `epochDay`.
