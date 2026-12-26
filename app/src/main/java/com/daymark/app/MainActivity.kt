@@ -17,6 +17,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.daymark.app.reminders.HabitReminderScheduler
 import com.daymark.app.security.AppLockManager
+import com.daymark.app.system.DayMarkQuickTileService
 import com.daymark.app.ui.DayMarkApp
 import com.daymark.app.ui.DayMarkViewModel
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +111,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {
+        if (intent?.action == DayMarkQuickTileService.ACTION_SHORTCUT) {
+            val route = intent.getStringExtra(DayMarkQuickTileService.EXTRA_SHORTCUT_ROUTE)
+            viewModel.dispatchShortcutAction(route)
+            return
+        }
         val data = intent?.data ?: return
         val segments = data.pathSegments.filter { it.isNotBlank() }
 

@@ -126,6 +126,8 @@ fun AddEditHabitScreen(
     var timerTargetMinutes by remember(existingHabit) { mutableIntStateOf(existingHabit?.timerTargetMinutes ?: 15) }
     var timeOfDay by remember(existingHabit) { mutableStateOf(existingHabit?.timeOfDayEnum() ?: TimeOfDay.ANYTIME) }
     var cueTrigger by remember(existingHabit) { mutableStateOf(existingHabit?.cueTrigger.orEmpty()) }
+    var identityStatement by remember(existingHabit) { mutableStateOf(existingHabit?.identityStatement.orEmpty()) }
+    var microVersion by remember(existingHabit) { mutableStateOf(existingHabit?.microVersion.orEmpty()) }
     val checklistItems = remember(existingHabit) {
         mutableStateListOf<String>().apply {
             val existing = existingHabit?.checklistItems().orEmpty()
@@ -218,6 +220,8 @@ fun AddEditHabitScreen(
             showStreaksOnTimeline = showStreaksOnTimeline,
             timeOfDay = timeOfDay.name,
             cueTrigger = cueTrigger.trim(),
+            identityStatement = identityStatement.trim(),
+            microVersion = microVersion.trim(),
             timerTargetMinutes = timerTargetMinutes.coerceIn(1, 180),
             quitStartEpochMillis = quitStart
         )
@@ -798,6 +802,40 @@ fun AddEditHabitScreen(
                     value = cueTrigger,
                     onValueChange = { cueTrigger = it },
                     placeholder = { Text("Habit Cue (e.g. After morning coffee)", color = colors.textSecondary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceElevated,
+                        unfocusedContainerColor = colors.surfaceElevated,
+                        focusedBorderColor = selectedColor,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = identityStatement,
+                    onValueChange = { if (it.length <= 120) identityStatement = it },
+                    placeholder = { Text("Identity (e.g. I am becoming someone who reads daily)", color = colors.textSecondary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceElevated,
+                        unfocusedContainerColor = colors.surfaceElevated,
+                        focusedBorderColor = selectedColor,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = microVersion,
+                    onValueChange = { if (it.length <= 90) microVersion = it },
+                    placeholder = { Text("2-Min Micro-Win fallback (e.g. Read 2 pages on tough days)", color = colors.textSecondary) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(

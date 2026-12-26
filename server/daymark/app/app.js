@@ -137,11 +137,25 @@
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
     applyPrefs();
   }
+  const STUDIO_THEMES = [
+    { id: 'obsidian', label: 'Obsidian Gold', sub: 'Luminous OLED dark', bg: '#050507', surf: '#111216' },
+    { id: 'light', label: 'Swiss Paper', sub: 'Warm editorial light', bg: '#f6f4ef', surf: '#ffffff' },
+    { id: 'midnight', label: 'Midnight Slate', sub: 'Deep sapphire night', bg: '#070b14', surf: '#101726' },
+    { id: 'forest', label: 'Forest Sanctuary', sub: 'Calm emerald dark', bg: '#06100c', surf: '#0e1c16' },
+    { id: 'amber', label: 'Warm Espresso', sub: 'Cozy amber dark', bg: '#0c0907', surf: '#17120e' },
+    { id: 'monochrome', label: 'Monochrome Pro', sub: 'Pure pitch black', bg: '#000000', surf: '#0f0f0f' },
+  ];
+
   function applyPrefs() {
-    document.documentElement.setAttribute('data-theme', prefs.theme === 'light' ? 'light' : 'dark');
+    const validIds = STUDIO_THEMES.map((t) => t.id);
+    const th = prefs.theme === 'dark' ? 'obsidian' : (validIds.includes(prefs.theme) ? prefs.theme : 'obsidian');
+    document.documentElement.setAttribute('data-theme', th);
     const acc = hexCss(prefs.accentHex || 0xFFFFD600);
     document.documentElement.style.setProperty('--accent', acc);
     document.documentElement.style.setProperty('--on-accent', contrastOnHex(acc));
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    const preset = STUDIO_THEMES.find((t) => t.id === th);
+    if (metaTheme && preset) metaTheme.setAttribute('content', preset.bg);
   }
 
   const $ = (id) => document.getElementById(id);
@@ -2284,13 +2298,18 @@
 
   if ($('stRowTheme')) {
     $('stRowTheme').addEventListener('click', () => {
-      let chosenTheme = prefs.theme;
+      let chosenTheme = prefs.theme === 'dark' ? 'obsidian' : (prefs.theme || 'obsidian');
       let chosenAccent = prefs.accentHex;
       openModal(`
-        <h3 style="margin:0 0 10px;">Theme &amp; Accent Color</h3>
-        <div class="seg-tabs" id="thModeTabs">
-          <button type="button" class="seg-btn ${chosenTheme !== 'light' ? 'active' : ''}" data-th="dark">Dark (OLED)</button>
-          <button type="button" class="seg-btn ${chosenTheme === 'light' ? 'active' : ''}" data-th="light">Light</button>
+        <h3 style="margin:0 0 6px;">Studio Theme &amp; Accent</h3>
+        <div class="muted small">6 curated atmospheres synced with DayMark Android</div>
+        <div class="theme-preset-grid" id="thPresetGrid">
+          ${STUDIO_THEMES.map((t) => `
+            <button type="button" class="theme-preset-card ${chosenTheme === t.id ? 'active' : ''}" data-th="${t.id}">
+              <span class="theme-preset-swatch" style="background:${t.bg};--swatch-surface:${t.surf};"></span>
+              <span class="theme-preset-meta"><strong>${t.label}</strong><small>${t.sub}</small></span>
+            </button>
+          `).join('')}
         </div>
         <label style="margin-top:16px;">Accent Color
           <div class="swatch-row" id="thSwatches">
@@ -2302,11 +2321,11 @@
           <button type="button" class="btn btn-primary" style="flex:1;margin:0;" id="thSave">Apply</button>
         </div>
       `);
-      $('thModeTabs').addEventListener('click', (e) => {
+      $('thPresetGrid').addEventListener('click', (e) => {
         const b = e.target.closest('[data-th]');
         if (!b) return;
         chosenTheme = b.dataset.th;
-        $('thModeTabs').querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('active', x === b));
+        $('thPresetGrid').querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('active', x === b));
       });
       $('thSwatches').addEventListener('click', (e) => {
         const s = e.target.closest('.swatch');
@@ -2322,7 +2341,7 @@
         renderSettings();
         renderHabits();
         closeModal();
-        toast('Theme updated');
+        toast('Studio theme applied');
       };
     });
   }
@@ -2472,6 +2491,263 @@
       };
     });
   }
+
+  // --- FOCUS POMODORO STUDIO + OFFLINE WEB AUDIO SOUNDSCAPE ---
+  const focusStudio = {
+    remainingSec: 25 * 60,
+    running: false,
+    intervalId: null,
+    audioCtx: null,
+    audioNode: null,
+    soundMode: 'off',
+    stopAudio() {
+      try { if (this.audioNode) this.audioNode.disconnect(); } catch {}
+      try { if (this.audioCtx) this.audioCtx.close(); } catch {}
+      this.audioNode = null;
+      this.audioCtx = null;
+    },
+    startAudio(mode) {
+      this.stopAudio();
+      if (!mode || mode === 'off' || !this.running) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      try {
+        const ctx = new AudioCtx();
+        const gain = ctx.createGain();
+        gain.gain.value = 0.14;
+        gain.connect(ctx.destination);
+        if (mode === 'hum') {
+          const o1 = ctx.createOscillator();
+          const o2 = ctx.createOscillator();
+          o1.frequency.value = 160;
+          o2.frequency.value = 200;
+          o1.connect(gain);
+          o2.connect(gain);
+          o1.start();
+          o2.start();
+          this.audioNode = gain;
+        } else {
+          const bufLen = ctx.sampleRate * 2;
+          const buffer = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          let last = 0;
+          for (let i = 0; i < bufLen; i++) {
+            const w = Math.random() * 2 - 1;
+            if (mode === 'brown') {
+              last = Math.max(-1, Math.min(1, last + 0.028 * w));
+              data[i] = last * 0.65;
+            } else {
+              last = last * 0.72 + w * 0.28;
+              data[i] = last * 0.45;
+            }
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.loop = true;
+          src.connect(gain);
+          src.start();
+          this.audioNode = gain;
+        }
+        this.audioCtx = ctx;
+      } catch { /* ignore autoplay restriction */ }
+    },
+    render() {
+      const m = String(Math.floor(this.remainingSec / 60)).padStart(2, '0');
+      const s = String(this.remainingSec % 60).padStart(2, '0');
+      if ($('focusMiniTime')) $('focusMiniTime').textContent = `${m}:${s}`;
+      if ($('focusPlayPauseBtn')) $('focusPlayPauseBtn').textContent = this.running ? 'Pause' : 'Start';
+      if ($('focusPulseDot')) $('focusPulseDot').classList.toggle('live', this.running);
+    },
+    open(title = 'Focus Studio', mins = 25) {
+      if (!this.running && this.remainingSec <= 0) this.remainingSec = mins * 60;
+      if ($('focusMiniTitle')) $('focusMiniTitle').textContent = title;
+      if ($('focusMiniBar')) $('focusMiniBar').classList.remove('hidden');
+      this.render();
+    },
+    toggle() {
+      if (this.running) {
+        this.running = false;
+        clearInterval(this.intervalId);
+        this.intervalId = null;
+        this.stopAudio();
+      } else {
+        if (this.remainingSec <= 0) this.remainingSec = 25 * 60;
+        this.running = true;
+        this.startAudio(this.soundMode);
+        this.intervalId = setInterval(() => {
+          this.remainingSec = Math.max(0, this.remainingSec - 1);
+          this.render();
+          if (this.remainingSec === 0) {
+            this.running = false;
+            clearInterval(this.intervalId);
+            this.intervalId = null;
+            this.stopAudio();
+            this.render();
+            toast('Focus session complete!');
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              new Notification('DayMark Focus Complete', { body: 'Awesome focus block! Time to check in.' });
+            }
+          }
+        }, 1000);
+      }
+      this.render();
+    },
+    stopAndClose() {
+      this.running = false;
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+      this.stopAudio();
+      this.remainingSec = 25 * 60;
+      if ($('focusMiniBar')) $('focusMiniBar').classList.add('hidden');
+      this.render();
+    }
+  };
+
+  if ($('btnFocusTop')) $('btnFocusTop').addEventListener('click', () => focusStudio.open('Focus Studio', 25));
+  if ($('focusPlayPauseBtn')) $('focusPlayPauseBtn').addEventListener('click', () => focusStudio.toggle());
+  if ($('focusPlus5Btn')) $('focusPlus5Btn').addEventListener('click', () => { focusStudio.remainingSec += 300; focusStudio.render(); });
+  if ($('focusStopBtn')) $('focusStopBtn').addEventListener('click', () => focusStudio.stopAndClose());
+  if ($('focusSoundSelect')) {
+    $('focusSoundSelect').addEventListener('change', (e) => {
+      focusStudio.soundMode = e.target.value;
+      if (focusStudio.running) focusStudio.startAudio(focusStudio.soundMode);
+    });
+  }
+
+  // --- CTRL+K / CMD+K COMMAND PALETTE ---
+  let cmdSelectedIdx = 0;
+  let cmdFiltered = [];
+
+  function buildCommandItems(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const actions = [];
+    for (const h of habits) {
+      actions.push({
+        title: `Toggle: ${h.title}`,
+        tag: 'Habit',
+        color: hexCss(h.colorHex),
+        run: () => {
+          const btn = document.querySelector(`.habit-card[data-uuid="${CSS.escape(h.clientUuid)}"] .check-btn`);
+          if (btn) btn.click();
+          else toast(`Open Habits tab to check in "${h.title}"`);
+        }
+      });
+    }
+    actions.push(
+      { title: 'New Habit', tag: 'Create', color: 'var(--accent)', run: () => $('btnSidebarAdd')?.click() || $('btnBottomAdd')?.click() },
+      { title: 'Start 25m Focus Studio Pomodoro', tag: 'Focus', color: '#4fc3f7', run: () => { focusStudio.open('Deep Focus', 25); if (!focusStudio.running) focusStudio.toggle(); } },
+      { title: 'Sync All Devices Now', tag: 'Sync', color: '#4ade80', run: () => $('btnSync')?.click() },
+      { title: 'Go to Habits', tag: 'Tab', color: 'var(--accent)', run: () => document.querySelector('[data-tab="habits"]')?.click() },
+      { title: 'Go to Timeline', tag: 'Tab', color: 'var(--accent)', run: () => document.querySelector('[data-tab="timeline"]')?.click() },
+      { title: 'Go to Friends', tag: 'Tab', color: 'var(--accent)', run: () => document.querySelector('[data-tab="friends"]')?.click() },
+      { title: 'Go to Challenges', tag: 'Tab', color: 'var(--accent)', run: () => document.querySelector('[data-tab="challenges"]')?.click() },
+      { title: 'Go to Settings', tag: 'Tab', color: 'var(--accent)', run: () => $('btnSettings')?.click() }
+    );
+    for (const th of STUDIO_THEMES) {
+      actions.push({
+        title: `Theme: ${th.label}`,
+        tag: 'Atmosphere',
+        color: th.bg === '#f6f4ef' ? '#e5e0d4' : th.surf,
+        run: () => {
+          prefs.theme = th.id;
+          savePrefs();
+          renderSettings();
+          toast(`Theme: ${th.label}`);
+        }
+      });
+    }
+    return q ? actions.filter((a) => a.title.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q)) : actions.slice(0, 14);
+  }
+
+  function renderCmdList() {
+    const list = $('cmdList');
+    if (!list) return;
+    if (!cmdFiltered.length) {
+      list.innerHTML = '<div class="muted small" style="padding:16px;text-align:center;">No matching commands</div>';
+      return;
+    }
+    cmdSelectedIdx = Math.max(0, Math.min(cmdSelectedIdx, cmdFiltered.length - 1));
+    list.innerHTML = cmdFiltered.map((item, idx) => `
+      <button type="button" class="cmd-item ${idx === cmdSelectedIdx ? 'selected' : ''}" data-cmd-idx="${idx}">
+        <span class="cmd-item-left">
+          <span class="cmd-dot" style="background:${item.color};"></span>
+          <span class="cmd-item-title">${esc(item.title)}</span>
+        </span>
+        <span class="cmd-item-tag">${esc(item.tag)}</span>
+      </button>
+    `).join('');
+  }
+
+  function openCmdPalette() {
+    if (!$('cmdPaletteBackdrop')) return;
+    $('cmdPaletteBackdrop').classList.remove('hidden');
+    if ($('cmdSearchInput')) {
+      $('cmdSearchInput').value = '';
+      $('cmdSearchInput').focus();
+    }
+    cmdSelectedIdx = 0;
+    cmdFiltered = buildCommandItems('');
+    renderCmdList();
+  }
+
+  function closeCmdPalette() {
+    if ($('cmdPaletteBackdrop')) $('cmdPaletteBackdrop').classList.add('hidden');
+  }
+
+  if ($('btnSidebarCmd')) $('btnSidebarCmd').addEventListener('click', openCmdPalette);
+  if ($('btnCmdTop')) $('btnCmdTop').addEventListener('click', openCmdPalette);
+  if ($('cmdPaletteBackdrop')) {
+    $('cmdPaletteBackdrop').addEventListener('click', (e) => {
+      if (e.target === $('cmdPaletteBackdrop')) closeCmdPalette();
+    });
+  }
+  if ($('cmdSearchInput')) {
+    $('cmdSearchInput').addEventListener('input', (e) => {
+      cmdSelectedIdx = 0;
+      cmdFiltered = buildCommandItems(e.target.value);
+      renderCmdList();
+    });
+    $('cmdSearchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        cmdSelectedIdx = (cmdSelectedIdx + 1) % Math.max(1, cmdFiltered.length);
+        renderCmdList();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        cmdSelectedIdx = (cmdSelectedIdx - 1 + Math.max(1, cmdFiltered.length)) % Math.max(1, cmdFiltered.length);
+        renderCmdList();
+      } else if (e.key === 'Enter' && cmdFiltered[cmdSelectedIdx]) {
+        e.preventDefault();
+        const chosen = cmdFiltered[cmdSelectedIdx];
+        closeCmdPalette();
+        chosen.run();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCmdPalette();
+      }
+    });
+  }
+  if ($('cmdList')) {
+    $('cmdList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cmd-idx]');
+      if (!btn) return;
+      const item = cmdFiltered[Number(btn.dataset.cmdIdx)];
+      if (item) {
+        closeCmdPalette();
+        item.run();
+      }
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if ($('cmdPaletteBackdrop')?.classList.contains('hidden')) openCmdPalette();
+      else closeCmdPalette();
+    } else if (e.key === 'Escape' && !$('cmdPaletteBackdrop')?.classList.contains('hidden')) {
+      closeCmdPalette();
+    }
+  });
 
   // --- BOOTSTRAP ---
   (async function init() {

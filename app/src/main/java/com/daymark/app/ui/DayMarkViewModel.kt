@@ -1258,7 +1258,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
     fun toggleMicroWin(habit: HabitEntity, date: LocalDate) {
         viewModelScope.launch {
             val (activated, msg) = repository.toggleMicroWin(habit, date)
-            if (activated) playCompletionSoundIfEnabled()
+            if (activated) triggerCelebration()
             notifyUser(msg)
             triggerBackgroundSync()
         }

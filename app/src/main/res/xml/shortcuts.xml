@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_habit"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_new_habit"
+        android:shortcutLongLabel="@string/shortcut_new_habit_long">
+        <intent
+            android:action="com.daymark.app.ACTION_SHORTCUT"
+            android:targetPackage="com.daymark.app"
+            android:targetClass="com.daymark.app.MainActivity">
+            <extra android:name="shortcut_route" android:value="new_habit" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="start_routine"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_routine"
+        android:shortcutLongLabel="@string/shortcut_routine_long">
+        <intent
+            android:action="com.daymark.app.ACTION_SHORTCUT"
+            android:targetPackage="com.daymark.app"
+            android:targetClass="com.daymark.app.MainActivity">
+            <extra android:name="shortcut_route" android:value="routine" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="focus_studio"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_focus"
+        android:shortcutLongLabel="@string/shortcut_focus_long">
+        <intent
+            android:action="com.daymark.app.ACTION_SHORTCUT"
+            android:targetPackage="com.daymark.app"
+            android:targetClass="com.daymark.app.MainActivity">
+            <extra android:name="shortcut_route" android:value="focus" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="mastery_vault"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_vault"
+        android:shortcutLongLabel="@string/shortcut_vault_long">
+        <intent
+            android:action="com.daymark.app.ACTION_SHORTCUT"
+            android:targetPackage="com.daymark.app"
+            android:targetClass="com.daymark.app.MainActivity">
+            <extra android:name="shortcut_route" android:value="vault" />
+        </intent>
+    </shortcut>
+</shortcuts>

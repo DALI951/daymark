@@ -55,12 +55,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.daymark.app.data.model.DailyCheckInEntity
+import com.daymark.app.data.model.HabitLogEntity
 import com.daymark.app.domain.HabitCorrelation
 import com.daymark.app.domain.HabitStreakEngine
 import com.daymark.app.domain.SmartInsights
 import com.daymark.app.ui.DayMarkUiState
 import com.daymark.app.ui.HabitWithDetails
 import com.daymark.app.ui.theme.LocalDayMarkColors
+import com.daymark.app.ui.theme.studioCardSurface
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
@@ -229,6 +232,16 @@ fun HabitScoreScreen(
                 if (insights.topCorrelations.isNotEmpty()) {
                     item {
                         HabitCorrelationsCard(correlations = insights.topCorrelations)
+                    }
+                }
+
+                if (uiState.dailyCheckIns.isNotEmpty()) {
+                    item {
+                        MoodEnergyInsightCard(
+                            checkIns = uiState.dailyCheckIns,
+                            habits = habits,
+                            allLogs = uiState.allLogs
+                        )
                     }
                 }
 
@@ -687,4 +700,104 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTaperedNeedle(
     }
     drawPath(path, color)
     drawCircle(color, radius = baseRadius, center = center)
+}
+
+@Composable
+private fun MoodEnergyInsightCard(
+    checkIns: List<DailyCheckInEntity>,
+    habits: List<HabitWithDetails>,
+    allLogs: List<HabitLogEntity>
+) {
+    val colors = LocalDayMarkColors.current
+    val recent = remember(checkIns) { checkIns.take(30) }
+    val avgMood = remember(recent) { recent.map { it.moodScore }.average() }
+    val avgEnergy = remember(recent) { recent.map { it.energyScore }.average() }
+    val topFriction = remember(recent) {
+        recent.map { it.frictionTag }.filter { it.isNotBlank() && it != "Smooth Day" }
+            .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+    }
+    val highCompletionMoodLift = remember(recent, habits, allLogs) {
+        if (recent.size < 2 || habits.isEmpty()) null
+        else {
+            val doneByDay = allLogs.filter { it.isCompleted || it.isMicroWin }.groupBy { it.epochDay }
+            val highDays = recent.filter { ci ->
+                val doneCount = doneByDay[ci.epochDay]?.size ?: 0
+                doneCount.toFloat() / habits.size.coerceAtLeast(1) >= 0.7f
+            }
+            val lowDays = recent.filterNot { it in highDays }
+            if (highDays.isNotEmpty() && lowDays.isNotEmpty()) {
+                val lift = highDays.map { it.moodScore }.average() - lowDays.map { it.moodScore }.average()
+                lift
+            } else null
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .studioCardSurface(cornerRadius = 20.dp, highlightColor = colors.freeze, isActiveGlow = true)
+            .padding(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Mood & Energy Pulse", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Text("${recent.size}d logged", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.freeze)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surfaceElevated)
+                        .padding(12.dp)
+                ) {
+                    Text("AVG MOOD", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = colors.textSecondary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = String.format(Locale.US, "%.1f / 5", avgMood),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.accent
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surfaceElevated)
+                        .padding(12.dp)
+                ) {
+                    Text("AVG ENERGY", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = colors.textSecondary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = String.format(Locale.US, "%.1f / 5", avgEnergy),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.freeze
+                    )
+                }
+            }
+            if (highCompletionMoodLift != null && highCompletionMoodLift > 0.15) {
+                Text(
+                    text = String.format(Locale.US, "On days you finish 70%%+ of your habits, your mood averages +%.1f higher.", highCompletionMoodLift),
+                    fontSize = 12.5.sp,
+                    color = colors.textPrimary
+                )
+            }
+            if (!topFriction.isNullOrBlank()) {
+                Text(
+                    text = "Top skip friction: $topFriction · Try setting a 2-min Micro-Win fallback.",
+                    fontSize = 12.sp,
+                    color = colors.textSecondary
+                )
+            }
+        }
+    }
 }

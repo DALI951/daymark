@@ -5,9 +5,13 @@ import com.daymark.app.data.model.CategoryEntity
 import com.daymark.app.data.model.FrequencyType
 import com.daymark.app.data.model.HabitEntity
 import com.daymark.app.data.model.HabitLogEntity
+import com.daymark.app.data.model.MasteryTier
 import com.daymark.app.data.model.PeriodUnit
+import com.daymark.app.data.model.ThemeAtmosphere
 import com.daymark.app.data.model.TimeOfDay
 import com.daymark.app.data.model.TrackingType
+import com.daymark.app.ui.components.computeHabitGridSpec
+import com.daymark.app.ui.components.resolveHeatmapTapDate
 import com.daymark.app.domain.HabitStreakEngine
 import com.daymark.app.domain.TimelineEventKind
 import com.daymark.app.reminders.ReminderCascadeEngine
@@ -16,6 +20,7 @@ import com.daymark.app.update.ReleaseNotesParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
@@ -393,5 +398,62 @@ class DayMarkCoreUnitTest {
         assertEquals(LocalDate.of(2026, 12, 18), next!!.targetDate)
         assertEquals(-60, next.offsetMinutes)
         assertEquals(LocalDateTime.of(2026, 12, 18, 17, 0), next.triggerDateTime)
+    }
+
+    @Test
+    fun microWinProtectsStreakAndMarksTodayFulfilled() {
+        val today = LocalDate.of(2026, 12, 26)
+        val habit = HabitEntity(
+            id = 88L,
+            title = "Read 20 pages",
+            microVersion = "Read 2 pages",
+            createdDateEpochDay = today.minusDays(5).toEpochDay()
+        )
+        val logs = listOf(
+            HabitLogEntity(88L, today.minusDays(3).toEpochDay(), 1, true),
+            HabitLogEntity(88L, today.minusDays(2).toEpochDay(), 1, true),
+            HabitLogEntity(88L, today.minusDays(1).toEpochDay(), 0, false, isMicroWin = true),
+            HabitLogEntity(88L, today.toEpochDay(), 1, true)
+        )
+        val stats = HabitStreakEngine.computeStats(habit, logs, today)
+        assertEquals(3, stats.currentStreak)
+        assertEquals(3, stats.bestStreak)
+        assertFalse(HabitStreakEngine.isDueOn(habit, logs, today.minusDays(1)))
+        assertTrue(HabitStreakEngine.isVisibleForDay(habit, logs, today.minusDays(1)))
+    }
+
+    @Test
+    fun masteryTiersAndHeatmapTapHitTestWorkAccurately() {
+        assertNull(MasteryTier.forBestStreak(0))
+        assertEquals(MasteryTier.BRONZE, MasteryTier.forBestStreak(10))
+        assertEquals(MasteryTier.GOLD, MasteryTier.forBestStreak(70))
+        assertEquals(MasteryTier.OBSIDIAN, MasteryTier.forBestStreak(400))
+        assertEquals(MasteryTier.SILVER, MasteryTier.nextTier(10))
+        assertEquals(7, ThemeAtmosphere.entries.size)
+
+        val today = LocalDate.of(2026, 12, 26)
+        val spec = computeHabitGridSpec(today = today, yearMode = true, displayYear = 2026)
+        val jan1Offset = (LocalDate.of(2026, 1, 1).dayOfWeek.value % 7)
+        val hit = resolveHeatmapTapDate(
+            spec = spec,
+            tapX = 2f,
+            tapY = jan1Offset * 14f + 2f,
+            cellPx = 11f,
+            gapPx = 3f,
+            today = today
+        )
+        assertEquals(LocalDate.of(2026, 1, 1), hit)
+        // Future date Dec 31, 2026 must return null
+        val dec31Col = ((LocalDate.of(2026, 12, 31).toEpochDay() - spec.startDate.toEpochDay()) / 7L).toInt()
+        val dec31Row = (LocalDate.of(2026, 12, 31).dayOfWeek.value % 7)
+        val futureHit = resolveHeatmapTapDate(
+            spec = spec,
+            tapX = dec31Col * 14f + 2f,
+            tapY = dec31Row * 14f + 2f,
+            cellPx = 11f,
+            gapPx = 3f,
+            today = today
+        )
+        assertNull(futureHit)
     }
 }

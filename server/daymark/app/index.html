@@ -12,6 +12,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
   <script>
     (function () {
       var ua = navigator.userAgent || '';
@@ -22,7 +25,7 @@
       document.documentElement.setAttribute('data-device', mode);
     })();
   </script>
-  <link rel="stylesheet" href="./app.css?v=1.7.8" />
+  <link rel="stylesheet" href="./app.css?v=1.8.0" />
 </head>
 <body>
   <!-- iOS Safari Add-to-Home-Screen Banner (shown only on iOS when not yet installed) -->
@@ -112,6 +115,11 @@
         <span id="sidebarAddLabel">New Habit</span>
       </button>
 
+      <button id="btnSidebarCmd" class="sidebar-cmd-btn" type="button" title="Command Palette (Ctrl+K)">
+        <span>Command Palette</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
       <nav class="sidebar-nav">
         <button class="snav-item active" data-tab="habits">
           <span class="nav-ico">
@@ -197,6 +205,16 @@
           <span id="topbarDateInline" class="topbar-date-inline"></span>
         </button>
         <div class="topbar-actions">
+          <button id="btnFocusTop" class="circle-btn" title="Focus Studio Pomodoro" aria-label="Focus Studio">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/>
+            </svg>
+          </button>
+          <button id="btnCmdTop" class="circle-btn" title="Command Palette (Ctrl+K)" aria-label="Command Palette">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </button>
           <button id="btnRoadmapTop" class="circle-btn accent" title="Feedback &amp; Roadmap" aria-label="Feedback &amp; Roadmap">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
               <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/>
@@ -377,7 +395,7 @@
               </svg>
               <div>
                 <div class="settings-brand-name">DayMark</div>
-                <div class="muted small">Version 1.7.8 · Web &amp; PWA</div>
+                <div class="muted small">Version 1.8.0 · Web &amp; PWA</div>
               </div>
             </div>
 
@@ -537,6 +555,40 @@
     </nav>
   </div>
 
+  <!-- Floating Focus Pomodoro & Procedural Soundscape Mini-Bar -->
+  <div id="focusMiniBar" class="focus-mini-bar hidden" role="region" aria-label="Focus Studio Timer">
+    <div class="focus-mini-left">
+      <span class="focus-pulse-dot" id="focusPulseDot"></span>
+      <div>
+        <div class="focus-mini-title" id="focusMiniTitle">Focus Studio</div>
+        <div class="focus-mini-time" id="focusMiniTime">25:00</div>
+      </div>
+    </div>
+    <div class="focus-mini-controls">
+      <select id="focusSoundSelect" class="focus-sound-sel" aria-label="Ambient Soundscape">
+        <option value="off">Silent</option>
+        <option value="rain">Soft Rain</option>
+        <option value="brown">Brown Noise</option>
+        <option value="hum">40Hz Focus</option>
+      </select>
+      <button type="button" class="btn btn-primary btn-sm" id="focusPlayPauseBtn">Start</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="focusPlus5Btn">+5m</button>
+      <button type="button" class="btn btn-danger btn-sm" id="focusStopBtn" title="Stop and Cancel">Stop</button>
+    </div>
+  </div>
+
+  <!-- Linear/Raycast-grade Ctrl+K Command Palette -->
+  <div id="cmdPaletteBackdrop" class="cmd-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="cmd-panel">
+      <div class="cmd-input-row">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="cmdSearchInput" placeholder="Search habits, switch theme, start focus..." autocomplete="off" />
+        <kbd>ESC</kbd>
+      </div>
+      <div id="cmdList" class="cmd-list"></div>
+    </div>
+  </div>
+
   <!-- Generic Modal Sheet -->
   <div id="modalBackdrop" class="modal-backdrop hidden">
     <div id="modalSheet" class="modal-sheet"></div>
@@ -545,6 +597,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="./app.js?v=1.7.8"></script>
+  <script src="./app.js?v=1.8.0"></script>
 </body>
 </html>

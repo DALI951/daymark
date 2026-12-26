@@ -9,7 +9,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -397,8 +400,32 @@ fun computeHabitGridSpec(
 }
 
 /**
+ * Pure hit-test mapper from a Canvas tap position (px) to the exact [LocalDate] in a [HabitGridSpec].
+ * Returns null if the tapped cell is out of bounds or in the future.
+ */
+fun resolveHeatmapTapDate(
+    spec: HabitGridSpec,
+    tapX: Float,
+    tapY: Float,
+    cellPx: Float,
+    gapPx: Float,
+    today: LocalDate
+): LocalDate? {
+    val step = cellPx + gapPx
+    if (step <= 0f || tapX < 0f || tapY < 0f) return null
+    val col = (tapX / step).toInt()
+    val row = (tapY / step).toInt()
+    if (col !in 0 until spec.weekColumns || row !in 0 until 7) return null
+    val date = spec.startDate.plusDays(col * 7L + row)
+    if (spec.filterYear != null && date.year != spec.filterYear) return null
+    if (date.isAfter(today)) return null
+    return date
+}
+
+/**
  * Sideways-scrollable full-year (or continuous 56-week) 7-row habit heatmap with optional
- * month labels above each ~4-week block and a top-right year switcher in Year Mode.
+ * month labels above each ~4-week block, top-right year switcher, and optional tap-to-inspect
+ * cell popover for instant logging on any historical day.
  */
 @Composable
 fun HabitHeatmapGrid(
@@ -408,11 +435,13 @@ fun HabitHeatmapGrid(
     weeks: Int = 56,
     showMonthLabels: Boolean = true,
     yearMode: Boolean = true,
+    onToggleDate: ((LocalDate) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDayMarkColors.current
     val habitColor = Color(habit.colorHex)
     val logMap = remember(logs) { logs.associateBy { it.epochDay } }
+    var inspectedDate by remember(habit.id) { mutableStateOf<LocalDate?>(null) }
 
     var displayYear by remember(today.year, yearMode) { mutableIntStateOf(today.year) }
     val earliestYear = remember(logs, today.year) {
@@ -536,10 +565,32 @@ fun HabitHeatmapGrid(
                 Spacer(Modifier.height(3.dp))
             }
 
+            val cellPx = with(density) { cellDp.toPx() }
+            val gapPx = with(density) { gapDp.toPx() }
+
             Canvas(
                 modifier = Modifier
                     .width(gridWidthDp)
                     .height(gridHeightDp)
+                    .then(
+                        if (onToggleDate != null) {
+                            Modifier.pointerInput(spec, today) {
+                                detectTapGestures { offset ->
+                                    val hit = resolveHeatmapTapDate(
+                                        spec = spec,
+                                        tapX = offset.x,
+                                        tapY = offset.y,
+                                        cellPx = cellPx,
+                                        gapPx = gapPx,
+                                        today = today
+                                    )
+                                    inspectedDate = if (hit != null && hit == inspectedDate) null else hit
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 val cellSize = cellDp.toPx()
                 val gap = gapDp.toPx()
@@ -548,6 +599,7 @@ fun HabitHeatmapGrid(
                 val futureEmptyColor = if (colors.isDark) habitColor.copy(alpha = 0.06f) else habitColor.copy(alpha = 0.07f)
                 val restDayColor = if (colors.isDark) habitColor.copy(alpha = 0.045f) else habitColor.copy(alpha = 0.06f)
                 val freezeColor = Color(0xFF4FC3F7)
+                val microWinColor = colors.microWin
                 val todayRingStroke = Stroke(width = 1.1.dp.toPx())
 
                 for (col in 0 until spec.weekColumns) {
@@ -563,7 +615,7 @@ fun HabitHeatmapGrid(
                         val log = if (isFuture) null else logMap[date.toEpochDay()]
                         val scheduled = HabitStreakEngine.isScheduledOn(habit, date)
 
-                        val partialRatio = if (log != null && !log.isCompleted && !log.isFrozen) {
+                        val partialRatio = if (log != null && !log.isCompleted && !log.isFrozen && !log.isMicroWin) {
                             when (habit.trackingType) {
                                 "CHECKLIST" -> {
                                     val total = habit.checklistItems().size
@@ -579,6 +631,7 @@ fun HabitHeatmapGrid(
                             isFuture -> futureEmptyColor
                             log?.isCompleted == true -> habitColor
                             log?.isFrozen == true -> freezeColor
+                            log?.isMicroWin == true -> habitColor.copy(alpha = 0.34f)
                             partialRatio > 0f -> habitColor.copy(alpha = 0.22f + 0.62f * partialRatio)
                             scheduled -> emptyScheduledColor
                             else -> restDayColor
@@ -589,7 +642,22 @@ fun HabitHeatmapGrid(
                             size = Size(cellSize, cellSize),
                             cornerRadius = cr
                         )
-                        if (date == today && log?.isCompleted != true) {
+                        if (log?.isMicroWin == true && !log.isCompleted) {
+                            drawCircle(
+                                color = microWinColor,
+                                radius = cellSize * 0.24f,
+                                center = Offset(x + cellSize / 2f, y + cellSize / 2f)
+                            )
+                        }
+                        if (date == inspectedDate) {
+                            drawRoundRect(
+                                color = Color.White,
+                                topLeft = Offset(x, y),
+                                size = Size(cellSize, cellSize),
+                                cornerRadius = cr,
+                                style = Stroke(width = 1.5.dp.toPx())
+                            )
+                        } else if (date == today && log?.isCompleted != true) {
                             drawRoundRect(
                                 color = habitColor.copy(alpha = 0.85f),
                                 topLeft = Offset(x, y),
@@ -599,6 +667,69 @@ fun HabitHeatmapGrid(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Interactive Date Popover Strip when user taps any heatmap square
+        val selDay = inspectedDate
+        if (selDay != null && onToggleDate != null) {
+            val selLog = logMap[selDay.toEpochDay()]
+            val statusText = when {
+                selLog?.isCompleted == true -> "Completed"
+                selLog?.isFrozen == true -> "Frozen"
+                selLog?.isMicroWin == true -> "Micro-Win"
+                (selLog?.completedCount ?: 0) > 0 -> "Logged ${selLog?.completedCount}/${habit.targetCount}"
+                else -> "Not logged"
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceElevated)
+                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${HabitStreakEngine.formatOrdinalDayMonth(selDay)}, ${selDay.year} · $statusText",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                        maxLines = 1
+                    )
+                    val noteBody = selLog?.note?.takeIf { it.isNotBlank() }?.let { raw ->
+                        val (nTitle, nBody) = HabitStreakEngine.splitNoteTitleAndBody(raw)
+                        nBody.ifBlank { nTitle }
+                    }
+                    if (!noteBody.isNullOrBlank()) {
+                        Text(
+                            text = noteBody,
+                            fontSize = 10.5.sp,
+                            color = colors.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(habitColor)
+                        .clickable {
+                            onToggleDate(selDay)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = if (selLog?.isCompleted == true) "Undo" else "Mark Done",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = contrastContentColor(habitColor)
+                    )
                 }
             }
         }
@@ -1085,8 +1216,10 @@ fun HabitQuickActionSheet(
     date: LocalDate,
     isCompleted: Boolean,
     isFrozen: Boolean,
+    isMicroWin: Boolean = false,
     availableFreezes: Int,
     onToggleComplete: () -> Unit,
+    onToggleMicroWin: () -> Unit = {},
     onStartFocusTimer: () -> Unit,
     onAddNote: () -> Unit,
     onToggleFreeze: () -> Unit,
@@ -1146,6 +1279,13 @@ fun HabitQuickActionSheet(
                 title = if (isCompleted) "Undo Check-in" else "Mark Complete",
                 subtitle = if (isCompleted) "Clear completion for this day" else "Log habit as done",
                 onClick = { onToggleComplete(); onDismiss() }
+            )
+            QuickActionRow(
+                icon = Icons.Rounded.AutoAwesome,
+                tint = colors.microWin,
+                title = if (isMicroWin) "Clear Micro-Win" else "Log Micro-Win (2-Min Fallback)",
+                subtitle = habit.microVersion.ifBlank { "Protect momentum on low-energy days" },
+                onClick = { onToggleMicroWin(); onDismiss() }
             )
             QuickActionRow(
                 icon = Icons.Rounded.Timer,

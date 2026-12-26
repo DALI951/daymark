@@ -1,4 +1,9 @@
-## Social Media Detox Screen Time Fix
-- **Accurate Per-Activity Usage Tracking**: Fixed a bug where delayed `ACTIVITY_STOPPED` events from previous screens inside Instagram or TikTok stopped tracking the active session, and merged overlapping activity intervals so time is never double-counted.
-- **No More Phantom / Yesterday Data**: Removed the rolling `INTERVAL_DAILY` fallback that could pull yesterday's screen time into today when today's usage was `0m`, and closed open sessions on screen-off (`SCREEN_NON_INTERACTIVE`), lock screen (`KEYGUARD_SHOWN`), device shutdown, or app switch.
-- **Exact Midnight & Epoch-Day Alignment**: Added a 12-hour pre-midnight lookback clamped strictly to `[00:00, endOfWindow]` and aligned all live and background sync reads to the server's exact `epochDay`.
+## DayMark v1.8.0 — Ultimate Studio Design & Feature Overhaul
+- **6 Curated Studio Themes**: Choose from Obsidian Gold, Swiss Paper (warm editorial light), Midnight Slate, Forest Sanctuary, Warm Espresso, Monochrome Pro, or System Auto — synced across Android and Web PWA.
+- **Floating Glass Dock & Quick Launch Speed-Dial**: Redesigned hovering pill navigation bar with crisp labels, haptic feedback, and hold-to-open `+` Quick Launch menu (New Habit, Templates, Routine, Mastery Vault, Daily Mood Pulse).
+- **Tactile Gestures & MotionCraft v2**: Elastic swipe-right on any habit card to complete/+1, swipe-left to log a compassionate **Micro-Win (2-Min Fallback)** without breaking your streak, rolling tabular odometer numbers, atmospheric completion glow, and a new Reduced Motion accessibility toggle.
+- **Interactive 365-Day Heatmaps**: Tap any square on a habit's yearly heatmap to inspect that day's status/note and toggle it directly from the dashboard.
+- **24-Hour Visual Day Timeline**: New 4th dashboard layout plotting Morning, Afternoon, Evening, and Flexible habits chronologically with a live NOW badge and habit stacking cues.
+- **Background Focus Studio + Offline Ambient Soundscapes**: Upgraded Focus Timer runs in a true Android Foreground Service with live Pause/Stop notifications, completion alerts, and built-in offline procedural soundscapes (Soft Rain, Brown Noise, Warm Breeze, 40Hz Focus).
+- **Mastery & Identity Vault + Daily Mood Pulse**: Unlock sculpted polygonal Mastery Seals (Bronze 7d to Obsidian 365d), track *"I am becoming..."* identity statements, view a Category Life Balance Radar Chart, and log daily Mood/Energy/Friction to see how habits boost your mood.
+- **OS-Level Capture & Web Command Center**: Added Android Quick Settings Tile and long-press App Icon Shortcuts; upgraded the Web PWA with all 6 studio themes, a keyboard-first `Ctrl+K` Command Palette, and a floating Web Audio Focus Pomodoro bar.

@@ -44,6 +44,9 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -89,12 +92,19 @@ import com.daymark.app.ui.DayMarkUiState
 import com.daymark.app.ui.HabitWithDetails
 import com.daymark.app.ui.components.ChecklistCheckInDialog
 import com.daymark.app.ui.components.CountCheckInBottomSheet
+import com.daymark.app.ui.components.CrossfadeBlurIcon
 import com.daymark.app.ui.components.HabitHeatmapGrid
 import com.daymark.app.ui.components.HabitQuickActionSheet
+import com.daymark.app.ui.components.RollingNumberText
+import com.daymark.app.ui.components.SwipeableHabitContainer
+import com.daymark.app.ui.components.bouncyClick
+import com.daymark.app.ui.components.pulseOnConfirm
 import com.daymark.app.ui.theme.HabitIcons
 import com.daymark.app.ui.theme.LocalDayMarkColors
 import com.daymark.app.ui.theme.contrastContentColor
+import com.daymark.app.ui.theme.studioCardSurface
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -109,6 +119,9 @@ fun HabitsDashboardScreen(
     onSetHabitCount: (HabitEntity, LocalDate, Int) -> Unit,
     onToggleChecklistItem: (HabitEntity, LocalDate, Int) -> Unit,
     onToggleFreeze: (HabitEntity, LocalDate) -> Unit,
+    onToggleMicroWin: (HabitEntity, LocalDate) -> Unit = { _, _ -> },
+    onOpenDailyMood: () -> Unit = {},
+    onOpenMasteryVault: () -> Unit = {},
     onOpenFocusTimer: (Long, LocalDate) -> Unit,
     onOpenNoteEditor: (Long, LocalDate) -> Unit,
     onOpenHabitDetail: (Long) -> Unit,
@@ -380,6 +393,67 @@ fun HabitsDashboardScreen(
                 }
             }
 
+            // Compact Daily Pulse & Mastery Vault quick strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val moodCheck = uiState.todayCheckIn
+                val moodLabel = if (moodCheck != null) {
+                    "Pulse ${moodCheck.moodScore}/5 · Energy ${moodCheck.energyScore}/5"
+                } else {
+                    "Log Daily Pulse"
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .studioCardSurface(
+                            cornerRadius = 14.dp,
+                            highlightColor = colors.freeze,
+                            isActiveGlow = moodCheck != null
+                        )
+                        .bouncyClick(onClick = onOpenDailyMood)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Mood, null, tint = colors.freeze, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = moodLabel,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                val peakStreak = remember(uiState.habits) { uiState.habits.maxOfOrNull { it.stats.bestStreak } ?: 0 }
+                Row(
+                    modifier = Modifier
+                        .studioCardSurface(
+                            cornerRadius = 14.dp,
+                            highlightColor = colors.accent,
+                            isActiveGlow = peakStreak >= 7
+                        )
+                        .bouncyClick(onClick = onOpenMasteryVault)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.WorkspacePremium, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Vault",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+
             // Sleek Perfect Day banner when 100% of selectedDate's scheduled habits are completed/frozen
             if (isPerfectDay && effectiveFilterMode != HomeFilterMode.DUE) {
                 PerfectDayPill(
@@ -428,7 +502,7 @@ fun HabitsDashboardScreen(
                     DashboardLayout.GRID -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             items(displayedHabits, key = { it.habit.id }) { item ->
@@ -437,6 +511,7 @@ fun HabitsDashboardScreen(
                                     selectedDate = selectedDate,
                                     today = today,
                                     weekStartDay = weekStartDay,
+                                    hapticsEnabled = hapticsEnabled,
                                     showAddNote = uiState.settings.showAddNoteButton,
                                     showGridMonthLabels = uiState.settings.showGridMonthLabels,
                                     gridYearMode = uiState.settings.gridYearMode,
@@ -446,7 +521,9 @@ fun HabitsDashboardScreen(
                                         quickActionTarget = item to selectedDate
                                     },
                                     onNoteClick = { onOpenNoteEditor(item.habit.id, selectedDate) },
-                                    onCheckClick = { handleCheckTap(item, selectedDate) }
+                                    onCheckClick = { handleCheckTap(item, selectedDate) },
+                                    onMicroWinSwipe = { onToggleMicroWin(item.habit, selectedDate) },
+                                    onToggleHeatmapDate = { date -> handleCheckTap(item, date) }
                                 )
                             }
                         }
@@ -469,7 +546,7 @@ fun HabitsDashboardScreen(
                     DashboardLayout.AGENDA -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(displayedHabits, key = { it.habit.id }) { item ->
@@ -477,6 +554,7 @@ fun HabitsDashboardScreen(
                                     item = item,
                                     selectedDate = selectedDate,
                                     weekStartDay = weekStartDay,
+                                    hapticsEnabled = hapticsEnabled,
                                     showAddNote = uiState.settings.showAddNoteButton,
                                     onCardClick = { onOpenHabitDetail(item.habit.id) },
                                     onCardLongClick = {
@@ -484,10 +562,30 @@ fun HabitsDashboardScreen(
                                         quickActionTarget = item to selectedDate
                                     },
                                     onNoteClick = { onOpenNoteEditor(item.habit.id, selectedDate) },
-                                    onCheckClick = { handleCheckTap(item, selectedDate) }
+                                    onCheckClick = { handleCheckTap(item, selectedDate) },
+                                    onMicroWinSwipe = { onToggleMicroWin(item.habit, selectedDate) }
                                 )
                             }
                         }
+                    }
+
+                    DashboardLayout.TIMELINE -> {
+                        DayVisualTimelineView(
+                            habits = displayedHabits,
+                            selectedDate = selectedDate,
+                            isToday = selectedDate == today,
+                            weekStartDay = weekStartDay,
+                            hapticsEnabled = hapticsEnabled,
+                            showAddNote = uiState.settings.showAddNoteButton,
+                            onCardClick = { onOpenHabitDetail(it.habit.id) },
+                            onCardLongClick = {
+                                performCheckHaptic()
+                                quickActionTarget = it to selectedDate
+                            },
+                            onNoteClick = { onOpenNoteEditor(it.habit.id, selectedDate) },
+                            onCheckClick = { handleCheckTap(it, selectedDate) },
+                            onMicroWinSwipe = { onToggleMicroWin(it.habit, selectedDate) }
+                        )
                     }
                 }
             }
@@ -527,8 +625,10 @@ fun HabitsDashboardScreen(
             date = date,
             isCompleted = logForDate?.isCompleted == true,
             isFrozen = logForDate?.isFrozen == true && logForDate.isCompleted.not(),
+            isMicroWin = logForDate?.isMicroWin == true && logForDate.isCompleted.not(),
             availableFreezes = fresh.stats.availableFreezes,
             onToggleComplete = { onToggleHabit(fresh.habit, date) },
+            onToggleMicroWin = { onToggleMicroWin(fresh.habit, date) },
             onStartFocusTimer = { onOpenFocusTimer(fresh.habit.id, date) },
             onAddNote = { onOpenNoteEditor(fresh.habit.id, date) },
             onToggleFreeze = { onToggleFreeze(fresh.habit, date) },
@@ -724,6 +824,7 @@ private fun ScrollableDayProgressRibbon(
 private fun habitCompletionRatio(habit: HabitEntity, log: HabitLogEntity?): Float {
     if (log == null) return 0f
     if (log.isCompleted || log.isFrozen) return 1f
+    if (log.isMicroWin) return 0.65f
     return when (habit.trackingTypeEnum()) {
         TrackingType.CHECKLIST -> {
             val total = habit.checklistItems().size
@@ -882,17 +983,15 @@ private fun FilterAndScoreRow(
                 Icon(
                     imageVector = Icons.Rounded.Speed,
                     contentDescription = "Habit Score",
-                    tint = colors.textPrimary,
+                    tint = colors.accent,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
+                RollingNumberText(
                     text = scoreText,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    softWrap = false
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.textPrimary
                 )
             }
         }
@@ -932,41 +1031,62 @@ private fun HabitGridCard(
     selectedDate: LocalDate,
     today: LocalDate,
     weekStartDay: Int,
+    hapticsEnabled: Boolean = true,
     showAddNote: Boolean,
     showGridMonthLabels: Boolean,
     gridYearMode: Boolean,
     onCardClick: () -> Unit,
     onCardLongClick: () -> Unit,
     onNoteClick: () -> Unit,
-    onCheckClick: () -> Unit
+    onCheckClick: () -> Unit,
+    onMicroWinSwipe: () -> Unit = {},
+    onToggleHeatmapDate: (LocalDate) -> Unit = {}
 ) {
     val colors = LocalDayMarkColors.current
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .combinedClickable(onClick = onCardClick, onLongClick = onCardLongClick)
+    val habitColor = Color(item.habit.colorHex)
+    val done = item.todayLog?.isCompleted == true
+    val microWin = item.todayLog?.isMicroWin == true && !done
+
+    SwipeableHabitContainer(
+        accentColor = habitColor,
+        microWinColor = colors.microWin,
+        isCompleted = done,
+        isMicroWin = microWin,
+        hapticsEnabled = hapticsEnabled,
+        cornerRadius = 20.dp,
+        onSwipeComplete = onCheckClick,
+        onSwipeMicroWin = onMicroWinSwipe
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            HabitCardHeaderRow(
-                item = item,
-                selectedDate = selectedDate,
-                weekStartDay = weekStartDay,
-                showAddNote = showAddNote,
-                onNoteClick = onNoteClick,
-                onCheckClick = onCheckClick
-            )
-            Spacer(Modifier.height(10.dp))
-            HabitHeatmapGrid(
-                habit = item.habit,
-                logs = item.logs,
-                today = today,
-                weeks = 56,
-                showMonthLabels = showGridMonthLabels,
-                yearMode = gridYearMode
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .studioCardSurface(
+                    cornerRadius = 20.dp,
+                    highlightColor = if (microWin) colors.microWin else habitColor,
+                    isActiveGlow = done || microWin
+                )
+                .combinedClickable(onClick = onCardClick, onLongClick = onCardLongClick)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                HabitCardHeaderRow(
+                    item = item,
+                    selectedDate = selectedDate,
+                    weekStartDay = weekStartDay,
+                    showAddNote = showAddNote,
+                    onNoteClick = onNoteClick,
+                    onCheckClick = onCheckClick
+                )
+                Spacer(Modifier.height(10.dp))
+                HabitHeatmapGrid(
+                    habit = item.habit,
+                    logs = item.logs,
+                    today = today,
+                    weeks = 56,
+                    showMonthLabels = showGridMonthLabels,
+                    yearMode = gridYearMode,
+                    onToggleDate = onToggleHeatmapDate
+                )
+            }
         }
     }
 }
@@ -977,22 +1097,40 @@ private fun HabitAgendaCard(
     item: HabitWithDetails,
     selectedDate: LocalDate,
     weekStartDay: Int,
+    hapticsEnabled: Boolean = true,
     showAddNote: Boolean,
     onCardClick: () -> Unit,
     onCardLongClick: () -> Unit,
     onNoteClick: () -> Unit,
-    onCheckClick: () -> Unit
+    onCheckClick: () -> Unit,
+    onMicroWinSwipe: () -> Unit = {}
 ) {
     val colors = LocalDayMarkColors.current
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(onClick = onCardClick, onLongClick = onCardLongClick)
+    val habitColor = Color(item.habit.colorHex)
+    val done = item.todayLog?.isCompleted == true
+    val microWin = item.todayLog?.isMicroWin == true && !done
+
+    SwipeableHabitContainer(
+        accentColor = habitColor,
+        microWinColor = colors.microWin,
+        isCompleted = done,
+        isMicroWin = microWin,
+        hapticsEnabled = hapticsEnabled,
+        cornerRadius = 18.dp,
+        onSwipeComplete = onCheckClick,
+        onSwipeMicroWin = onMicroWinSwipe
     ) {
-        Box(modifier = Modifier.padding(14.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .studioCardSurface(
+                    cornerRadius = 18.dp,
+                    highlightColor = if (microWin) colors.microWin else habitColor,
+                    isActiveGlow = done || microWin
+                )
+                .combinedClickable(onClick = onCardClick, onLongClick = onCardLongClick)
+                .padding(14.dp)
+        ) {
             HabitCardHeaderRow(
                 item = item,
                 selectedDate = selectedDate,
@@ -1001,6 +1139,167 @@ private fun HabitAgendaCard(
                 onNoteClick = onNoteClick,
                 onCheckClick = onCheckClick
             )
+        }
+    }
+}
+
+/**
+ * 4th Dashboard Layout: 24-Hour Chronological Day Timeline with live NOW indicator
+ * and Habit Stacking cue chains (Morning -> Afternoon -> Evening -> Anytime).
+ */
+@Composable
+private fun DayVisualTimelineView(
+    habits: List<HabitWithDetails>,
+    selectedDate: LocalDate,
+    isToday: Boolean,
+    weekStartDay: Int,
+    hapticsEnabled: Boolean,
+    showAddNote: Boolean,
+    onCardClick: (HabitWithDetails) -> Unit,
+    onCardLongClick: (HabitWithDetails) -> Unit,
+    onNoteClick: (HabitWithDetails) -> Unit,
+    onCheckClick: (HabitWithDetails) -> Unit,
+    onMicroWinSwipe: (HabitWithDetails) -> Unit
+) {
+    val colors = LocalDayMarkColors.current
+    val currentHour = remember { LocalTime.now().hour }
+    val activeSlot = when {
+        !isToday -> null
+        currentHour in 5..11 -> TimeOfDay.MORNING
+        currentHour in 12..17 -> TimeOfDay.AFTERNOON
+        else -> TimeOfDay.EVENING
+    }
+
+    val sections = remember(habits) {
+        val slots = listOf(
+            Triple(TimeOfDay.MORNING, "Morning · 06:00 – 12:00", Icons.Rounded.WbSunny),
+            Triple(TimeOfDay.AFTERNOON, "Afternoon · 12:00 – 18:00", Icons.Rounded.WbTwilight),
+            Triple(TimeOfDay.EVENING, "Evening · 18:00 – 24:00", Icons.Rounded.DarkMode),
+            Triple(TimeOfDay.ANYTIME, "Flexible · Anytime Today", Icons.Rounded.Schedule)
+        )
+        slots.mapNotNull { (slot, label, icon) ->
+            val itemsInSlot = habits.filter { it.habit.timeOfDayEnum() == slot }
+                .sortedBy { h ->
+                    when {
+                        h.habit.scheduledHour in 0..23 -> h.habit.scheduledHour * 60
+                        h.habit.reminderEnabled -> h.habit.reminderHour * 60 + h.habit.reminderMinute
+                        else -> 9999
+                    }
+                }
+            if (itemsInSlot.isEmpty()) null else Triple(slot to label, icon, itemsInSlot)
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        sections.forEach { (slotPair, icon, itemsInSlot) ->
+            val (slot, label) = slotPair
+            val isNowBlock = slot == activeSlot
+            item(key = "tl_header_${slot.name}") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (isNowBlock) colors.accent else colors.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = label.uppercase(),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.9.sp,
+                        color = if (isNowBlock) colors.accent else colors.textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isNowBlock) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.accent.copy(alpha = 0.16f))
+                                .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "NOW · %02d:00", currentHour),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.accent
+                            )
+                        }
+                    }
+                }
+            }
+            items(itemsInSlot, key = { "tl_${it.habit.id}" }) { item ->
+                val timeTag = when {
+                    item.habit.scheduledHour in 0..23 -> String.format(Locale.US, "%02d:00", item.habit.scheduledHour)
+                    item.habit.reminderEnabled -> String.format(Locale.US, "%02d:%02d", item.habit.reminderHour, item.habit.reminderMinute)
+                    else -> "Flex"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(46.dp)
+                            .padding(top = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = timeTag,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (item.todayLog?.isCompleted == true) Color(item.habit.colorHex) else colors.textSecondary
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (item.todayLog?.isCompleted == true) Color(item.habit.colorHex)
+                                    else if (item.todayLog?.isMicroWin == true) colors.microWin
+                                    else colors.border
+                                )
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (item.habit.cueTrigger.isNotBlank()) {
+                            Text(
+                                text = "↳ ${item.habit.cueTrigger}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.accent.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
+                            )
+                        }
+                        HabitAgendaCard(
+                            item = item,
+                            selectedDate = selectedDate,
+                            weekStartDay = weekStartDay,
+                            hapticsEnabled = hapticsEnabled,
+                            showAddNote = showAddNote,
+                            onCardClick = { onCardClick(item) },
+                            onCardLongClick = { onCardLongClick(item) },
+                            onNoteClick = { onNoteClick(item) },
+                            onCheckClick = { onCheckClick(item) },
+                            onMicroWinSwipe = { onMicroWinSwipe(item) }
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1020,10 +1319,12 @@ private fun HabitCardHeaderRow(
     val freezeCyan = Color(0xFF4FC3F7)
     val done = item.todayLog?.isCompleted == true
     val frozen = item.todayLog?.isFrozen == true && !done
+    val microWin = item.todayLog?.isMicroWin == true && !done
     val scheduled = HabitStreakEngine.isScheduledOn(habit, selectedDate)
 
     val subtitle = when {
         frozen -> "Frozen · Streak: ${item.stats.currentStreak}d protected"
+        microWin -> "Micro-Win ✨ · Momentum kept (${item.stats.currentStreak}d)"
         !scheduled && !done -> "Rest · ${HabitStreakEngine.nextScheduledLabel(habit, selectedDate)}"
         habit.trackingTypeEnum() == TrackingType.COUNT -> {
             val c = item.todayLog?.completedCount ?: 0
@@ -1096,7 +1397,11 @@ private fun HabitCardHeaderRow(
             Text(
                 text = subtitle,
                 fontSize = 13.sp,
-                color = if (frozen) freezeCyan else colors.textSecondary,
+                color = when {
+                    frozen -> freezeCyan
+                    microWin -> colors.microWin
+                    else -> colors.textSecondary
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1108,34 +1413,40 @@ private fun HabitCardHeaderRow(
                     .size(42.dp)
                     .clip(CircleShape)
                     .background(habitColor.copy(alpha = 0.14f))
-                    .clickable(onClick = onNoteClick),
+                    .bouncyClick(onClick = onNoteClick),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.NoteAdd,
                     contentDescription = "Add Note",
-                    tint = Color.White,
+                    tint = colors.textPrimary,
                     modifier = Modifier.size(21.dp)
                 )
             }
             Spacer(Modifier.width(10.dp))
         }
 
-        // Check / Play / Frozen button (with proportional progress ring for partial checklist/count/timer)
+        // Check / Play / Frozen / Micro-Win button with spring pulse + blur crossfade
         val completionRatio = habitCompletionRatio(habit, item.todayLog)
-        val isPartial = !done && !frozen && completionRatio > 0f && completionRatio < 1f
+        val isPartial = !done && !frozen && !microWin && completionRatio > 0f && completionRatio < 1f
         Box(
             modifier = Modifier
-                .size(42.dp)
+                .size(44.dp)
+                .pulseOnConfirm(Triple(done, frozen, microWin))
                 .clip(CircleShape)
                 .background(
                     when {
                         done -> habitColor
                         frozen -> freezeCyan.copy(alpha = 0.22f)
+                        microWin -> colors.microWin.copy(alpha = 0.24f)
                         else -> habitColor.copy(alpha = 0.16f)
                     }
                 )
-                .clickable(onClick = onCheckClick),
+                .then(
+                    if (microWin) Modifier.border(1.5.dp, colors.microWin, CircleShape)
+                    else Modifier
+                )
+                .bouncyClick(pressedScale = 0.90f, onClick = onCheckClick),
             contentAlignment = Alignment.Center
         ) {
             if (isPartial) {
@@ -1163,15 +1474,17 @@ private fun HabitCardHeaderRow(
                     )
                 }
             }
-            Icon(
-                imageVector = when {
+            CrossfadeBlurIcon(
+                icon = when {
                     frozen -> Icons.Rounded.AcUnit
+                    microWin -> Icons.Rounded.AutoAwesome
                     isTimerPlay -> Icons.Rounded.PlayArrow
                     else -> Icons.Rounded.Check
                 },
                 contentDescription = when {
                     done -> "Completed"
                     frozen -> "Frozen"
+                    microWin -> "Micro-Win"
                     isPartial -> "${(completionRatio * 100).toInt()}% completed"
                     isTimerPlay -> "Start Focus Timer"
                     else -> "Mark Done"
@@ -1179,9 +1492,10 @@ private fun HabitCardHeaderRow(
                 tint = when {
                     done -> contrastContentColor(habitColor)
                     frozen -> freezeCyan
-                    else -> Color.White
+                    microWin -> colors.microWin
+                    else -> colors.textPrimary
                 },
-                modifier = Modifier.size(22.dp)
+                iconModifier = Modifier.size(22.dp)
             )
         }
     }

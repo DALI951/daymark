@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">DayMark</string>
+    <string name="shortcut_new_habit">New Habit</string>
+    <string name="shortcut_new_habit_long">Create a new habit</string>
+    <string name="shortcut_routine">Routine</string>
+    <string name="shortcut_routine_long">Start Today\'s Routine</string>
+    <string name="shortcut_focus">Focus</string>
+    <string name="shortcut_focus_long">Open Focus Studio</string>
+    <string name="shortcut_vault">Vault</string>
+    <string name="shortcut_vault_long">Mastery &amp; Identity Vault</string>
 </resources>
