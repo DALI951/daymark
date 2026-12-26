@@ -57,8 +57,9 @@ class SocialUsageSyncWorker(
                 val yesterdayEpoch = meta.serverTodayEpochDay - 1L
                 val finalKey = "finalized_${meta.id}_$yesterdayEpoch"
                 if (yesterdayEpoch >= meta.startEpochDay && !prefs.getBoolean(finalKey, false)) {
-                    val ySnap = SocialUsageTracker.readYesterdayUsage(
+                    val ySnap = SocialUsageTracker.readUsageForEpochDay(
                         context = applicationContext,
+                        epochDay = yesterdayEpoch,
                         trackedPackages = packages,
                         zoneId = zone
                     )
@@ -101,8 +102,9 @@ class SocialUsageSyncWorker(
                 }
 
                 // 2. Sync today's live combined screen time (provisional until midnight)
-                val todaySnap = SocialUsageTracker.readTodayUsage(
+                val todaySnap = SocialUsageTracker.readUsageForEpochDay(
                     context = applicationContext,
+                    epochDay = meta.serverTodayEpochDay,
                     trackedPackages = packages,
                     zoneId = zone
                 )

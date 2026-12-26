@@ -756,7 +756,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
             // 1. Finalize yesterday's exact 00:00–23:59:59 phone data if midnight passed since challenge start
             val yesterdayEpoch = serverTodayEpoch - 1L
             if (yesterdayEpoch >= startEpochDay) {
-                val ySnap = SocialUsageTracker.readYesterdayUsage(app, pkgs, zone)
+                val ySnap = SocialUsageTracker.readUsageForEpochDay(app, yesterdayEpoch, pkgs, zone)
                 runCatching {
                     api.postChallengeProgress(
                         challengeId,
@@ -773,7 +773,7 @@ class DayMarkViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             // 2. Sync today's live combined usage (provisional until midnight)
-            val todaySnap = SocialUsageTracker.readTodayUsage(app, pkgs, zone)
+            val todaySnap = SocialUsageTracker.readUsageForEpochDay(app, serverTodayEpoch, pkgs, zone)
             runCatching {
                 api.postChallengeProgress(
                     challengeId,

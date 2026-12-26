@@ -244,12 +244,13 @@ fun ChallengeDetailScreen(
             if (!isAppUsage) false else SocialUsageTracker.hasUsageAccessPermission(context)
         }
 
-        val liveUsage: DailyAppUsageSnapshot? = remember(challenge.id, isAppUsage, challenge.trackedPackages, challenge.timezone, usageRefreshTick, hasUsagePermission) {
+        val liveUsage: DailyAppUsageSnapshot? = remember(challenge.id, isAppUsage, todayEpoch, challenge.trackedPackages, challenge.timezone, usageRefreshTick, hasUsagePermission) {
             if (!isAppUsage) null
             else {
                 val zone = runCatching { ZoneId.of(challenge.timezone) }.getOrDefault(ZoneId.systemDefault())
-                SocialUsageTracker.readTodayUsage(
+                SocialUsageTracker.readUsageForEpochDay(
                     context = context,
+                    epochDay = todayEpoch,
                     trackedPackages = challenge.trackedPackages.ifEmpty { SocialUsageTracker.DEFAULT_SOCIAL_PACKAGES },
                     zoneId = zone
                 )

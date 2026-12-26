@@ -351,4 +351,84 @@ class SocialAndNotificationsUnitTest {
         assertEquals(1, parsed.recentAwards.size)
         assertEquals("2026-W51", parsed.recentAwards.first().periodKey)
     }
+
+    @Test
+    fun socialUsageComputationHandlesMultiActivityStopScreenOffAndMidnight() {
+        val ig = "com.instagram.android"
+        val tt = "com.zhiliaoapp.musically"
+        val tracked = setOf(ig, tt)
+        val midnight = 1_000_000_000L
+        val min = 60_000L
+
+        // 1. Delayed ACTIVITY_STOPPED from Activity A must NOT kill newly resumed Activity B
+        val multiActivityEvents = listOf(
+            com.daymark.app.usage.UsageEventRecord(ig, "MainActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_RESUMED, midnight + 1 * min),
+            com.daymark.app.usage.UsageEventRecord(ig, "MainActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_PAUSED, midnight + 2 * min),
+            com.daymark.app.usage.UsageEventRecord(ig, "ReelsActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_RESUMED, midnight + 2 * min + 100L),
+            com.daymark.app.usage.UsageEventRecord(ig, "MainActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_STOPPED, midnight + 2 * min + 600L),
+            com.daymark.app.usage.UsageEventRecord(ig, "ReelsActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_PAUSED, midnight + 12 * min)
+        )
+        val multiRes = com.daymark.app.usage.SocialUsageTracker.computePackageForegroundMillis(
+            events = multiActivityEvents,
+            trackedPackages = tracked,
+            windowStartMs = midnight,
+            windowEndMs = midnight + 60 * min
+        )
+        // 1m + (10m - 0.1s) = 10m 59.9s
+        assertEquals(11 * min - 100L, multiRes[ig])
+
+        // 2. SCREEN_NON_INTERACTIVE / KEYGUARD_SHOWN closes open session so screen-off hours are NEVER counted
+        val screenOffEvents = listOf(
+            com.daymark.app.usage.UsageEventRecord(tt, "MainActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_RESUMED, midnight + 10 * min),
+            com.daymark.app.usage.UsageEventRecord("android", null, com.daymark.app.usage.SocialUsageTracker.EVENT_SCREEN_NON_INTERACTIVE, midnight + 15 * min)
+        )
+        val screenOffRes = com.daymark.app.usage.SocialUsageTracker.computePackageForegroundMillis(
+            events = screenOffEvents,
+            trackedPackages = tracked,
+            windowStartMs = midnight,
+            windowEndMs = midnight + 180 * min
+        )
+        assertEquals(5 * min, screenOffRes[tt])
+
+        // 3. Switching to another app (e.g. DayMark) when ACTIVITY_PAUSED was missed closes the tracked app
+        val missedPauseEvents = listOf(
+            com.daymark.app.usage.UsageEventRecord(ig, "MainActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_RESUMED, midnight + 20 * min),
+            com.daymark.app.usage.UsageEventRecord("com.daymark.app", "MainActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_RESUMED, midnight + 27 * min)
+        )
+        val missedPauseRes = com.daymark.app.usage.SocialUsageTracker.computePackageForegroundMillis(
+            events = missedPauseEvents,
+            trackedPackages = tracked,
+            windowStartMs = midnight,
+            windowEndMs = midnight + 120 * min
+        )
+        assertEquals(7 * min, missedPauseRes[ig])
+
+        // 4. Session starting before midnight and ending after midnight is clamped strictly to today
+        val crossMidnightEvents = listOf(
+            com.daymark.app.usage.UsageEventRecord(ig, "MainActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_RESUMED, midnight - 20 * min),
+            com.daymark.app.usage.UsageEventRecord(ig, "MainActivity", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_PAUSED, midnight + 15 * min)
+        )
+        val todayCrossRes = com.daymark.app.usage.SocialUsageTracker.computePackageForegroundMillis(
+            events = crossMidnightEvents,
+            trackedPackages = tracked,
+            windowStartMs = midnight,
+            windowEndMs = midnight + 60 * min
+        )
+        assertEquals(15 * min, todayCrossRes[ig])
+
+        // 5. Overlapping activities in the same package are merged without double-counting
+        val overlapEvents = listOf(
+            com.daymark.app.usage.UsageEventRecord(ig, "ActivityA", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_RESUMED, midnight + 5 * min),
+            com.daymark.app.usage.UsageEventRecord(ig, "ActivityB", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_RESUMED, midnight + 8 * min),
+            com.daymark.app.usage.UsageEventRecord(ig, "ActivityA", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_PAUSED, midnight + 10 * min),
+            com.daymark.app.usage.UsageEventRecord(ig, "ActivityB", com.daymark.app.usage.SocialUsageTracker.EVENT_ACTIVITY_PAUSED, midnight + 15 * min)
+        )
+        val overlapRes = com.daymark.app.usage.SocialUsageTracker.computePackageForegroundMillis(
+            events = overlapEvents,
+            trackedPackages = tracked,
+            windowStartMs = midnight,
+            windowEndMs = midnight + 60 * min
+        )
+        assertEquals(10 * min, overlapRes[ig])
+    }
 }

@@ -22,7 +22,30 @@ data class DailyAppUsageSnapshot(
     val breakdownJson: String
 )
 
+data class UsageEventRecord(
+    val packageName: String,
+    val className: String?,
+    val eventType: Int,
+    val timeStamp: Long
+)
+
 object SocialUsageTracker {
+
+    // Stable Android UsageEvents.Event type constants (usable on JVM unit tests & all API levels >= 26)
+    internal const val EVENT_ACTIVITY_RESUMED = 1          // UsageEvents.Event.ACTIVITY_RESUMED / MOVE_TO_FOREGROUND
+    internal const val EVENT_ACTIVITY_PAUSED = 2           // UsageEvents.Event.ACTIVITY_PAUSED / MOVE_TO_BACKGROUND
+    internal const val EVENT_SCREEN_NON_INTERACTIVE = 16   // UsageEvents.Event.SCREEN_NON_INTERACTIVE (API 28+)
+    internal const val EVENT_KEYGUARD_SHOWN = 17           // UsageEvents.Event.KEYGUARD_SHOWN (API 28+)
+    internal const val EVENT_ACTIVITY_STOPPED = 23         // UsageEvents.Event.ACTIVITY_STOPPED (API 29+)
+    internal const val EVENT_DEVICE_SHUTDOWN = 26          // UsageEvents.Event.DEVICE_SHUTDOWN (API 29+)
+
+    // Look back before midnight so sessions started the previous evening and crossing 00:00 are captured accurately
+    private const val MIDNIGHT_LOOKBACK_MS = 12L * 60L * 60L * 1000L
+
+    private val NON_DISPLACING_SYSTEM_PACKAGES = setOf(
+        "android",
+        "com.android.systemui"
+    )
 
     val DEFAULT_SOCIAL_PACKAGES: List<String> = listOf(
         "com.instagram.android",
@@ -140,6 +163,22 @@ object SocialUsageTracker {
         zoneId = zoneId
     )
 
+    /**
+     * Reads exact combined foreground screen time for a specific UTC/challenge epoch day
+     * (matching the server's epochDay in the challenge timezone).
+     */
+    fun readUsageForEpochDay(
+        context: Context,
+        epochDay: Long,
+        trackedPackages: List<String> = DEFAULT_SOCIAL_PACKAGES,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DailyAppUsageSnapshot = readUsageForDate(
+        context = context,
+        date = LocalDate.ofEpochDay(epochDay),
+        trackedPackages = trackedPackages,
+        zoneId = zoneId
+    )
+
     fun readUsageForDate(
         context: Context,
         date: LocalDate,
@@ -168,53 +207,39 @@ object SocialUsageTracker {
             return DailyAppUsageSnapshot(true, 0, 0L, emptyMap(), "{}")
         }
 
-        val millisByPkg = mutableMapOf<String, Long>()
-        val openSinceByPkg = mutableMapOf<String, Long>()
-
-        val events = runCatching { usm.queryEvents(startOfDayMs, windowEndMs) }.getOrNull()
+        val queryStartMs = (startOfDayMs - MIDNIGHT_LOOKBACK_MS).coerceAtLeast(0L)
+        val collected = mutableListOf<UsageEventRecord>()
+        val events = runCatching { usm.queryEvents(queryStartMs, windowEndMs) }.getOrNull()
         if (events != null) {
             val ev = UsageEvents.Event()
             while (events.hasNextEvent()) {
                 events.getNextEvent(ev)
-                val pkg = ev.packageName ?: continue
-                if (pkg !in packages) continue
-
-                @Suppress("DEPRECATION")
-                when (ev.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED,
-                    UsageEvents.Event.MOVE_TO_FOREGROUND -> {
-                        if (pkg !in openSinceByPkg) {
-                            openSinceByPkg[pkg] = ev.timeStamp.coerceAtLeast(startOfDayMs)
-                        }
-                    }
-                    UsageEvents.Event.ACTIVITY_PAUSED,
-                    UsageEvents.Event.ACTIVITY_STOPPED,
-                    UsageEvents.Event.MOVE_TO_BACKGROUND -> {
-                        val started = openSinceByPkg.remove(pkg)
-                        if (started != null && ev.timeStamp > started) {
-                            millisByPkg[pkg] = (millisByPkg[pkg] ?: 0L) + (ev.timeStamp - started)
-                        }
-                    }
-                }
-            }
-            for ((pkg, started) in openSinceByPkg) {
-                if (windowEndMs > started) {
-                    millisByPkg[pkg] = (millisByPkg[pkg] ?: 0L) + (windowEndMs - started)
+                val type = ev.eventType
+                if (type == EVENT_ACTIVITY_RESUMED ||
+                    type == EVENT_ACTIVITY_PAUSED ||
+                    type == EVENT_ACTIVITY_STOPPED ||
+                    type == EVENT_SCREEN_NON_INTERACTIVE ||
+                    type == EVENT_KEYGUARD_SHOWN ||
+                    type == EVENT_DEVICE_SHUTDOWN
+                ) {
+                    collected.add(
+                        UsageEventRecord(
+                            packageName = ev.packageName.orEmpty(),
+                            className = ev.className,
+                            eventType = type,
+                            timeStamp = ev.timeStamp
+                        )
+                    )
                 }
             }
         }
 
-        // OEM fallback if queryEvents returned empty for today
-        if (millisByPkg.values.sum() == 0L && date == LocalDate.now(zoneId)) {
-            val stats = runCatching {
-                usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDayMs, windowEndMs)
-            }.getOrDefault(emptyList())
-            for (s in stats) {
-                if (s.packageName in packages && s.lastTimeUsed >= startOfDayMs && s.totalTimeInForeground > 0L) {
-                    millisByPkg[s.packageName] = maxOf(millisByPkg[s.packageName] ?: 0L, s.totalTimeInForeground)
-                }
-            }
-        }
+        val millisByPkg = computePackageForegroundMillis(
+            events = collected,
+            trackedPackages = packages,
+            windowStartMs = startOfDayMs,
+            windowEndMs = windowEndMs
+        )
 
         val millisByFriendly = linkedMapOf<String, Long>()
         for (pkg in packages) {
@@ -238,5 +263,156 @@ object SocialUsageTracker {
             perAppMinutes = perAppMinutes,
             breakdownJson = breakdownJson
         )
+    }
+
+    /**
+     * Pure, Digital-Wellbeing-style foreground screen time calculator over UsageEvents:
+     * - Tracks per-(packageName, className) activity sessions so a delayed ACTIVITY_STOPPED from
+     *   a previous activity inside the same app never terminates the newly resumed activity.
+     * - Closes open sessions on SCREEN_NON_INTERACTIVE, KEYGUARD_SHOWN, DEVICE_SHUTDOWN, and when
+     *   another non-system app resumes (preventing phantom hours when an ACTIVITY_PAUSED is dropped).
+     * - Supports pre-midnight lookback events by clamping all closed intervals to [windowStartMs, windowEndMs].
+     * - Merges overlapping intervals per package so multi-activity transitions never double-count.
+     */
+    fun computePackageForegroundMillis(
+        events: List<UsageEventRecord>,
+        trackedPackages: Set<String>,
+        windowStartMs: Long,
+        windowEndMs: Long
+    ): Map<String, Long> {
+        if (windowEndMs <= windowStartMs || trackedPackages.isEmpty() || events.isEmpty()) {
+            return emptyMap()
+        }
+
+        data class ActivityKey(val packageName: String, val className: String)
+
+        val openActivities = linkedMapOf<ActivityKey, Long>()
+        val intervalsByPkg = mutableMapOf<String, MutableList<Pair<Long, Long>>>()
+
+        fun recordInterval(pkg: String, startMs: Long, endMs: Long) {
+            val s = maxOf(startMs, windowStartMs)
+            val e = minOf(endMs, windowEndMs)
+            if (e > s) {
+                intervalsByPkg.getOrPut(pkg) { mutableListOf() }.add(s to e)
+            }
+        }
+
+        fun closeAllOpen(endMs: Long) {
+            if (openActivities.isEmpty()) return
+            for ((key, startMs) in openActivities) {
+                recordInterval(key.packageName, startMs, endMs)
+            }
+            openActivities.clear()
+        }
+
+        fun closePackage(pkg: String, endMs: Long) {
+            val iter = openActivities.entries.iterator()
+            while (iter.hasNext()) {
+                val (key, startMs) = iter.next()
+                if (key.packageName == pkg) {
+                    recordInterval(pkg, startMs, endMs)
+                    iter.remove()
+                }
+            }
+        }
+
+        fun closeOtherPackages(activePkg: String, endMs: Long) {
+            val iter = openActivities.entries.iterator()
+            while (iter.hasNext()) {
+                val (key, startMs) = iter.next()
+                if (key.packageName != activePkg) {
+                    recordInterval(key.packageName, startMs, endMs)
+                    iter.remove()
+                }
+            }
+        }
+
+        val ordered = if (events.zipWithNext().all { (a, b) -> a.timeStamp <= b.timeStamp }) {
+            events
+        } else {
+            events.sortedBy { it.timeStamp }
+        }
+
+        for (ev in ordered) {
+            val ts = ev.timeStamp
+            if (ts > windowEndMs) break
+
+            when (ev.eventType) {
+                EVENT_SCREEN_NON_INTERACTIVE,
+                EVENT_KEYGUARD_SHOWN,
+                EVENT_DEVICE_SHUTDOWN -> {
+                    closeAllOpen(ts)
+                }
+
+                EVENT_ACTIVITY_RESUMED -> {
+                    val pkg = ev.packageName
+                    if (pkg.isNotEmpty() && pkg !in NON_DISPLACING_SYSTEM_PACKAGES) {
+                        closeOtherPackages(pkg, ts)
+                    }
+                    if (pkg in trackedPackages) {
+                        val key = ActivityKey(pkg, ev.className.orEmpty())
+                        if (key !in openActivities) {
+                            openActivities[key] = ts
+                        }
+                    }
+                }
+
+                EVENT_ACTIVITY_PAUSED -> {
+                    val pkg = ev.packageName
+                    if (pkg in trackedPackages) {
+                        val cls = ev.className.orEmpty()
+                        if (cls.isNotEmpty()) {
+                            val started = openActivities.remove(ActivityKey(pkg, cls))
+                                ?: openActivities.remove(ActivityKey(pkg, ""))
+                            if (started != null) {
+                                recordInterval(pkg, started, ts)
+                            }
+                        } else {
+                            closePackage(pkg, ts)
+                        }
+                    }
+                }
+
+                EVENT_ACTIVITY_STOPPED -> {
+                    val pkg = ev.packageName
+                    if (pkg in trackedPackages) {
+                        // Only close the exact activity that stopped so a delayed STOP from
+                        // a previous activity never terminates a newly resumed activity.
+                        val key = ActivityKey(pkg, ev.className.orEmpty())
+                        val started = openActivities.remove(key)
+                        if (started != null) {
+                            recordInterval(pkg, started, ts)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Any session genuinely still open at windowEndMs (e.g. active right now or crossing midnight)
+        closeAllOpen(windowEndMs)
+
+        val millisByPkg = mutableMapOf<String, Long>()
+        for ((pkg, rawIntervals) in intervalsByPkg) {
+            if (rawIntervals.isEmpty()) continue
+            rawIntervals.sortBy { it.first }
+            var curStart = rawIntervals[0].first
+            var curEnd = rawIntervals[0].second
+            var total = 0L
+            for (i in 1 until rawIntervals.size) {
+                val (s, e) = rawIntervals[i]
+                if (s <= curEnd) {
+                    if (e > curEnd) curEnd = e
+                } else {
+                    total += (curEnd - curStart)
+                    curStart = s
+                    curEnd = e
+                }
+            }
+            total += (curEnd - curStart)
+            if (total > 0L) {
+                millisByPkg[pkg] = total
+            }
+        }
+        return millisByPkg
     }
 }
