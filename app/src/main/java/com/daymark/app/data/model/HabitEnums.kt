@@ -126,8 +126,8 @@ enum class ChallengeTrackingMode(val label: String, val helperText: String) {
 
 enum class ChallengeScoringMode(val label: String, val shortLabel: String, val helperText: String) {
     SPEED("Fastest Wins", "Speed", "1st to check in gets +10 pts, 2nd +7, 3rd +5, 4th+ +2."),
-    MOST_WINS("Most Wins", "Most", "Highest amount or time logged today takes 1st place (+10 pts)."),
-    LEAST_WINS("Least Wins", "Least", "Lowest amount or screen time (under cap) takes 1st place (+10 pts).")
+    MOST_WINS("Most Wins", "Most", "Highest total logged today wins (+10 pts). No target needed — ties step down a tier (e.g., 2 tied for 1st = +7 pts each)."),
+    LEAST_WINS("Least Wins", "Least", "Lowest amount or screen time (under cap) wins (+10 pts). Ties step down a tier (e.g., 2 tied for 1st = +7 pts each).")
 }
 
 enum class ChallengeResetCadence(val label: String) {

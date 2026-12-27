@@ -430,7 +430,17 @@ fun CreateChallengeScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (sel) colors.accent else colors.surface)
                             .border(1.dp, if (sel) colors.accent else colors.border, RoundedCornerShape(12.dp))
-                            .clickable(enabled = enabled) { scoringMode = sm }
+                            .clickable(enabled = enabled) {
+                                scoringMode = sm
+                                if (sm == ChallengeScoringMode.MOST_WINS) {
+                                    if (habitType == HabitType.QUIT) {
+                                        habitType = HabitType.BUILD
+                                    }
+                                    if (trackingMode == ChallengeTrackingMode.TICK) {
+                                        trackingMode = ChallengeTrackingMode.COUNT
+                                    }
+                                }
+                            }
                             .padding(horizontal = 8.dp, vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -624,49 +634,85 @@ fun CreateChallengeScreen(
                 }
 
                 ChallengeTrackingMode.COUNT -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr else targetCountStr,
-                            onValueChange = { v ->
-                                val clean = v.filter(Char::isDigit).take(5)
-                                if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr = clean
-                                else targetCountStr = clean
-                            },
-                            label = {
-                                Text(if (scoringMode == ChallengeScoringMode.LEAST_WINS) "Max Daily Cap" else "Min Target")
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = countUnit,
-                            onValueChange = { countUnit = it.take(24) },
-                            label = { Text("Unit (e.g. pages, reps)") },
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        )
+                    if (scoringMode == ChallengeScoringMode.MOST_WINS) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                value = countUnit,
+                                onValueChange = { countUnit = it.take(24) },
+                                label = { Text("Unit (optional, e.g. push-ups, pages)") },
+                                singleLine = true,
+                                colors = fieldColors,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "No target count needed — everyone logs their total today and highest wins.",
+                                fontSize = 11.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr else targetCountStr,
+                                onValueChange = { v ->
+                                    val clean = v.filter(Char::isDigit).take(5)
+                                    if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr = clean
+                                    else targetCountStr = clean
+                                },
+                                label = {
+                                    Text(if (scoringMode == ChallengeScoringMode.LEAST_WINS) "Max Daily Cap" else "Min Target")
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = fieldColors,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = countUnit,
+                                onValueChange = { countUnit = it.take(24) },
+                                label = { Text("Unit (e.g. pages, reps)") },
+                                colors = fieldColors,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
                 ChallengeTrackingMode.TIMER -> {
-                    OutlinedTextField(
-                        value = if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr else timerMinsStr,
-                        onValueChange = { v ->
-                            val clean = v.filter(Char::isDigit).take(4)
-                            if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr = clean
-                            else timerMinsStr = clean
-                        },
-                        label = {
-                            Text(if (scoringMode == ChallengeScoringMode.LEAST_WINS) "Max Allowed Minutes / Day" else "Daily Target Minutes")
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (scoringMode == ChallengeScoringMode.MOST_WINS) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surface)
+                                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "No target duration needed — everyone logs their daily minutes and highest total wins.",
+                                fontSize = 12.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr else timerMinsStr,
+                            onValueChange = { v ->
+                                val clean = v.filter(Char::isDigit).take(4)
+                                if (scoringMode == ChallengeScoringMode.LEAST_WINS) maxAllowedStr = clean
+                                else timerMinsStr = clean
+                            },
+                            label = {
+                                Text(if (scoringMode == ChallengeScoringMode.LEAST_WINS) "Max Allowed Minutes / Day" else "Daily Target Minutes")
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
 
                 ChallengeTrackingMode.CHECKLIST -> {
@@ -991,10 +1037,10 @@ fun CreateChallengeScreen(
                         colorHex = colorHex,
                         habitType = habitType.name,
                         trackingType = trackingMode.name,
-                        targetCount = targetCountStr.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                        targetCount = if (scoringMode == ChallengeScoringMode.MOST_WINS) 1 else (targetCountStr.toIntOrNull()?.coerceAtLeast(1) ?: 1),
                         maxAllowedValue = capValue,
                         countUnit = countUnit.trim().ifBlank { if (trackingMode == ChallengeTrackingMode.APP_USAGE) "min" else "" },
-                        timerTargetMinutes = timerMinsStr.toIntOrNull()?.coerceAtLeast(1) ?: 15,
+                        timerTargetMinutes = if (scoringMode == ChallengeScoringMode.MOST_WINS) 1 else (timerMinsStr.toIntOrNull()?.coerceAtLeast(1) ?: 15),
                         checklistItemsJson = if (trackingMode == ChallengeTrackingMode.CHECKLIST) HabitEntity.encodeChecklist(checklistItems) else "[]",
                         frequencyType = frequencyType.name,
                         frequencyDaysCsv = if (frequencyType == FrequencyType.SPECIFIC_DAYS_OF_WEEK) selectedWeekDays.sorted().joinToString(",") else "",

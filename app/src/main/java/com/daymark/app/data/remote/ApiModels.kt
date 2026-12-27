@@ -660,6 +660,7 @@ data class LeaderboardEntryDto(
     val todayCompleted: Boolean = false,
     val todaySynced: Boolean = false,
     val todayRank: Int? = null,
+    val todayTied: Boolean = false,
     val todayPoints: Int = 0,
     val todayCheckedInAt: String? = null,
     val todayCount: Int = 0,

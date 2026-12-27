@@ -3,6 +3,79 @@ declare(strict_types=1);
 
 final class ChallengeRules
 {
+    public static function pointsForRank(int $rank): int
+    {
+        if ($rank === 1) { return 10; }
+        if ($rank === 2) { return 7; }
+        if ($rank === 3) { return 5; }
+        return 2;
+    }
+
+    /**
+     * Computes daily ranks and points from already-sorted completed rows.
+     *
+     * For SPEED mode, check-ins are strictly ordered by completion time with unique ranks (1, 2, 3, ...).
+     * For MOST_WINS and LEAST_WINS, rows with identical metric_value are tied:
+     * - They share the top rank of their tie group (standard competition rank, e.g., #1, #1, #3).
+     * - They earn the point tier of the bottom slot of their tie group (modified competition rank):
+     *   e.g. 2 tied at 1st (slots 1..2) -> 7 pts each instead of 10;
+     *        3 tied at 1st (slots 1..3) -> 5 pts each;
+     *        2 tied at 2nd (slots 2..3) -> 5 pts each;
+     *        2 tied at 3rd (slots 3..4) -> 2 pts each.
+     *
+     * @param array<int, array<string, mixed>> $sortedRows
+     * @return array<int, array{id: int, user_id: int, rank: int, points: int, is_tied: bool}>
+     */
+    public static function computeDailyRanksAndPoints(array $sortedRows, string $scoringMode): array
+    {
+        $mode = strtoupper(trim($scoringMode));
+        $tieByMetric = ($mode === 'MOST_WINS' || $mode === 'LEAST_WINS');
+        $count = count($sortedRows);
+        $results = [];
+
+        if (!$tieByMetric) {
+            for ($i = 0; $i < $count; $i++) {
+                $row = $sortedRows[$i];
+                $rank = $i + 1;
+                $results[] = [
+                    'id' => (int)($row['id'] ?? 0),
+                    'user_id' => (int)($row['user_id'] ?? 0),
+                    'rank' => $rank,
+                    'points' => self::pointsForRank($rank),
+                    'is_tied' => false,
+                ];
+            }
+            return $results;
+        }
+
+        $i = 0;
+        while ($i < $count) {
+            $metric = (int)($sortedRows[$i]['metric_value'] ?? 0);
+            $j = $i + 1;
+            while ($j < $count && (int)($sortedRows[$j]['metric_value'] ?? 0) === $metric) {
+                $j++;
+            }
+            $startRank = $i + 1;
+            $endRank = $j; // 1-based bottom position of the tie group
+            $isTied = ($j - $i) > 1;
+            $points = self::pointsForRank($endRank);
+
+            for ($k = $i; $k < $j; $k++) {
+                $row = $sortedRows[$k];
+                $results[] = [
+                    'id' => (int)($row['id'] ?? 0),
+                    'user_id' => (int)($row['user_id'] ?? 0),
+                    'rank' => $startRank,
+                    'points' => $points,
+                    'is_tied' => $isTied,
+                ];
+            }
+            $i = $j;
+        }
+
+        return $results;
+    }
+
     public static function nowMinuteInTz(string $tzName): int
     {
         try {

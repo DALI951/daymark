@@ -71,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -225,6 +226,23 @@ fun ChallengeDetailScreen(
             challenge.verificationSource.equals("APP_USAGE", ignoreCase = true)
         val isLeastWins = challenge.scoringMode.equals("LEAST_WINS", ignoreCase = true)
         val isMostWins = challenge.scoringMode.equals("MOST_WINS", ignoreCase = true)
+        val tiedTodayRanks = remember(detail.todayRace) {
+            detail.todayRace
+                .mapNotNull { it.todayRank }
+                .groupingBy { it }
+                .eachCount()
+                .filterValues { it > 1 }
+                .keys
+        }
+        val tiedFinalizedRanks = remember(detail.latestFinalizedResults) {
+            detail.latestFinalizedResults
+                .filter { it.isWinner }
+                .mapNotNull { it.rank }
+                .groupingBy { it }
+                .eachCount()
+                .filterValues { it > 1 }
+                .keys
+        }
 
         var usageRefreshTick by remember { mutableIntStateOf(0) }
         var promptedUsagePermOnce by remember(challenge.id, isAppUsage) { mutableStateOf(false) }
@@ -362,12 +380,15 @@ fun ChallengeDetailScreen(
                             modifier = Modifier.weight(1f)
                         )
                         if (myProg?.todayCompleted == true && myProg.todayRank != null) {
+                            val isMyRankTied = myProg.todayTied || myProg.todayRank in tiedTodayRanks
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "#${myProg.todayRank} (+${myProg.todayPoints} pts)",
+                                text = if (isMyRankTied) "Tied #${myProg.todayRank} (+${myProg.todayPoints} pts)"
+                                else "#${myProg.todayRank} (+${myProg.todayPoints} pts)",
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp,
                                 color = accent,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -717,6 +738,95 @@ fun ChallengeDetailScreen(
                                             )
                                         }
                                     }
+                                } else if (isMostWins) {
+                                    var mostInput by remember(myProg?.todayCount) {
+                                        mutableStateOf(if (cur > 0) cur.toString() else "")
+                                    }
+                                    val parsedVal = mostInput.toIntOrNull() ?: 0
+                                    val unitSuffix = if (challenge.countUnit.isNotBlank()) " ${challenge.countUnit}" else ""
+                                    val doneToday = myProg?.todayCompleted == true
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        OutlinedTextField(
+                                            value = mostInput,
+                                            onValueChange = { mostInput = it.filter(Char::isDigit).take(6) },
+                                            label = { Text("Today's ${challenge.countUnit.ifBlank { "count" }} (highest wins)") },
+                                            placeholder = { Text("e.g. 100") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = accent,
+                                                unfocusedBorderColor = colors.border,
+                                                focusedTextColor = colors.textPrimary,
+                                                unfocusedTextColor = colors.textPrimary
+                                            ),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            listOf(1, 5, 10, 25).forEach { delta ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 40.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(colors.surfaceElevated)
+                                                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                                        .clickable(enabled = canCheckIn) {
+                                                            mostInput = (parsedVal + delta).coerceAtMost(999_999).toString()
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = "+$delta",
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 13.sp,
+                                                        color = if (canCheckIn) accent else colors.textMuted,
+                                                        style = TextStyle(fontFeatureSettings = "tnum")
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = "No daily target — highest total wins +10 pts (tied scores step down a tier).",
+                                            fontSize = 11.sp,
+                                            color = colors.textSecondary
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Button(
+                                                onClick = {
+                                                    onSubmitProgress(
+                                                        ChallengeProgressRequest(
+                                                            epochDay = todayEpoch,
+                                                            completedCount = parsedVal,
+                                                            metricValue = parsedVal,
+                                                            isCompleted = true
+                                                        )
+                                                    )
+                                                },
+                                                enabled = canCheckIn && parsedVal > 0,
+                                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (doneToday) "Update ($parsedVal$unitSuffix)" else "Log $parsedVal$unitSuffix & Rank",
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (doneToday) {
+                                                OutlinedButton(
+                                                    onClick = onUncheckToday,
+                                                    enabled = canCheckIn,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.heightIn(min = 46.dp)
+                                                ) {
+                                                    Text("Undo", color = colors.textSecondary, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
                                 } else {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -741,9 +851,15 @@ fun ChallengeDetailScreen(
                                             Icon(Icons.Rounded.Remove, null, tint = if (canCheckIn && cur > 0) colors.textPrimary else colors.textMuted)
                                         }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("$cur / $target ${challenge.countUnit}", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
                                             Text(
-                                                text = if (isMostWins) "Keep adding — highest today wins +10 pts!" else "Reach $target to lock your speed rank",
+                                                text = "$cur / $target ${challenge.countUnit}",
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.textPrimary,
+                                                style = TextStyle(fontFeatureSettings = "tnum")
+                                            )
+                                            Text(
+                                                text = "Reach $target to lock your speed rank",
                                                 fontSize = 11.sp,
                                                 color = colors.textSecondary
                                             )
@@ -771,13 +887,20 @@ fun ChallengeDetailScreen(
                             ChallengeTrackingMode.TIMER -> {
                                 val targetMins = challenge.timerTargetMinutes.coerceAtLeast(1)
                                 val currentMins = (myProg?.todayTimerSeconds ?: 0) / 60
-                                var minsInput by remember(currentMins) {
-                                    mutableStateOf((if (currentMins > 0) currentMins else targetMins).toString())
+                                var minsInput by remember(currentMins, isMostWins) {
+                                    mutableStateOf(
+                                        when {
+                                            currentMins > 0 -> currentMins.toString()
+                                            isMostWins -> ""
+                                            else -> targetMins.toString()
+                                        }
+                                    )
                                 }
                                 val done = myProg?.todayCompleted == true
                                 if (isMostWins || isLeastWins) {
                                     val enteredMins = minsInput.toIntOrNull() ?: 0
                                     val overCap = isLeastWins && challenge.maxAllowedValue != null && enteredMins > challenge.maxAllowedValue
+                                    val validEntry = if (isMostWins) enteredMins > 0 else !overCap
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         OutlinedTextField(
                                             value = minsInput,
@@ -785,9 +908,10 @@ fun ChallengeDetailScreen(
                                             label = {
                                                 Text(
                                                     if (isLeastWins && challenge.maxAllowedValue != null) "Minutes Today (max ${challenge.maxAllowedValue}m)"
-                                                    else "Minutes Logged Today"
+                                                    else "Minutes Logged Today (highest wins)"
                                                 )
                                             },
+                                            placeholder = { if (isMostWins) Text("e.g. 45") },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             singleLine = true,
                                             colors = OutlinedTextFieldDefaults.colors(
@@ -807,26 +931,40 @@ fun ChallengeDetailScreen(
                                                 color = colors.danger
                                             )
                                         }
-                                        Button(
-                                            onClick = {
-                                                onSubmitProgress(
-                                                    ChallengeProgressRequest(
-                                                        epochDay = todayEpoch,
-                                                        timerSecondsSpent = enteredMins * 60,
-                                                        metricValue = enteredMins,
-                                                        isCompleted = true
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Button(
+                                                onClick = {
+                                                    onSubmitProgress(
+                                                        ChallengeProgressRequest(
+                                                            epochDay = todayEpoch,
+                                                            timerSecondsSpent = enteredMins * 60,
+                                                            metricValue = enteredMins,
+                                                            isCompleted = true
+                                                        )
                                                     )
+                                                },
+                                                enabled = canCheckIn && validEntry,
+                                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (done) "Update ${enteredMins}m & Re-Rank" else "Log ${enteredMins}m & Claim Points",
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
-                                            },
-                                            enabled = canCheckIn && !overCap,
-                                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                        ) {
-                                            Text(
-                                                text = if (done) "Update ${enteredMins}m & Re-Rank" else "Log ${enteredMins}m & Claim Points",
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            }
+                                            if (done) {
+                                                OutlinedButton(
+                                                    onClick = onUncheckToday,
+                                                    enabled = canCheckIn,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Text("Undo", color = colors.textSecondary, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
                                         }
                                     }
                                 } else {
@@ -940,8 +1078,8 @@ fun ChallengeDetailScreen(
                     ) {
                         val emptyPrompt = when {
                             isAppUsage -> "Waiting for members' phones to sync today — winners under the limit are counted automatically at midnight!"
-                            isMostWins -> "Nobody has logged yet today — highest total takes +10 pts!"
-                            isLeastWins -> "Nobody has checked in yet today — lowest count under the cap takes +10 pts!"
+                            isMostWins -> "Nobody has logged yet today — highest total takes +10 pts (tied scores step down a tier)!"
+                            isLeastWins -> "Nobody has checked in yet today — lowest count under the cap takes +10 pts (tied scores step down a tier)!"
                             else -> "Nobody has checked in yet today — be 1st for +10 pts!"
                         }
                         Text(emptyPrompt, color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -951,7 +1089,8 @@ fun ChallengeDetailScreen(
                 items(detail.todayRace, key = { "race_${it.userId}" }) { entry ->
                     val maxCap = challenge.maxAllowedValue ?: 60
                     val entryUnderCap = !isAppUsage || SocialUsageTracker.isUnderCombinedLimit(entry.todayMetricValue, maxCap)
-                    val metricSubtitle = when {
+                    val isEntryTied = entry.todayTied || (entry.todayRank != null && entry.todayRank in tiedTodayRanks)
+                    val baseSubtitle = when {
                         isAppUsage -> {
                             val timeStr = SocialUsageTracker.formatDurationMinutes(entry.todayMetricValue)
                             if (entryUnderCap) "$timeStr combined · On track (under cap)" else "$timeStr combined · Over limit"
@@ -963,6 +1102,7 @@ fun ChallengeDetailScreen(
                         }
                         else -> "@${entry.username.orEmpty()}"
                     }
+                    val metricSubtitle = if (isEntryTied && entryUnderCap) "$baseSubtitle · Tied" else baseSubtitle
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -974,14 +1114,18 @@ fun ChallengeDetailScreen(
                         Text(
                             text = when {
                                 isAppUsage && !entryUnderCap -> "🚫"
+                                isEntryTied && entry.todayRank != null -> "T#${entry.todayRank}"
                                 entry.todayRank == 1 -> "🥇"
                                 entry.todayRank == 2 -> "🥈"
                                 entry.todayRank == 3 -> "🥉"
                                 entry.todayRank != null -> "#${entry.todayRank}"
                                 else -> "·"
                             },
-                            fontSize = 18.sp,
-                            modifier = Modifier.width(34.dp)
+                            fontSize = if (isEntryTied) 14.sp else 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isEntryTied) accent else colors.textPrimary,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.width(38.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1050,6 +1194,7 @@ fun ChallengeDetailScreen(
                     )
                 }
                 items(detail.latestFinalizedResults, key = { "fin_${it.userId}" }) { res ->
+                    val isFinTied = res.isWinner && res.rank != null && res.rank in tiedFinalizedRanks
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1066,18 +1211,22 @@ fun ChallengeDetailScreen(
                         Text(
                             text = when {
                                 !res.isWinner -> "🚫"
+                                isFinTied -> "T#${res.rank}"
                                 res.rank == 1 -> "🏆"
                                 res.rank == 2 -> "🥈"
                                 res.rank == 3 -> "🥉"
                                 else -> "#${res.rank}"
                             },
-                            fontSize = 18.sp,
-                            modifier = Modifier.width(34.dp)
+                            fontSize = if (isFinTied) 14.sp else 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isFinTied) accent else colors.textPrimary,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.width(38.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(res.displayName, fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
                             Text(
-                                text = "${SocialUsageTracker.formatDurationMinutes(res.metricValue)} combined · ${if (res.isWinner) "Winner (under limit)" else "Over limit"}",
+                                text = "${SocialUsageTracker.formatDurationMinutes(res.metricValue)} combined · ${if (res.isWinner) (if (isFinTied) "Tied (under limit)" else "Winner (under limit)") else "Over limit"}",
                                 fontSize = 11.sp,
                                 color = if (res.isWinner) Color(0xFF81C784) else colors.danger
                             )

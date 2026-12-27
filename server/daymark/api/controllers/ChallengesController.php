@@ -5,10 +5,7 @@ final class ChallengesController
 {
     public static function pointsForRank(int $rank): int
     {
-        if ($rank === 1) { return 10; }
-        if ($rank === 2) { return 7; }
-        if ($rank === 3) { return 5; }
-        return 2;
+        return ChallengeRules::pointsForRank($rank);
     }
 
     public static function listAll(): void
@@ -124,6 +121,9 @@ final class ChallengesController
         if ($trackingType === 'APP_USAGE' && $maxAllowedValue === null) {
             $maxAllowedValue = 60;
         }
+        if ($scoringMode === 'MOST_WINS') {
+            $maxAllowedValue = null;
+        }
 
         $trackedPackages = [];
         if (is_array($in['trackedPackages'] ?? null)) {
@@ -198,10 +198,10 @@ final class ChallengesController
                 (int)($in['colorHex'] ?? 4294956544),
                 $habitType,
                 $trackingType,
-                max(1, (int)($in['targetCount'] ?? 1)),
+                $scoringMode === 'MOST_WINS' ? 1 : max(1, (int)($in['targetCount'] ?? 1)),
                 $maxAllowedValue,
                 mb_substr((string)($in['countUnit'] ?? ($trackingType === 'APP_USAGE' ? 'min' : '')), 0, 40),
-                max(1, (int)($in['timerTargetMinutes'] ?? 15)),
+                $scoringMode === 'MOST_WINS' ? 1 : max(1, (int)($in['timerTargetMinutes'] ?? 15)),
                 is_string($in['checklistItemsJson'] ?? null) ? $in['checklistItemsJson'] : '[]',
                 substr((string)($in['frequencyType'] ?? 'EVERYDAY'), 0, 32),
                 substr((string)($in['frequencyDaysCsv'] ?? ''), 0, 64),
@@ -598,6 +598,7 @@ final class ChallengesController
         $newTitle = (string)$c['title'];
         $previousTracking = strtoupper((string)$c['tracking_type']);
         $currentTracking = $previousTracking;
+        $currentScoring = strtoupper((string)($c['scoring_mode'] ?? 'SPEED'));
         $currentDuration = strtoupper((string)$c['duration_type']);
 
         if (array_key_exists('description', $in)) {
@@ -625,6 +626,7 @@ final class ChallengesController
                 $updates['tracking_type'] = $tt;
                 $updates['verification_source'] = ($tt === 'APP_USAGE') ? 'APP_USAGE' : 'MANUAL';
                 if ($tt === 'APP_USAGE') {
+                    $currentScoring = 'LEAST_WINS';
                     $updates['habit_type'] = 'QUIT';
                     $updates['scoring_mode'] = 'LEAST_WINS';
                     $updates['checkin_open_minute'] = null;
@@ -641,6 +643,7 @@ final class ChallengesController
         if (array_key_exists('scoringMode', $in) && $currentTracking !== 'APP_USAGE') {
             $sm = strtoupper(trim((string)$in['scoringMode']));
             if (in_array($sm, ['SPEED', 'MOST_WINS', 'LEAST_WINS'], true)) {
+                $currentScoring = $sm;
                 $updates['scoring_mode'] = $sm;
             }
         }
@@ -661,6 +664,11 @@ final class ChallengesController
         }
         if (array_key_exists('timerTargetMinutes', $in) && is_numeric($in['timerTargetMinutes'])) {
             $updates['timer_target_minutes'] = max(1, min(1440, (int)$in['timerTargetMinutes']));
+        }
+        if ($currentScoring === 'MOST_WINS') {
+            $updates['target_count'] = 1;
+            $updates['timer_target_minutes'] = 1;
+            $updates['max_allowed_value'] = null;
         }
         if (array_key_exists('checklistItemsJson', $in) && is_string($in['checklistItemsJson'])) {
             $updates['checklist_items_json'] = $in['checklistItemsJson'];
@@ -982,12 +990,18 @@ final class ChallengesController
             } elseif ($trackingType === 'COUNT') {
                 if ($scoringMode === 'LEAST_WINS') {
                     $isCompleted = !empty($in['isCompleted']);
+                } elseif ($scoringMode === 'MOST_WINS') {
+                    $completedCount = max($completedCount, $metricValue);
+                    $metricValue = $completedCount;
+                    $isCompleted = $metricValue > 0;
                 } else {
                     $isCompleted = $completedCount >= max(1, (int)$challenge['target_count']);
                 }
             } elseif ($trackingType === 'TIMER') {
                 if ($scoringMode === 'LEAST_WINS') {
                     $isCompleted = !empty($in['isCompleted']);
+                } elseif ($scoringMode === 'MOST_WINS') {
+                    $isCompleted = $metricValue > 0;
                 } else {
                     $isCompleted = $timerSeconds >= max(1, (int)$challenge['timer_target_minutes']) * 60;
                 }
@@ -1221,7 +1235,7 @@ final class ChallengesController
         }
 
         $rowsStmt = $pdo->prepare(
-            "SELECT id, user_id
+            "SELECT id, user_id, metric_value
              FROM dm_challenge_checkins
              WHERE challenge_id = ? AND epoch_day = ? AND is_completed = 1
              ORDER BY {$orderSql}"
@@ -1229,14 +1243,12 @@ final class ChallengesController
         $rowsStmt->execute([$challengeId, $epochDay]);
         $completedRows = $rowsStmt->fetchAll();
 
+        $ranked = ChallengeRules::computeDailyRanksAndPoints($completedRows, $scoringMode);
         $updCheckin = $pdo->prepare('UPDATE dm_challenge_checkins SET rank_order = ?, points_awarded = ? WHERE id = ?');
         $ranksByUser = [];
-        $rank = 1;
-        foreach ($completedRows as $cr) {
-            $pts = self::pointsForRank($rank);
-            $updCheckin->execute([$rank, $pts, (int)$cr['id']]);
-            $ranksByUser[(int)$cr['user_id']] = $rank;
-            $rank++;
+        foreach ($ranked as $r) {
+            $updCheckin->execute([$r['rank'], $r['points'], $r['id']]);
+            $ranksByUser[$r['user_id']] = $r['rank'];
         }
 
         // Keep every member's cached total_points exact (weekly season window if WEEKLY cadence)
@@ -1410,20 +1422,74 @@ final class ChallengesController
                 if ($aUnder !== $bUnder) {
                     return $aUnder <=> $bUnder;
                 }
-                return ((int)$a['todayMetricValue']) <=> ((int)$b['todayMetricValue']);
+                $cmp = ((int)$a['todayMetricValue']) <=> ((int)$b['todayMetricValue']);
+                if ($cmp !== 0) {
+                    return $cmp;
+                }
+                return ((int)$a['userId']) <=> ((int)$b['userId']);
             });
-            $liveRank = 1;
-            foreach ($todayRace as &$tr) {
+            $underIndices = [];
+            foreach ($todayRace as $idx => $tr) {
                 if (self::isUnderAppUsageLimit((int)$tr['todayMetricValue'], $maxAllowedCap)) {
-                    $tr['todayRank'] = $liveRank++;
+                    $underIndices[] = $idx;
                 } else {
-                    $tr['todayRank'] = null;
+                    $todayRace[$idx]['todayRank'] = null;
+                    $todayRace[$idx]['todayTied'] = false;
                 }
             }
-            unset($tr);
+            $uCount = count($underIndices);
+            $u = 0;
+            while ($u < $uCount) {
+                $startRank = $u + 1;
+                $val = (int)$todayRace[$underIndices[$u]]['todayMetricValue'];
+                $v = $u + 1;
+                while ($v < $uCount && (int)$todayRace[$underIndices[$v]]['todayMetricValue'] === $val) {
+                    $v++;
+                }
+                $tied = ($v - $u) > 1;
+                for ($k = $u; $k < $v; $k++) {
+                    $todayRace[$underIndices[$k]]['todayRank'] = $startRank;
+                    $todayRace[$underIndices[$k]]['todayTied'] = $tied;
+                }
+                $u = $v;
+            }
         } else {
-            usort($todayRace, static fn(array $a, array $b) => ($a['todayRank'] ?? 9999) <=> ($b['todayRank'] ?? 9999));
+            usort($todayRace, static function (array $a, array $b): int {
+                $ra = $a['todayRank'] ?? 9999;
+                $rb = $b['todayRank'] ?? 9999;
+                if ($ra !== $rb) {
+                    return $ra <=> $rb;
+                }
+                $ta = (string)($a['todayCheckedInAt'] ?? '');
+                $tb = (string)($b['todayCheckedInAt'] ?? '');
+                if ($ta !== $tb) {
+                    return $ta <=> $tb;
+                }
+                return ((int)$a['userId']) <=> ((int)$b['userId']);
+            });
+            $rankCounts = [];
+            foreach ($todayRace as $tr) {
+                if ($tr['todayRank'] !== null) {
+                    $rk = (int)$tr['todayRank'];
+                    $rankCounts[$rk] = ($rankCounts[$rk] ?? 0) + 1;
+                }
+            }
+            foreach ($todayRace as &$tr) {
+                $rk = $tr['todayRank'];
+                $tr['todayTied'] = $rk !== null && (($rankCounts[(int)$rk] ?? 0) > 1);
+            }
+            unset($tr);
         }
+
+        // Propagate todayTied onto leaderboard entries as well
+        $tiedByUser = [];
+        foreach ($todayRace as $tr) {
+            $tiedByUser[(int)$tr['userId']] = !empty($tr['todayTied']);
+        }
+        foreach ($leaderboard as &$lbRow) {
+            $lbRow['todayTied'] = $tiedByUser[(int)$lbRow['userId']] ?? false;
+        }
+        unset($lbRow);
 
         // Latest finalized midnight results (for APP_USAGE challenges: most recent past day < today)
         $latestFinalizedEpochDay = null;
@@ -1666,16 +1732,18 @@ final class ChallengesController
              SET is_completed = ?, rank_order = ?, points_awarded = ?
              WHERE id = ?'
         );
-        $rank = 1;
+        $eligibleRows = [];
         foreach ($rows as $r) {
             $used = (int)$r['metric_value'];
             if (self::isUnderAppUsageLimit($used, $maxAllowed)) {
-                $pts = self::pointsForRank($rank);
-                $upd->execute([1, $rank, $pts, (int)$r['id']]);
-                $rank++;
+                $eligibleRows[] = $r;
             } else {
                 $upd->execute([0, null, 0, (int)$r['id']]);
             }
+        }
+        $rankedEligible = ChallengeRules::computeDailyRanksAndPoints($eligibleRows, 'LEAST_WINS');
+        foreach ($rankedEligible as $r) {
+            $upd->execute([1, $r['rank'], $r['points'], $r['id']]);
         }
 
         // Recalculate member totals (respecting WEEKLY reset cadence if enabled)

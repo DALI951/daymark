@@ -431,4 +431,85 @@ class SocialAndNotificationsUnitTest {
         )
         assertEquals(10 * min, overlapRes[ig])
     }
+
+    @Test
+    fun tiedMostWinsLeaderboardDecodesTodayTiedAndStepDownPoints() {
+        val json = Json { ignoreUnknownKeys = true }
+        val payload = """
+            {
+              "challenge": {
+                "id": 99,
+                "title": "Most Push-Ups",
+                "trackingType": "COUNT",
+                "scoringMode": "MOST_WINS",
+                "targetCount": 1,
+                "countUnit": "reps"
+              },
+              "myProgress": {
+                "position": 1,
+                "userId": 1,
+                "displayName": "Alice",
+                "totalPoints": 7,
+                "todayCompleted": true,
+                "todayRank": 1,
+                "todayTied": true,
+                "todayPoints": 7,
+                "todayMetricValue": 100
+              },
+              "leaderboard": [
+                {
+                  "position": 1,
+                  "userId": 1,
+                  "displayName": "Alice",
+                  "totalPoints": 7,
+                  "todayCompleted": true,
+                  "todayRank": 1,
+                  "todayTied": true,
+                  "todayPoints": 7,
+                  "todayMetricValue": 100
+                },
+                {
+                  "position": 2,
+                  "userId": 2,
+                  "displayName": "Bob",
+                  "totalPoints": 7,
+                  "todayCompleted": true,
+                  "todayRank": 1,
+                  "todayTied": true,
+                  "todayPoints": 7,
+                  "todayMetricValue": 100
+                }
+              ],
+              "todayRace": [
+                {
+                  "position": 1,
+                  "userId": 1,
+                  "displayName": "Alice",
+                  "todayCompleted": true,
+                  "todayRank": 1,
+                  "todayTied": true,
+                  "todayPoints": 7,
+                  "todayMetricValue": 100
+                },
+                {
+                  "position": 2,
+                  "userId": 2,
+                  "displayName": "Bob",
+                  "todayCompleted": true,
+                  "todayRank": 1,
+                  "todayTied": true,
+                  "todayPoints": 7,
+                  "todayMetricValue": 100
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString<ChallengeDetailResponse>(payload)
+        assertEquals("MOST_WINS", parsed.challenge.scoringMode)
+        assertEquals(1, parsed.challenge.targetCount)
+        assertTrue(parsed.myProgress?.todayTied == true)
+        assertEquals(7, parsed.myProgress?.todayPoints)
+        assertEquals(2, parsed.todayRace.size)
+        assertTrue(parsed.todayRace.all { it.todayTied && it.todayRank == 1 && it.todayPoints == 7 })
+    }
 }

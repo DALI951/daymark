@@ -55,10 +55,10 @@ Return ONLY valid JSON with these exact keys:
   - Use "MOST_WINS" when doing MORE (higher count/minutes) should earn more points.
   - Use "LEAST_WINS" when doing LESS (lower count/minutes/screen-time/cigarettes/sugar) should earn more points.
   - Use "SPEED" when finishing earliest in the day wins.
-- targetCount (int >= 1, for COUNT)
-- maxAllowedValue (int or null; for LEAST_WINS or APP_USAGE daily cap in minutes or count; if exceeded, check-in is blocked)
+- targetCount (int >= 1, for COUNT; use 1 when scoringMode is MOST_WINS since there is no target count)
+- maxAllowedValue (int or null; for LEAST_WINS or APP_USAGE daily cap in minutes or count; null for MOST_WINS)
 - countUnit (string, e.g. "pages", "push-ups", "steps", "cups", "min")
-- timerTargetMinutes (int >= 1, for TIMER)
+- timerTargetMinutes (int >= 1, for TIMER; use 1 when scoringMode is MOST_WINS since there is no target duration)
 - checklistItems (array of 2-5 short strings if CHECKLIST, else [])
 - verificationSource ("MANUAL" or "APP_USAGE" — use "APP_USAGE" whenever tracking phone/social media apps like Instagram, TikTok, YouTube, Snapchat, X, Facebook, Reddit)
 - trackedPackages (array of Android package names when APP_USAGE: Instagram=["com.instagram.android","com.instagram.lite"], TikTok=["com.zhiliaoapp.musically","com.ss.android.ugc.trill","com.zhiliaoapp.musically.go"], YouTube=["com.google.android.youtube"], X/Twitter=["com.twitter.android"], Snapchat=["com.snapchat.android"], Facebook=["com.facebook.katana"], Reddit=["com.reddit.frontpage"])
@@ -282,14 +282,14 @@ PROMPT;
                 'title' => $title,
                 'description' => $wantsLeast
                     ? "Keep daily time under {$extractedMinutes} min — lowest logged minutes wins 1st place!"
-                    : "Log at least {$extractedMinutes} min daily — highest focused time wins 1st place!",
+                    : "Log your daily minutes — highest total wins 1st place (ties share lower-tier points)!",
                 'habitType' => $isQuit ? 'QUIT' : 'BUILD',
                 'trackingType' => 'TIMER',
                 'scoringMode' => $scoring,
-                'targetCount' => $extractedMinutes,
+                'targetCount' => $scoring === 'MOST_WINS' ? 1 : $extractedMinutes,
                 'maxAllowedValue' => $cap,
                 'countUnit' => 'min',
-                'timerTargetMinutes' => $extractedMinutes,
+                'timerTargetMinutes' => $scoring === 'MOST_WINS' ? 1 : $extractedMinutes,
                 'checklistItems' => [],
                 'verificationSource' => 'MANUAL',
                 'trackedPackages' => [],
@@ -302,19 +302,21 @@ PROMPT;
                 'colorHex' => $colorHex,
                 'reasoning' => $wantsLeast
                     ? "Configured a {$extractedMinutes}m daily cap where whoever spends less wins the most points."
-                    : "Configured a {$extractedMinutes}m timed challenge where whoever logs the most minutes takes 1st place.",
+                    : "Configured a timed Most Wins challenge — no target needed, highest daily minutes takes 1st place.",
             ];
         }
 
         if ($extractedCount !== null || $wantsMost || $wantsLeast) {
             $scoring = $wantsLeast ? 'LEAST_WINS' : ($wantsMost ? 'MOST_WINS' : 'SPEED');
-            $target = $extractedCount ?? ($wantsLeast ? 2 : 20);
+            $target = $scoring === 'MOST_WINS' ? 1 : ($extractedCount ?? ($wantsLeast ? 2 : 20));
             $unit = $extractedUnit !== '' ? $extractedUnit : ($wantsLeast ? 'times' : 'reps');
             return [
                 'title' => $title,
                 'description' => $scoring === 'LEAST_WINS'
                     ? "Stay at or under {$target} {$unit}/day — lowest count in the group wins 1st place!"
-                    : "Hit at least {$target} {$unit}/day — whoever logs the most wins 1st place!",
+                    : ($scoring === 'MOST_WINS'
+                        ? "Log your daily {$unit} — whoever logs the most wins 1st place (ties share lower-tier points)!"
+                        : "Hit {$target} {$unit}/day — fastest to finish takes 1st place!"),
                 'habitType' => $isQuit ? 'QUIT' : 'BUILD',
                 'trackingType' => 'COUNT',
                 'scoringMode' => $scoring,
@@ -334,7 +336,9 @@ PROMPT;
                 'colorHex' => $colorHex,
                 'reasoning' => $scoring === 'LEAST_WINS'
                     ? "Set to Quit / Least Wins with a max cap of {$target} {$unit} per day."
-                    : "Set to Count / Most Wins so doing more {$unit} climbs the daily podium.",
+                    : ($scoring === 'MOST_WINS'
+                        ? "Set to Count / Most Wins with no target count — highest daily {$unit} takes 1st place."
+                        : "Set to Count / Speed Race targeting {$target} {$unit} per day."),
             ];
         }
 
@@ -446,10 +450,10 @@ PROMPT;
             'habitType' => $habitType,
             'trackingType' => $trackingType,
             'scoringMode' => $scoringMode,
-            'targetCount' => max(1, (int)($raw['targetCount'] ?? 1)),
-            'maxAllowedValue' => $maxAllowed,
+            'targetCount' => $scoringMode === 'MOST_WINS' ? 1 : max(1, (int)($raw['targetCount'] ?? 1)),
+            'maxAllowedValue' => $scoringMode === 'MOST_WINS' ? null : $maxAllowed,
             'countUnit' => mb_substr(trim((string)($raw['countUnit'] ?? '')), 0, 32),
-            'timerTargetMinutes' => max(1, min(600, (int)($raw['timerTargetMinutes'] ?? 15))),
+            'timerTargetMinutes' => $scoringMode === 'MOST_WINS' ? 1 : max(1, min(600, (int)($raw['timerTargetMinutes'] ?? 15))),
             'checklistItems' => array_slice($checklist, 0, 8),
             'verificationSource' => $verSource,
             'trackedPackages' => array_values(array_unique($trackedPackages)),
