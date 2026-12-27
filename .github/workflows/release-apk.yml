@@ -72,6 +72,14 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: ./gradlew testDebugUnitTest
 
+      - name: Run backend PHP challenge rules tests
+        shell: bash
+        run: |
+          php -l server/daymark/api/lib/ChallengeRules.php
+          php -l server/daymark/api/controllers/ChallengesController.php
+          php -l server/daymark/api/lib/ChallengeAiDesigner.php
+          php server/daymark/tests/challenge_rules_test.php
+
       - name: Build signed release APK
         env:
           KEYSTORE_FILE: daymark-release.jks
@@ -83,6 +91,16 @@ jobs:
           ./gradlew assembleRelease \
             -PdaymarkVersionName="${{ steps.ver.outputs.version_name }}" \
             -PdaymarkVersionCode="${{ steps.ver.outputs.version_code }}"
+
+      - name: Verify release signing (non-debug certificate)
+        shell: bash
+        run: |
+          CERT_INFO=$(keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk)
+          echo "$CERT_INFO" | head -n 6
+          if echo "$CERT_INFO" | grep -q "CN=Android Debug"; then
+            echo "ERROR: Release APK must not be signed with Android Debug certificate!" >&2
+            exit 1
+          fi
 
       - name: Prepare release APK artifact
         shell: bash

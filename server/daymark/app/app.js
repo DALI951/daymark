@@ -1768,6 +1768,13 @@
     if (card) openChallengeDetail(Number(card.dataset.openCid));
   });
 
+  function scoringModeLabel(mode) {
+    const m = String(mode || 'SPEED').toUpperCase();
+    if (m === 'MOST_WINS') return 'Most Wins';
+    if (m === 'LEAST_WINS') return 'Least Wins';
+    return 'Speed Race';
+  }
+
   async function openChallengeDetail(cid) {
     openModal('<div class="muted small">Loading challenge...</div>');
     try {
@@ -1777,7 +1784,11 @@
       const isCreator = Number(c.creatorId) === Number(currentUser?.id);
       const isSuspended = !!(me && me.suspendedUntil);
       const isClosed = !c.isCheckinOpenNow;
-      const isAppUsage = String(c.trackingType || '').toUpperCase() === 'APP_USAGE';
+      const trackType = String(c.trackingType || 'TICK').toUpperCase();
+      const scoreMode = String(c.scoringMode || 'SPEED').toUpperCase();
+      const isAppUsage = trackType === 'APP_USAGE';
+      const isMostWins = scoreMode === 'MOST_WINS';
+      const isLeastWins = scoreMode === 'LEAST_WINS';
       const canAct = c.status === 'ACTIVE' && !isSuspended && !isClosed && !isAppUsage;
 
       let statusBanner = '';
@@ -1788,6 +1799,75 @@
       } else if (isClosed && c.status === 'ACTIVE') {
         statusBanner = `<div class="banner-warn">Check-ins are closed right now. Open ${esc(c.checkinWindowLabel)} (${esc(c.timezone)}).</div>`;
       }
+
+      const todayRace = det.todayRace || [];
+      const rankCounts = {};
+      todayRace.forEach((m) => {
+        if (m.todayRank != null) rankCounts[m.todayRank] = (rankCounts[m.todayRank] || 0) + 1;
+      });
+      const isMyRankTied = !!(me?.todayTied || (me?.todayRank != null && rankCounts[me.todayRank] > 1));
+
+      const unitLabel = (c.countUnit || (trackType === 'TIMER' ? 'min' : '')).trim();
+      const unitSuffix = unitLabel ? ` ${unitLabel}` : '';
+
+      let actionHtml = '<div class="pill pill-gold" style="margin-top:8px;">Challenge Finished</div>';
+      if (c.status === 'ACTIVE') {
+        if (isAppUsage) {
+          actionHtml = '';
+        } else if ((isMostWins || isLeastWins) && (trackType === 'COUNT' || trackType === 'TIMER')) {
+          const curVal = trackType === 'TIMER'
+            ? Math.floor(Number(me?.todayTimerSeconds || 0) / 60)
+            : Number(me?.todayCount || 0);
+          const prefill = me?.todayCompleted ? String(curVal) : (isLeastWins ? String(curVal) : '');
+          const maxAttr = isLeastWins && c.maxAllowedValue != null ? ` max="${Number(c.maxAllowedValue)}"` : '';
+          const minVal = isMostWins ? 1 : 0;
+          const fieldTitle = trackType === 'TIMER'
+            ? (isLeastWins && c.maxAllowedValue != null ? `Minutes Today (max ${c.maxAllowedValue}m)` : 'Minutes Logged Today (highest wins)')
+            : (isLeastWins && c.maxAllowedValue != null
+              ? `Today's ${unitLabel || 'count'} (max ${c.maxAllowedValue})`
+              : `Today's ${unitLabel || 'count'} (${isMostWins ? 'highest wins' : 'lowest wins'})`);
+          const helperCopy = isMostWins
+            ? 'No daily target — highest total wins +10 pts (tied scores step down a tier).'
+            : (c.maxAllowedValue != null
+              ? `Stay at or under ${c.maxAllowedValue}${unitSuffix} — lowest wins +10 pts (tied scores step down a tier).`
+              : 'Lowest total wins +10 pts (tied scores step down a tier).');
+          actionHtml = `
+            <form id="cdMetricForm" aria-label="Log today's challenge score">
+              <label for="cdMetricVal">${esc(fieldTitle)}
+                <input type="number" id="cdMetricVal" name="metricValue" inputmode="numeric" enterkeyhint="done" min="${minVal}"${maxAttr} step="1" required value="${esc(prefill)}" placeholder="${isMostWins ? 'e.g. 100' : '0'}" aria-describedby="cdMetricHelp" ${canAct ? '' : 'disabled'} />
+              </label>
+              <div id="cdMetricHelp" class="muted small" style="margin-top:4px;">${esc(helperCopy)}</div>
+              <div class="row-gap" style="margin-top:10px;">
+                <button type="submit" id="cdMetricSubmit" class="btn btn-primary" style="flex:1;margin:0;" ${canAct ? '' : 'disabled'}>
+                  ${me?.todayCompleted ? 'Update Score &amp; Re-Rank' : 'Log Score &amp; Rank'}
+                </button>
+                ${me?.todayCompleted ? `<button type="button" id="cdMetricUndo" class="btn btn-ghost btn-sm" ${canAct ? '' : 'disabled'}>Undo</button>` : ''}
+              </div>
+            </form>`;
+        } else {
+          actionHtml = `
+            <button type="button" id="cdToggleCheck" class="btn ${me?.todayCompleted ? 'btn-ghost' : 'btn-primary'} full" ${canAct ? '' : 'disabled'}>
+              ${me?.todayCompleted ? '✓ Done Today · Tap to Undo' : 'Check In &amp; Claim Points'}
+            </button>`;
+        }
+      }
+
+      const todayRaceHtml = todayRace.length
+        ? todayRace.map((m) => {
+          const tied = !!(m.todayTied || (m.todayRank != null && rankCounts[m.todayRank] > 1));
+          const rkBadge = tied && m.todayRank != null
+            ? `T#${m.todayRank}`
+            : (m.todayRank === 1 ? '🥇' : m.todayRank === 2 ? '🥈' : m.todayRank === 3 ? '🥉' : (m.todayRank != null ? `#${m.todayRank}` : '·'));
+          const valText = (isMostWins || isLeastWins || isAppUsage)
+            ? `${m.todayMetricValue}${unitSuffix}${tied ? ' · Tied' : ''}`
+            : (tied ? 'Tied' : `@${m.username || ''}`);
+          return `
+            <div class="lb-row">
+              <span><strong>${esc(rkBadge)}</strong> ${esc(m.displayName || m.username)} <span class="muted small">(${esc(valText)})</span></span>
+              <span><strong>+${m.todayPoints} pts</strong></span>
+            </div>`;
+        }).join('')
+        : `<div class="muted small" style="padding:6px 0;">${isMostWins ? 'Nobody has logged yet today — highest total takes +10 pts (ties step down a tier)!' : 'No check-ins yet today.'}</div>`;
 
       const lbHtml = (det.leaderboard || []).map((m) => `
         <div class="lb-row">
@@ -1800,30 +1880,71 @@
         <div class="row-between">
           <div>
             <h3 style="margin:0;">${esc(c.title)}</h3>
-            <div class="muted small">${esc(c.trackingType)} · ${esc(c.checkinWindowLabel)} (${esc(c.timezone)})</div>
+            <div class="muted small">${esc(scoringModeLabel(scoreMode))} · ${esc(trackType)} · ${esc(c.checkinWindowLabel)} (${esc(c.timezone)})</div>
           </div>
-          <button class="icon-btn-sm" id="cdClose">✕</button>
+          <button type="button" class="icon-btn-sm" id="cdClose" aria-label="Close">✕</button>
         </div>
+        ${me?.todayCompleted && me?.todayRank != null ? `<div class="pill pill-gold" style="margin-top:8px;">${isMyRankTied ? `Tied #${me.todayRank}` : `#${me.todayRank}`} (+${me.todayPoints} pts today)</div>` : ''}
         ${c.description ? `<p class="muted small" style="margin:8px 0 0;">${esc(c.description)}</p>` : ''}
         ${statusBanner}
         <div style="margin-top:14px;">
-          ${c.status === 'ACTIVE' ? (isAppUsage ? '' : `
-            <button id="cdToggleCheck" class="btn ${me?.todayCompleted ? 'btn-ghost' : 'btn-primary'} full" ${canAct ? '' : 'disabled'}>
-              ${me?.todayCompleted ? '✓ Done Today · Tap to Undo' : 'Check In & Claim Speed Points'}
-            </button>`) : '<div class="pill pill-gold" style="margin-top:8px;">Challenge Finished</div>'}
+          ${actionHtml}
         </div>
         <div class="row-gap" style="margin-top:10px;">
-          <button id="cdShare" class="btn btn-ghost btn-sm" style="flex:1;">Share Invite Link</button>
-          ${isCreator && c.status === 'ACTIVE' ? '<button id="cdEdit" class="btn btn-ghost btn-sm">Edit</button>' : ''}
-          <button id="cdDelete" class="btn btn-danger btn-sm">${isCreator ? 'Delete' : 'Leave'}</button>
+          <button type="button" id="cdShare" class="btn btn-ghost btn-sm" style="flex:1;">Share Invite Link</button>
+          ${isCreator && c.status === 'ACTIVE' ? '<button type="button" id="cdEdit" class="btn btn-ghost btn-sm">Edit</button>' : ''}
+          <button type="button" id="cdDelete" class="btn btn-danger btn-sm">${isCreator ? 'Delete' : 'Leave'}</button>
         </div>
+        <div class="section-label" style="margin-top:16px;">Today's Standings</div>
+        ${todayRaceHtml}
         <div class="section-label" style="margin-top:16px;">Leaderboard</div>
         ${lbHtml}
       `);
 
       $('cdClose').onclick = closeModal;
+      if ($('cdMetricForm')) {
+        $('cdMetricForm').onsubmit = async (e) => {
+          e.preventDefault();
+          const submitBtn = $('cdMetricSubmit');
+          const rawVal = Number($('cdMetricVal').value);
+          if (!Number.isFinite(rawVal) || rawVal < (isMostWins ? 1 : 0)) {
+            toast(isMostWins ? 'Enter a value of at least 1' : 'Enter a valid number');
+            $('cdMetricVal').focus();
+            return;
+          }
+          const val = Math.floor(rawVal);
+          if (submitBtn) submitBtn.disabled = true;
+          try {
+            const payload = trackType === 'TIMER'
+              ? { epochDay: c.serverTodayEpochDay, timerSecondsSpent: val * 60, metricValue: val, isCompleted: true }
+              : { epochDay: c.serverTodayEpochDay, completedCount: val, metricValue: val, isCompleted: true };
+            await api(`/challenges/${cid}/progress`, { method: 'POST', body: JSON.stringify(payload) });
+            toast('Score logged! 🏆');
+            openChallengeDetail(cid);
+            loadChallenges();
+          } catch (err) {
+            if (submitBtn) submitBtn.disabled = false;
+            toast(err.message);
+          }
+        };
+      }
+      if ($('cdMetricUndo')) {
+        $('cdMetricUndo').onclick = async () => {
+          $('cdMetricUndo').disabled = true;
+          try {
+            await api(`/challenges/${cid}/progress/today`, { method: 'DELETE' });
+            toast('Check-in removed');
+            openChallengeDetail(cid);
+            loadChallenges();
+          } catch (err) {
+            $('cdMetricUndo').disabled = false;
+            toast(err.message);
+          }
+        };
+      }
       if ($('cdToggleCheck')) {
         $('cdToggleCheck').onclick = async () => {
+          $('cdToggleCheck').disabled = true;
           try {
             if (me?.todayCompleted) {
               await api(`/challenges/${cid}/progress/today`, { method: 'DELETE' });
@@ -1842,7 +1963,10 @@
             }
             openChallengeDetail(cid);
             loadChallenges();
-          } catch (err) { toast(err.message); }
+          } catch (err) {
+            $('cdToggleCheck').disabled = false;
+            toast(err.message);
+          }
         };
       }
       $('cdShare').onclick = () => {
@@ -1867,7 +1991,7 @@
         } catch (err) { toast(err.message); }
       };
     } catch (err) {
-      openModal(`<div class="banner-danger">${esc(err.message)}</div><button class="btn btn-ghost full" style="margin-top:12px;" id="mCloseErr">Close</button>`);
+      openModal(`<div class="banner-danger">${esc(err.message)}</div><button type="button" class="btn btn-ghost full" style="margin-top:12px;" id="mCloseErr">Close</button>`);
       $('mCloseErr').onclick = closeModal;
     }
   }
@@ -1882,74 +2006,217 @@
     return h * 60 + m;
   }
 
+  function syncChallengeModeFields(prefix) {
+    const scoreSel = $(`${prefix}Score`);
+    const trackSel = $(`${prefix}Track`);
+    const targetWrap = $(`${prefix}TargetWrap`);
+    const targetLabel = $(`${prefix}TargetLabel`);
+    const unitWrap = $(`${prefix}UnitWrap`);
+    const modeNote = $(`${prefix}ModeNote`);
+    if (!scoreSel || !trackSel) return;
+
+    const score = scoreSel.value;
+    const track = trackSel.value;
+    const isMost = score === 'MOST_WINS';
+    const isLeast = score === 'LEAST_WINS';
+
+    if (unitWrap) unitWrap.classList.toggle('hidden', track !== 'COUNT');
+    if (targetWrap) {
+      const hideTarget = track === 'TICK' || isMost;
+      targetWrap.classList.toggle('hidden', hideTarget);
+      if (targetLabel) {
+        if (track === 'TIMER') {
+          targetLabel.textContent = isLeast ? 'Max Minutes / Day' : 'Daily Target Minutes';
+        } else {
+          targetLabel.textContent = isLeast ? 'Max Daily Cap' : 'Target Count';
+        }
+      }
+    }
+    if (modeNote) {
+      if (isMost) {
+        modeNote.textContent = 'No target count needed — everyone logs their total and highest wins (+10 pts; tied scores step down a tier, e.g. 2 tied for 1st = +7 pts each).';
+      } else if (isLeast) {
+        modeNote.textContent = 'Lowest logged value (under cap) wins +10 pts; tied scores step down a tier.';
+      } else {
+        modeNote.textContent = 'Fastest to finish each day earns +10, +7, +5, +2 pts.';
+      }
+    }
+  }
+
   function openEditChallengeModal(c) {
+    const curScore = String(c.scoringMode || 'SPEED').toUpperCase();
+    const curTrack = String(c.trackingType || 'TICK').toUpperCase();
+    const isAppUsage = curTrack === 'APP_USAGE';
+    const curTarget = curScore === 'LEAST_WINS'
+      ? (c.maxAllowedValue ?? '')
+      : (curTrack === 'TIMER' ? (c.timerTargetMinutes || 15) : (c.targetCount || 1));
+
     openModal(`
-      <h3 style="margin:0 0 8px;">Edit Challenge</h3>
-      <form id="editChForm">
-        <label>Title <input type="text" id="ecTitle" required maxlength="160" value="${esc(c.title)}" /></label>
-        <label>Description <input type="text" id="ecDesc" maxlength="500" value="${esc(c.description || '')}" /></label>
+      <h3 id="editChHeading" style="margin:0 0 8px;">Edit Challenge</h3>
+      <form id="editChForm" aria-labelledby="editChHeading">
+        <label for="ecTitle">Challenge Name (Locked)
+          <input type="text" id="ecTitle" name="title" value="${esc(c.title)}" disabled readonly />
+        </label>
+        <label for="ecDesc">Description
+          <input type="text" id="ecDesc" name="description" maxlength="500" value="${esc(c.description || '')}" />
+        </label>
+        ${isAppUsage ? '' : `
         <div class="row-gap">
-          <label style="flex:1;">Opens At (blank = all day) <input type="time" id="ecOpen" value="${minsToTimeInput(c.checkinOpenMinute)}" /></label>
-          <label style="flex:1;">Closes At (optional) <input type="time" id="ecClose" value="${minsToTimeInput(c.checkinCloseMinute)}" /></label>
+          <label for="ecScore" style="flex:1;">How Points Work
+            <select id="ecScore" name="scoringMode">
+              <option value="SPEED" ${curScore === 'SPEED' ? 'selected' : ''}>Fastest Wins</option>
+              <option value="MOST_WINS" ${curScore === 'MOST_WINS' ? 'selected' : ''}>Most Wins</option>
+              <option value="LEAST_WINS" ${curScore === 'LEAST_WINS' ? 'selected' : ''}>Least Wins</option>
+            </select>
+          </label>
+          <label for="ecTrack" style="flex:1;">Tracking Mode
+            <select id="ecTrack" name="trackingType">
+              <option value="TICK" ${curTrack === 'TICK' ? 'selected' : ''}>Tick</option>
+              <option value="COUNT" ${curTrack === 'COUNT' ? 'selected' : ''}>Count</option>
+              <option value="TIMER" ${curTrack === 'TIMER' ? 'selected' : ''}>Timer</option>
+            </select>
+          </label>
         </div>
+        <div class="row-gap">
+          <label for="ecTarget" id="ecTargetWrap" style="flex:1;">
+            <span id="ecTargetLabel">Target Count</span>
+            <input type="number" id="ecTarget" name="target" inputmode="numeric" min="0" max="100000" value="${esc(curTarget)}" />
+          </label>
+          <label for="ecUnit" id="ecUnitWrap" style="flex:1;">Unit (optional)
+            <input type="text" id="ecUnit" name="countUnit" maxlength="24" value="${esc(c.countUnit || '')}" placeholder="e.g. reps, pages" />
+          </label>
+        </div>
+        <div id="ecModeNote" class="muted small" style="margin-top:4px;"></div>
+        <div class="row-gap">
+          <label for="ecOpen" style="flex:1;">Opens At (blank = all day) <input type="time" id="ecOpen" name="openMinute" value="${minsToTimeInput(c.checkinOpenMinute)}" /></label>
+          <label for="ecClose" style="flex:1;">Closes At (optional) <input type="time" id="ecClose" name="closeMinute" value="${minsToTimeInput(c.checkinCloseMinute)}" /></label>
+        </div>`}
         <div class="row-gap" style="margin-top:16px;">
           <button type="button" class="btn btn-ghost" style="flex:1;" id="ecCancel">Cancel</button>
-          <button type="submit" class="btn btn-primary" style="flex:1;margin:0;">Save</button>
+          <button type="submit" id="ecSaveBtn" class="btn btn-primary" style="flex:1;margin:0;">Save Changes</button>
         </div>
       </form>
     `);
     $('ecCancel').onclick = () => openChallengeDetail(c.id);
+    if (!isAppUsage) {
+      $('ecScore').onchange = () => {
+        if ($('ecScore').value === 'MOST_WINS' && $('ecTrack').value === 'TICK') {
+          $('ecTrack').value = 'COUNT';
+        }
+        syncChallengeModeFields('ec');
+      };
+      $('ecTrack').onchange = () => syncChallengeModeFields('ec');
+      syncChallengeModeFields('ec');
+    }
     $('editChForm').onsubmit = async (e) => {
       e.preventDefault();
+      const saveBtn = $('ecSaveBtn');
+      if (saveBtn) saveBtn.disabled = true;
       try {
-        await api(`/challenges/${c.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            title: $('ecTitle').value.trim(),
-            description: $('ecDesc').value.trim(),
-            checkinOpenMinute: timeInputToMins($('ecOpen').value),
-            checkinCloseMinute: timeInputToMins($('ecClose').value),
-          }),
-        });
+        const body = { description: $('ecDesc').value.trim() };
+        if (!isAppUsage) {
+          const score = $('ecScore').value;
+          const track = $('ecTrack').value;
+          const numVal = $('ecTarget').value !== '' ? Number($('ecTarget').value) : null;
+          body.scoringMode = score;
+          body.trackingType = track;
+          body.countUnit = ($('ecUnit')?.value || '').trim();
+          body.targetCount = score === 'MOST_WINS' ? 1 : Math.max(1, Number(numVal || 1));
+          body.timerTargetMinutes = score === 'MOST_WINS' ? 1 : Math.max(1, Number(numVal || 15));
+          body.maxAllowedValue = score === 'LEAST_WINS' && numVal !== null && Number.isFinite(numVal) ? Math.max(0, Math.floor(numVal)) : null;
+          body.checkinOpenMinute = timeInputToMins($('ecOpen').value);
+          body.checkinCloseMinute = timeInputToMins($('ecClose').value);
+        }
+        await api(`/challenges/${c.id}`, { method: 'PATCH', body: JSON.stringify(body) });
         toast('Challenge updated!');
         openChallengeDetail(c.id);
         loadChallenges();
-      } catch (err) { toast(err.message); }
+      } catch (err) {
+        if (saveBtn) saveBtn.disabled = false;
+        toast(err.message);
+      }
     };
   }
 
   function openNewChallengeModal() {
     openModal(`
-      <h3 style="margin:0 0 8px;">New Challenge</h3>
-      <form id="newChForm">
-        <label>Challenge Title <input type="text" id="ncTitle" required maxlength="160" placeholder="e.g. 14-Day Wake Up Before 7" /></label>
-        <label>Description (optional) <input type="text" id="ncDesc" maxlength="500" /></label>
+      <h3 id="newChHeading" style="margin:0 0 8px;">New Challenge</h3>
+      <form id="newChForm" aria-labelledby="newChHeading">
+        <label for="ncTitle">Challenge Title <input type="text" id="ncTitle" name="title" required maxlength="160" placeholder="e.g. Most Push-Ups, Wake Up Before 7" /></label>
+        <label for="ncDesc">Description (optional) <input type="text" id="ncDesc" name="description" maxlength="500" /></label>
         <div class="row-gap">
-          <label style="flex:1;">Duration
-            <select id="ncDur"><option value="ONGOING">Ongoing</option><option value="FIXED">Fixed Days</option></select>
+          <label for="ncScore" style="flex:1;">How Points Work
+            <select id="ncScore" name="scoringMode">
+              <option value="SPEED">Fastest Wins</option>
+              <option value="MOST_WINS">Most Wins</option>
+              <option value="LEAST_WINS">Least Wins</option>
+            </select>
           </label>
-          <label style="flex:1;">Days (if Fixed) <input type="number" id="ncDays" value="14" min="1" max="365" /></label>
+          <label for="ncTrack" style="flex:1;">Tracking Mode
+            <select id="ncTrack" name="trackingType">
+              <option value="TICK">Tick</option>
+              <option value="COUNT">Count</option>
+              <option value="TIMER">Timer</option>
+            </select>
+          </label>
         </div>
         <div class="row-gap">
-          <label style="flex:1;">Check-ins Open At (opt.) <input type="time" id="ncOpen" /></label>
-          <label style="flex:1;">Close At (opt.) <input type="time" id="ncClose" /></label>
+          <label for="ncTarget" id="ncTargetWrap" style="flex:1;">
+            <span id="ncTargetLabel">Target Count</span>
+            <input type="number" id="ncTarget" name="target" inputmode="numeric" min="0" max="100000" value="20" />
+          </label>
+          <label for="ncUnit" id="ncUnitWrap" style="flex:1;">Unit (optional)
+            <input type="text" id="ncUnit" name="countUnit" maxlength="24" placeholder="e.g. reps, pages" />
+          </label>
+        </div>
+        <div id="ncModeNote" class="muted small" style="margin-top:4px;"></div>
+        <div class="row-gap">
+          <label for="ncDur" style="flex:1;">Duration
+            <select id="ncDur" name="durationType"><option value="ONGOING">Ongoing</option><option value="FIXED">Fixed Days</option></select>
+          </label>
+          <label for="ncDays" style="flex:1;">Days (if Fixed) <input type="number" id="ncDays" name="durationDays" inputmode="numeric" value="14" min="1" max="365" /></label>
+        </div>
+        <div class="row-gap">
+          <label for="ncOpen" style="flex:1;">Check-ins Open At (opt.) <input type="time" id="ncOpen" name="openMinute" /></label>
+          <label for="ncClose" style="flex:1;">Close At (opt.) <input type="time" id="ncClose" name="closeMinute" /></label>
         </div>
         <div class="row-gap" style="margin-top:16px;">
           <button type="button" class="btn btn-ghost" style="flex:1;" id="ncCancel">Cancel</button>
-          <button type="submit" class="btn btn-primary" style="flex:1;margin:0;">Launch</button>
+          <button type="submit" id="ncLaunchBtn" class="btn btn-primary" style="flex:1;margin:0;">Launch Challenge</button>
         </div>
       </form>
     `);
     $('ncCancel').onclick = closeModal;
+    $('ncScore').onchange = () => {
+      if ($('ncScore').value === 'MOST_WINS' && $('ncTrack').value === 'TICK') {
+        $('ncTrack').value = 'COUNT';
+      }
+      syncChallengeModeFields('nc');
+    };
+    $('ncTrack').onchange = () => syncChallengeModeFields('nc');
+    syncChallengeModeFields('nc');
+
     $('newChForm').onsubmit = async (e) => {
       e.preventDefault();
+      const launchBtn = $('ncLaunchBtn');
+      if (launchBtn) launchBtn.disabled = true;
       try {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        const score = $('ncScore').value;
+        const track = $('ncTrack').value;
+        const numVal = $('ncTarget').value !== '' ? Number($('ncTarget').value) : null;
         const d = await api('/challenges', {
           method: 'POST',
           body: JSON.stringify({
             title: $('ncTitle').value.trim(),
             description: $('ncDesc').value.trim(),
+            habitType: score === 'LEAST_WINS' ? 'QUIT' : 'BUILD',
+            scoringMode: score,
+            trackingType: track,
+            targetCount: score === 'MOST_WINS' ? 1 : Math.max(1, Number(numVal || 1)),
+            timerTargetMinutes: score === 'MOST_WINS' ? 1 : Math.max(1, Number(numVal || 15)),
+            maxAllowedValue: score === 'LEAST_WINS' && numVal !== null && Number.isFinite(numVal) ? Math.max(0, Math.floor(numVal)) : null,
+            countUnit: ($('ncUnit')?.value || '').trim(),
             durationType: $('ncDur').value,
             durationDays: Number($('ncDays').value || 14),
             timezone: tz,
@@ -1960,7 +2227,10 @@
         toast('Challenge launched! Share the invite link 🔥');
         openChallengeDetail(d.challenge.id);
         loadChallenges();
-      } catch (err) { toast(err.message); }
+      } catch (err) {
+        if (launchBtn) launchBtn.disabled = false;
+        toast(err.message);
+      }
     };
   }
 
